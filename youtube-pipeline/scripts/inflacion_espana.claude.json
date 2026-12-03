@@ -1,0 +1,71 @@
+{
+  "title": "Cuánto han perdido 1.000 € en España desde 2019",
+  "description": "Repasamos cuánto poder adquisitivo han perdido 1.000 € en España entre 2019 y 2024 por la inflación. Vemos la evolución año a año y cuál fue el peor ejercicio.",
+  "tags": [
+    "inflación",
+    "España",
+    "poder adquisitivo",
+    "IPC",
+    "ahorro",
+    "finanzas personales",
+    "economía"
+  ],
+  "thumbnail_text": "1.000 € ya no valen igual",
+  "scenes": [
+    {
+      "type": "title",
+      "narration": "1.000 € guardados en 2019 ya no compran lo mismo. ¿Cuánto han perdido de verdad?",
+      "headline": "¿Cuánto valen hoy tus 1.000 € de 2019?",
+      "subhead": "Inflación en España, 2019-2024"
+    },
+    {
+      "type": "line",
+      "narration": "En 2019 la inflación en España fue del 0,7 %. En 2020 los precios incluso bajaron: -0,3 %. Parecía un periodo tranquilo, pero el escenario iba a cambiar muy pronto.",
+      "series": "infl",
+      "title": "Inflación anual en España (%)",
+      "highlight": 2020
+    },
+    {
+      "type": "stat",
+      "narration": "Entonces llegó 2022. La inflación anual alcanzó el 8,3 %, el máximo de toda la serie. Los precios subían a un ritmo muy superior al de cualquier otro año del periodo.",
+      "fact": "infl_max",
+      "label": "Inflación máxima, en 2022"
+    },
+    {
+      "type": "bar",
+      "narration": "Comparando año a año, 2022 destaca con claridad. En 2024 la inflación se moderó hasta el 2,8 %, pero moderarse no significa que los precios bajen: solo suben más despacio.",
+      "series": "infl",
+      "title": "Inflación anual por año (%)",
+      "from": 2019,
+      "to": 2024
+    },
+    {
+      "type": "stat",
+      "narration": "Sumando el efecto de todos esos años, los precios acumularon una subida del 18,3 % entre 2020 y 2024.",
+      "fact": "infl_cum_pct",
+      "label": "Subida acumulada de precios, 2020-2024"
+    },
+    {
+      "type": "stat",
+      "narration": "Traducido a tu bolsillo: 1.000 € de 2019 equivalen en 2024 a un poder adquisitivo de 845 €, medido a precios de 2019.",
+      "fact": "infl_power_1000",
+      "label": "Poder adquisitivo en 2024 de 1.000 € de 2019"
+    },
+    {
+      "type": "stat",
+      "narration": "Es decir, 155 € de capacidad de compra perdidos por cada 1.000 €. Esa es la factura silenciosa de la inflación.",
+      "fact": "infl_lost_1000",
+      "label": "Poder adquisitivo perdido entre 2019 y 2024"
+    },
+    {
+      "type": "bullets",
+      "narration": "En resumen: 2022 fue el peor año, con un 8,3 %. Los 1.000 € de 2019 perdieron 155 € de poder adquisitivo. Entender la inflación ayuda a interpretar mejor qué ha pasado con tu dinero.",
+      "title": "Lo esencial",
+      "items": [
+        "Peor año: 2022, con una inflación del 8,3 %",
+        "1.000 € de 2019 equivalen a 845 € en 2024",
+        "Poder adquisitivo perdido: 155 €"
+      ]
+    }
+  ]
+}

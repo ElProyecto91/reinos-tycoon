@@ -1,0 +1,29 @@
+{
+  "title": "1.000 € de 2019 valen hoy 845 €: lo que ha hecho la inflación",
+  "description": "Repasamos la inflación anual en España desde 2019 y traducimos el efecto a euros: 1.000 € de 2019 equivalen hoy a unos 845 € en poder de compra.",
+  "tags": ["inflación", "España", "poder adquisitivo", "finanzas personales", "ahorro", "IPC"],
+  "thumbnail_text": "¿Cuánto vale tu dinero?",
+  "scenes": [
+    {"type": "title",
+     "headline": "¿Cuánto valen hoy tus 1.000 € de 2019?",
+     "subhead": "La inflación en España, año a año",
+     "narration": "Si guardaste mil euros en 2019 y no los tocaste, hoy ya no valen lo mismo. ¿Cuánto han perdido en realidad?"},
+    {"type": "line", "series": "infl", "highlight": 2022,
+     "title": "Inflación anual en España",
+     "narration": "Desde 2019 los precios han subido casi todos los años, con una única excepción en 2020. El punto más alto llegó en 2022, con una inflación del 8,3 %."},
+    {"type": "bar", "series": "infl", "from": 2019, "to": 2024,
+     "title": "Año a año",
+     "narration": "En 2020 los precios incluso bajaron un 0,3 %. Después la inflación se disparó hasta el 8,3 % en 2022, y desde entonces se ha ido moderando hasta el 2,8 % en 2024."},
+    {"type": "stat", "fact": "infl_cum_pct",
+     "label": "Subida acumulada de precios entre 2020 y 2024",
+     "narration": "Pero las subidas se encadenan. Entre 2020 y 2024, los precios han subido un 18,3 % acumulado."},
+    {"type": "stat", "fact": "infl_power_1000",
+     "label": "Es lo que compran hoy 1.000 € de 2019",
+     "narration": "Traducido a euros: 1.000 € de 2019 equivalen hoy a unos 845 € en poder de compra. Son 155 € que se han evaporado sin que tu cuenta haya cambiado."},
+    {"type": "bullets", "title": "Tres ideas para quedarte",
+     "items": ["La inflación se acumula: porcentajes pequeños cada año suman mucho.",
+               "El dinero parado pierde poder de compra si los intereses no alcanzan a la inflación.",
+               "Antes de decidir nada, compara con la inflación real y consulta a un profesional."],
+     "narration": "Para quedarte con lo importante, tres ideas. La inflación se acumula, y los porcentajes pequeños suman mucho. El dinero parado pierde poder de compra si los intereses no alcanzan a la inflación. Y antes de decidir nada, compara con la inflación real y consulta a un profesional."}
+  ]
+}

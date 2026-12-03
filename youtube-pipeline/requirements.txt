@@ -1,0 +1,8 @@
+matplotlib>=3.8
+pillow>=10
+numpy>=1.26
+# Voz gratuita (elige una; espeak-ng del sistema sirve solo para pruebas):
+#   piper-tts   -> local, offline, calidad aceptable (descarga un modelo .onnx aparte)
+#   edge-tts    -> online, gratis, no oficial
+# Subida a YouTube (opcional):
+#   google-api-python-client google-auth-oauthlib

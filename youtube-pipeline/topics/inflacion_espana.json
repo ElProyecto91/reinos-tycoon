@@ -1,0 +1,10 @@
+{
+  "id": "inflacion_espana",
+  "lang": "es",
+  "channel": "Cuentas Claras",
+  "angle": "Cuánto poder adquisitivo han perdido 1.000 euros en España desde 2019 por la inflación, y qué año fue el peor.",
+  "data": [
+    {"id": "infl", "provider": "worldbank", "indicator": "FP.CPI.TOTL.ZG", "country": "ES",
+     "start": 2019, "end": 2024, "label": "Inflación anual en España", "unit": "%", "kind": "inflation_pct"}
+  ]
+}
