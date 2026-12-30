@@ -1,0 +1,98 @@
+import type { Track } from '../stages/track';
+
+export const STEP = 1 / 120;
+export const COUNTDOWN = 3;
+export const CHECKPOINT_EVERY = 500;
+export const PENALTY_RECOVER = 10;
+export const PENALTY_CUT = 5;
+
+export type Phase = 'countdown' | 'running' | 'finished';
+
+export interface Penalty {
+  seconds: number;
+  reason: 'recuperacion' | 'recorte';
+  s: number;
+}
+
+export interface Telemetry {
+  maxSpeed: number;
+  maxStepDistance: number;
+  resets: number;
+  impacts: number;
+  pauses: number;
+  /** Tiempo real transcurrido (s) mientras el cronómetro corría, sin contar pausas. */
+  wallTime: number;
+}
+
+export interface RaceResult {
+  /** Tiempo de conducción sin penalizaciones (s). */
+  driveTime: number;
+  penalties: Penalty[];
+  total: number;
+  splits: number[];
+  telemetry: Telemetry;
+}
+
+/** Reglas de carrera: cuenta atrás, cronómetro, parciales, penalizaciones y meta. */
+export class RaceSession {
+  phase: Phase = 'countdown';
+  countdown = COUNTDOWN;
+  private ticks = 0;
+  readonly penalties: Penalty[] = [];
+  readonly splits: number[] = [];
+  readonly telemetry: Telemetry = { maxSpeed: 0, maxStepDistance: 0, resets: 0, impacts: 0, pauses: 0, wallTime: 0 };
+  readonly checkpoints: number[] = [];
+  s: number;
+  result: RaceResult | null = null;
+
+  constructor(private readonly track: Track) {
+    this.s = track.startS - 3;
+    for (let s = track.startS + CHECKPOINT_EVERY; s < track.finishS - 100; s += CHECKPOINT_EVERY) this.checkpoints.push(s);
+  }
+
+  /** El tiempo se cuenta en pasos de física: es independiente de los FPS y se detiene en pausa. */
+  get driveTime() {
+    return this.ticks * STEP;
+  }
+
+  get penaltyTime() {
+    return this.penalties.reduce((a, p) => a + p.seconds, 0);
+  }
+
+  get progress() {
+    return Math.min(1, Math.max(0, (this.s - this.track.startS) / (this.track.finishS - this.track.startS)));
+  }
+
+  addPenalty(reason: Penalty['reason'], seconds: number) {
+    if (this.phase !== 'running') return;
+    this.penalties.push({ reason, seconds, s: Math.round(this.s) });
+  }
+
+  /** Avanza un paso. `s` es la posición actual del coche en el tramo. */
+  step(s: number) {
+    if (this.phase === 'countdown') {
+      this.countdown -= STEP;
+      this.s = s;
+      if (this.countdown <= 0) {
+        this.countdown = 0;
+        this.phase = 'running';
+      }
+      return;
+    }
+    if (this.phase !== 'running') return;
+    this.ticks++;
+    this.s = s;
+    const next = this.checkpoints[this.splits.length];
+    if (next !== undefined && s >= next) this.splits.push(this.driveTime);
+    if (s >= this.track.finishS && this.splits.length === this.checkpoints.length) {
+      this.phase = 'finished';
+      this.result = {
+        driveTime: this.driveTime,
+        penalties: [...this.penalties],
+        total: this.driveTime + this.penaltyTime,
+        splits: [...this.splits, this.driveTime],
+        telemetry: { ...this.telemetry },
+      };
+    }
+  }
+}

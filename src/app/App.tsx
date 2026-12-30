@@ -1,0 +1,46 @@
+import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { STAGES } from '../data/stages';
+import Home from '../pages/Home';
+import Records from '../pages/Records';
+import SettingsPage from '../pages/SettingsPage';
+import StageMap from '../pages/StageMap';
+import { go, useRoute } from './router';
+
+// El motor 3D y las físicas se descargan solo al entrar en garaje o carrera.
+const Garage = lazy(() => import('../pages/Garage'));
+const Race = lazy(() => import('../pages/Race'));
+const Prep = lazy(() => import('../pages/Prep'));
+
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="carbon-bg flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <p>Algo ha fallado. Tus tiempos guardados no se han perdido.</p>
+        <button type="button" className="cut race-title bg-rojo px-6 py-3 text-xl" onClick={() => { go('inicio'); location.reload(); }}>Recargar</button>
+      </div>
+    );
+  }
+}
+
+export default function App() {
+  const { page, arg, query } = useRoute();
+  const playable = STAGES.some((s) => s.id === arg && s.def);
+  let view: ReactNode;
+  if (page === 'mapa') view = <StageMap />;
+  else if (page === 'garaje') view = <Garage />;
+  else if (page === 'preparacion' && playable) view = <Prep stageId={arg} />;
+  else if (page === 'carrera' && playable) view = <Race stageId={arg} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
+  else if (page === 'clasificacion') view = <Records />;
+  else if (page === 'ajustes') view = <SettingsPage />;
+  else view = <Home />;
+  return (
+    <Boundary>
+      <Suspense fallback={<div className="race-title carbon-bg flex h-full items-center justify-center text-3xl">Cargando…</div>}>{view}</Suspense>
+    </Boundary>
+  );
+}

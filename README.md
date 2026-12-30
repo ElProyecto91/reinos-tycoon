@@ -1,48 +1,98 @@
-# Reinos Tycoon
+# Rally Canarias
 
-Juego de estrategia, economía y gestión territorial con progreso idle, ambientado hacia el año 1000 d. C.
+Videojuego de rally 3D para navegador (PC y Android), instalable como PWA y jugable sin conexión. Coste obligatorio: 0 €.
 
-- Motor: Godot 4.7.2-stable con GDScript (ver `docs/decisiones.md`, D-006)
-- Plataforma prioritaria: Android
-- Coste obligatorio de desarrollo, ejecución y juego: 0 €
-- Debe funcionar sin conexión a Internet
+> Este repositorio contenía **Reinos Tycoon**. Se ha sustituido en esta rama; el proyecto anterior sigue completo en el historial de git (último commit: `e26eaa1`).
 
-## Estado actual
+## Ponerlo en marcha
 
-**v0.0.3: fase 0.** Hay un proyecto de Godot mínimo (una pantalla de arranque), un ejecutor de pruebas y un flujo de GitHub Actions que prueba y exporta un APK de depuración. Todavía no hay juego. El flujo salió en verde en su primera ejecución (2026-10-21) y el APK se instaló y abrió en un móvil real.
+```bash
+npm ci
+npm run dev        # desarrollo
+npm run build      # producción en dist/
+npm run preview    # servir dist/
+npm run check      # tipos + lint + pruebas + build
+npm run e2e        # prueba de humo en Chromium (requiere build y Playwright con Chromium)
+```
 
-## Independencia
+Requiere Node 22.
 
-Este proyecto es independiente del juego "Reinos". No comparte código, archivos ni recursos con él, y nada de aquí debe copiarse hacia o desde ese repositorio sin autorización expresa.
+## Estado por fases
 
-## Estructura
+| Fase | Contenido | Estado |
+|---|---|---|
+| 1 | Proyecto, PWA, interfaz, motor 3D, coche, tramo, controles, cronómetro | Hecha |
+| 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma | Hecha |
+| 3 | Supabase, acceso privado, invitaciones, salas | Pendiente |
+| 4 | Campeonatos, clasificaciones online, récords compartidos | Pendiente |
+| 5 | Más tramos (1 de 10), más personalización | Parcial: 4 coches y garaje hechos; faltan 9 tramos |
+| 6 | Visor de repeticiones, optimización en móviles reales, auditoría | Pendiente (ya se graban las trayectorias) |
 
-| Ruta | Contenido |
-|---|---|
-| `docs/` | Documento maestro, plan, decisiones |
-| `docs/fuente/` | Original `.docx` del documento maestro |
-| `game/` | Proyecto de Godot. Los datos históricos irán en `game/data/`, separados de la lógica |
-| `.github/workflows/` | Flujo de GitHub Actions: pruebas y APK de depuración |
-| rama `ci-results` | La escribe solo el flujo con el resultado de la última ejecución. No editar |
+Todavía **no hay** login, sala privada, campeonatos ni clasificación entre jugadores: los tiempos viven en cada dispositivo.
 
-## Documentos
+## Cómo se juega
 
-- `docs/00-documento-maestro.md`: especificación completa (40 secciones).
-- `docs/ROADMAP.md`: tareas por dependencia y prioridad, y qué se prueba sin Android.
-- `docs/decisiones.md`: contradicciones, huecos y decisiones pendientes.
-- `docs/MVP_PROTOTYPE.md`: borrador del prototipo y sus criterios de aceptación (pendiente de aprobación).
-- `docs/TEST_PLAN.md`: cómo ejecutar las pruebas y qué comprobar a mano en el móvil.
-- `docs/FREE_OPERATION.md`: herramientas, licencias y costes.
-- `THIRD_PARTY_LICENSES.md`: licencias de terceros.
-- `CHANGELOG.md`: historial de versiones.
+| Acción | Teclado | Mando | Táctil |
+|---|---|---|---|
+| Acelerar / frenar | W S o ↑ ↓ | gatillos | GAS / FRENO |
+| Girar | A D o ← → | stick izquierdo | ◀ ▶ |
+| Freno de mano | Espacio | A | MANO |
+| Marchas (manual) | Q / E | LB / RB | − / + |
+| Volver a la carretera (+10 s) | T | X | menú de pausa |
+| Reiniciar tramo | R | Select | menú de pausa |
+| Cámara | C | Y | ajustes |
+| Pausa | Esc o P | Start | ❚❚ |
 
-El resto de documentos de la sección 31 se crearán cuando tengan contenido real.
+Mantener el freno con el coche parado mete la marcha atrás.
 
-## Obtener el APK de depuración (sin ordenador)
+## Arquitectura
 
-1. En GitHub, pestaña Actions, abre la última ejecución en verde de "Pruebas y APK de depuración".
-2. Abajo, en Artifacts, descarga `reinos-tycoon-debug.apk`. Desde la ejecución posterior a la #16 el APK se sube **sin comprimir** (D-019): se descarga ya como `.apk`, sin zip. (Los artefactos de la #16 y anteriores sí son un zip.)
-3. Abre el `.apk` descargado. Android pedirá permitir instalar apps desconocidas desde esa aplicación.
-4. Si al actualizar dice "app no instalada", desinstala antes la versión anterior (la firma de depuración puede cambiar).
+```
+src/
+  app/ pages/ components/ stores/   Interfaz (React + Zustand + Tailwind)
+  data/                             Coches y tramos (solo datos)
+  game/
+    engine/     bucle, reglas de carrera, simulación sin gráficos, calidad
+    stages/     trazado, terreno, decorado y su dibujo
+    physics/    superficies y neumáticos
+    vehicles/   dinámica del coche y modelo 3D
+    cameras/ controls/ audio/ copiloto/ replay/
+  systems/      guardado local y comprobaciones antitrampas
+tests/          Vitest (geometría, físicas, carrera) y e2e/ (navegador)
+```
 
-Es un APK de depuración, solo para pruebas: no sirve para publicar. El primero lo generó la ejecución #1 del flujo y se probó en un móvil real.
+El motor no depende de React. `Simulation` corre sin gráficos, así que las pruebas conducen el tramo real con un piloto automático.
+
+- **Física:** cuerpo rígido de Rapier a 120 Hz, suspensión por rayos y neumático propio (curva de deriva y círculo de fricción). Es *simcade*: lleva una ayuda suave de estabilidad.
+- **Cronómetro:** cuenta pasos de física; no depende de los FPS y se detiene en pausa.
+- **Gráficos:** todo generado por código. El decorado va instanciado y se oculta por sectores según la distancia. No hay niveles de detalle por modelo.
+
+### Añadir un tramo
+
+Crear `src/data/stages/<id>.ts` con la lista de rectas y curvas y enlazarlo en `src/data/stages/index.ts`. Las pruebas de geometría se aplican solas a todos los tramos.
+
+### Modo demostración
+
+`#carrera/valleseco-artenara?demo&skip=1500` conduce solo desde el metro 1500. Sus tiempos no se guardan.
+
+## Lo que este juego no garantiza
+
+- **Geografía:** los trazados son originales, inspirados en la zona. No reproducen los tramos oficiales del Rally Islas Canarias.
+- **Antitrampas:** la simulación corre en el dispositivo del jugador. Las comprobaciones detectan errores y trampas burdas, no a alguien que modifique el código.
+- **Rendimiento:** probado en Chromium de escritorio con emulación de móvil y gráficos por software. **No se ha medido en un teléfono real**, ni en Firefox ni en Edge.
+
+## Publicar (Cloudflare Pages, gratis)
+
+Hace falta tu cuenta; no se puede hacer desde el código.
+
+1. En el panel de Cloudflare: Workers & Pages → crear → Pages → conectar este repositorio.
+2. Comando de compilación `npm run build`, carpeta de salida `dist`, variable `NODE_VERSION=22`.
+3. Elegir como rama de producción la que quieras publicar.
+
+La URL resultante es pública para quien la conozca. El acceso por invitación llega con la fase 3 (o antes, con Cloudflare Access, que tiene un plan gratuito para grupos pequeños; comprobar sus condiciones antes de usarlo).
+
+Cuotas consultadas el 30-12-2026 (pueden cambiar): Pages Free, 500 compilaciones al mes y 25 MiB por archivo. Supabase Free, 2 proyectos activos, 500 MB de base de datos y pausa tras 7 días sin actividad.
+
+## Licencias
+
+Ver `THIRD_PARTY_LICENSES.md`.

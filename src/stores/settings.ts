@@ -1,0 +1,72 @@
+import { create } from 'zustand';
+import { CARS } from '../data/cars';
+import type { CameraMode } from '../game/cameras/chaseCamera';
+import type { QualityName } from '../game/engine/quality';
+import type { Condition, Tyre } from '../game/physics/surfaces';
+import type { CarLook } from '../game/vehicles/carModel';
+import { storage } from '../systems/persistence/storage';
+
+export interface Settings {
+  player: string;
+  carId: string;
+  looks: Record<string, CarLook>;
+  tyre: Tyre;
+  condition: Condition;
+  automatic: boolean;
+  quality: QualityName | 'auto';
+  camera: CameraMode;
+  cameraShake: boolean;
+  volume: number;
+  muted: boolean;
+  voice: boolean;
+  ghost: boolean;
+  touch: 'auto' | 'si' | 'no';
+  touchSwap: boolean;
+  touchScale: number;
+  fpsCap: 0 | 30 | 60;
+}
+
+const DEFAULT_LOOKS: Record<string, CarLook> = {
+  'alisio-r4': { body: '#e9e9e4', accent: '#e63224', rims: '#d9dde2', livery: 'franjas', number: 7 },
+  'nublo-r3': { body: '#14437f', accent: '#f2c21b', rims: '#c9a227', livery: 'diagonal', number: 12 },
+  'calima-r2': { body: '#d6361f', accent: '#111418', rims: '#1f2328', livery: 'bicolor', number: 3 },
+  'tamadaba-clasico': { body: '#1f6b46', accent: '#f4efe2', rims: '#e8e4da', livery: 'franjas', number: 21 },
+};
+
+const DEFAULTS: Settings = {
+  player: 'Piloto',
+  carId: CARS[0].id,
+  looks: DEFAULT_LOOKS,
+  tyre: 'asfalto',
+  condition: 'seco',
+  automatic: true,
+  quality: 'auto',
+  camera: 'media',
+  cameraShake: true,
+  volume: 0.7,
+  muted: false,
+  voice: true,
+  ghost: true,
+  touch: 'auto',
+  touchSwap: false,
+  touchScale: 1,
+  fpsCap: 0,
+};
+
+const saved = storage.load<Partial<Settings>>('settings', {});
+
+interface Store extends Settings {
+  set(patch: Partial<Settings>): void;
+}
+
+export const useSettings = create<Store>((set, get) => ({
+  ...DEFAULTS,
+  ...saved,
+  looks: { ...DEFAULT_LOOKS, ...saved.looks },
+  set(patch) {
+    set(patch);
+    const state = get();
+    const data = Object.fromEntries(Object.entries(state).filter(([, v]) => typeof v !== 'function'));
+    storage.save('settings', data);
+  },
+}));

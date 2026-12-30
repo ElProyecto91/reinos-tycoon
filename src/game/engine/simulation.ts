@@ -1,0 +1,177 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { CarSpec } from '../../data/cars';
+import { surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
+import { Recorder, REPLAY_EVERY } from '../replay/recorder';
+import { SHOULDER } from '../stages/track';
+import { NO_INPUT, Vehicle, type DriveInput } from '../vehicles/vehicleSim';
+import { PENALTY_CUT, PENALTY_RECOVER, RaceSession, STEP } from './session';
+import { buildPhysicsWorld, type StageData } from './world';
+
+export interface SimConfig {
+  data: StageData;
+  car: CarSpec;
+  condition: Condition;
+  tyre: Tyre;
+  automatic: boolean;
+}
+
+export type SimEvent =
+  | { type: 'go' }
+  | { type: 'split'; index: number; time: number }
+  | { type: 'finish' }
+  | { type: 'penalty'; reason: 'recuperacion' | 'recorte'; seconds: number }
+  | { type: 'impact'; strength: number };
+
+/** Simulación completa sin gráficos: la usan el juego y las pruebas. */
+export class Simulation {
+  world!: RAPIER.World;
+  vehicle!: Vehicle;
+  session!: RaceSession;
+  recorder = new Recorder();
+  events: SimEvent[] = [];
+  trackIndex = 0;
+  offset = 0;
+  private queue!: RAPIER.EventQueue;
+  private safeIndex = 0;
+  private troubleTime = 0;
+  private tick = 0;
+  private cutSpan = -1;
+  private prevPos = { x: 0, y: 0, z: 0 };
+
+  constructor(readonly config: SimConfig) {
+    this.reset();
+    this.session.telemetry.resets = 0;
+  }
+
+  /** Reinicia el tramo desde la salida. */
+  reset() {
+    const resets = this.session && this.session.phase !== 'countdown' ? this.session.telemetry.resets + 1 : (this.session?.telemetry.resets ?? 0);
+    this.world?.free();
+    this.queue?.free();
+    const { data, car, condition, tyre } = this.config;
+    const track = data.track;
+    this.world = buildPhysicsWorld(data);
+    this.world.timestep = STEP;
+    this.queue = new RAPIER.EventQueue(true);
+    this.session = new RaceSession(track);
+    this.session.telemetry.resets = resets;
+    this.vehicle = new Vehicle(
+      this.world,
+      car,
+      { surfaceAt: (x, z) => this.surfaceAt(x, z), props: (s) => surfaceProps(s, condition, tyre) },
+      this.config.automatic,
+    );
+    const start = track.at(track.startS - 3);
+    this.trackIndex = this.safeIndex = start.i;
+    this.vehicle.place(start.x, start.y, start.z, start.h);
+    this.prevPos = { ...this.vehicle.body.translation() };
+    this.recorder = new Recorder();
+    this.events = [];
+    this.tick = 0;
+    this.troubleTime = 0;
+    this.cutSpan = -1;
+  }
+
+  private surfaceAt(x: number, z: number): Surface {
+    const q = this.config.data.track.queryNear(x, z, this.trackIndex, 6);
+    const half = this.config.data.track.samples[q.index].width / 2;
+    const off = Math.abs(q.offset);
+    return off <= half ? 'asfalto' : off <= half + SHOULDER ? 'arcen' : 'tierra';
+  }
+
+  /** Devuelve el coche a la carretera en el último punto seguro, con penalización. */
+  recover() {
+    if (this.session.phase !== 'running') return;
+    const p = this.config.data.track.samples[this.safeIndex];
+    this.vehicle.place(p.x, p.y, p.z, p.h);
+    this.trackIndex = this.safeIndex;
+    this.prevPos = { ...this.vehicle.body.translation() };
+    this.troubleTime = 0;
+    this.session.addPenalty('recuperacion', PENALTY_RECOVER);
+    this.events.push({ type: 'penalty', reason: 'recuperacion', seconds: PENALTY_RECOVER });
+  }
+
+  step(input: DriveInput = NO_INPUT) {
+    const { track } = this.config.data;
+    const before = this.session.phase;
+    const hold = before === 'countdown';
+    const effective = before === 'finished' ? { throttle: 0, brake: 0.55, steer: this.followSteer(), handbrake: false } : input;
+    this.vehicle.update(effective, STEP, hold);
+    this.world.step(this.queue);
+    this.tick++;
+
+    this.queue.drainContactForceEvents((e) => {
+      const strength = e.totalForceMagnitude() / (this.vehicle.spec.mass * 9.81);
+      if (strength > 2.5) {
+        this.session.telemetry.impacts++;
+        this.events.push({ type: 'impact', strength: Math.min(1, strength / 25) });
+      }
+    });
+
+    const pos = this.vehicle.body.translation();
+    const q = track.queryNear(pos.x, pos.z, this.trackIndex, 16);
+    this.trackIndex = q.index;
+    this.offset = q.offset;
+    const sample = track.samples[q.index];
+    const half = sample.width / 2;
+    const upY = this.vehicle.up.y;
+
+    if (before === 'running') {
+      const moved = Math.hypot(pos.x - this.prevPos.x, pos.y - this.prevPos.y, pos.z - this.prevPos.z);
+      const t = this.session.telemetry;
+      t.maxStepDistance = Math.max(t.maxStepDistance, moved);
+      t.maxSpeed = Math.max(t.maxSpeed, Math.abs(this.vehicle.speed));
+    }
+    this.prevPos = { x: pos.x, y: pos.y, z: pos.z };
+
+    const splits = this.session.splits.length;
+    this.session.step(q.s);
+    if (before === 'countdown' && this.session.phase === 'running') this.events.push({ type: 'go' });
+    if (this.session.splits.length > splits) this.events.push({ type: 'split', index: splits, time: this.session.splits[splits] });
+    if (before === 'running' && this.session.phase === 'finished') this.events.push({ type: 'finish' });
+
+    if (this.session.phase !== 'running') {
+      if (this.session.phase === 'finished' && this.tick % REPLAY_EVERY === 0) this.recorder.push(pos, this.vehicle.body.rotation());
+      return;
+    }
+    if (this.tick % REPLAY_EVERY === 0) this.recorder.push(pos, this.vehicle.body.rotation());
+
+    // Recorte en curvas marcadas como "no cortar".
+    if (sample.noCut && Math.abs(q.offset) > half + 1.7) {
+      const span = track.spans.find((sp) => q.s >= sp.s0 && q.s <= sp.s1);
+      if (span && span.index !== this.cutSpan && Math.sign(q.offset) === Math.sign(span.angle)) {
+        this.cutSpan = span.index;
+        this.session.addPenalty('recorte', PENALTY_CUT);
+        this.events.push({ type: 'penalty', reason: 'recorte', seconds: PENALTY_CUT });
+      }
+    }
+
+    if (Math.abs(q.offset) <= half && upY > 0.85 && this.tick % 30 === 0) {
+      // Punto seguro: unos metros antes para recuperar con margen.
+      this.safeIndex = Math.max(this.safeIndex, q.index - 4);
+    }
+
+    const lost = q.dist > half + 22 || pos.y < sample.y - 7;
+    const trouble = q.dist > half + 9 || upY < 0.35;
+    this.troubleTime = trouble ? this.troubleTime + STEP : 0;
+    if (lost || this.troubleTime > 2.2) this.recover();
+  }
+
+  private followSteer(): number {
+    const { track } = this.config.data;
+    const pos = this.vehicle.body.translation();
+    const s = track.samples[this.trackIndex].s;
+    const target = track.at(Math.min(track.length, s + 12));
+    const f = this.vehicle.forward;
+    const dx = target.x - pos.x;
+    const dz = target.z - pos.z;
+    const right = -dx * f.z + dz * f.x;
+    const ahead = dx * f.x + dz * f.z;
+    return Math.max(-1, Math.min(1, Math.atan2(right, ahead) * 2.4));
+  }
+
+  dispose() {
+    this.world.free();
+    this.queue.free();
+  }
+}

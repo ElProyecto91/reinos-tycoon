@@ -1,0 +1,55 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { go } from '../app/router';
+
+export function Button({ tone = 'solid', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'solid' | 'ghost' }) {
+  const tones = tone === 'solid' ? 'bg-rojo text-white hover:brightness-110' : 'bg-white/8 text-white hover:bg-white/15';
+  return <button type="button" {...props} className={`cut race-title px-7 py-3 text-xl transition active:translate-y-px disabled:opacity-40 ${tones} ${className}`} />;
+}
+
+export function Screen({ title, kicker, back = 'inicio', children }: { title: string; kicker: string; back?: string; children: ReactNode }) {
+  return (
+    <div className="carbon-bg safe h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl px-4 pt-4 pb-10">
+        <header className="mb-5 flex items-end gap-4 border-b border-line pb-3">
+          <button type="button" aria-label="Volver" onClick={() => go(back)} className="cut race-title bg-white/8 px-4 py-2 text-2xl hover:bg-white/15">‹</button>
+          <div>
+            <div className="race-label text-sm text-rojo">{kicker}</div>
+            <h1 className="race-title text-4xl sm:text-5xl">{title}</h1>
+          </div>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Panel({ className = '', children }: { className?: string; children: ReactNode }) {
+  return <section className={`border border-line bg-panel/90 p-4 ${className}`}>{children}</section>;
+}
+
+export function Choice<T extends string | number>({ label, value, options, onChange }: {
+  label: string; value: T; options: [T, string][]; onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset className="mb-3">
+      <legend className="race-label mb-1 text-sm text-white/60">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map(([v, text]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={v === value}
+            onClick={() => onChange(v)}
+            className={`cut race-label px-4 py-2 text-base ${v === value ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return <Choice label={label} value={value ? 1 : 0} options={[[1, 'Sí'], [0, 'No']]} onChange={(v) => onChange(v === 1)} />;
+}

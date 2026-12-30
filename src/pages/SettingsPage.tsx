@@ -1,0 +1,33 @@
+import { canInstall, install } from '../app/install';
+import { Button, Choice, Panel, Screen, Toggle } from '../components/ui';
+import { CAMERA_MODES } from '../game/cameras/chaseCamera';
+import { useSettings } from '../stores/settings';
+
+export default function SettingsPage() {
+  const s = useSettings();
+  return (
+    <Screen title="Ajustes" kicker="Piloto y dispositivo">
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel>
+          <label className="race-label mb-1 block text-sm text-white/60" htmlFor="name">Nombre de piloto</label>
+          <input id="name" value={s.player} maxLength={20} onChange={(e) => s.set({ player: e.target.value })} onBlur={() => !s.player.trim() && s.set({ player: 'Piloto' })} className="mb-4 w-full border border-line bg-carbon px-3 py-2 text-lg" />
+          <Choice label="Calidad gráfica" value={s.quality} options={[['auto', 'Auto'], ['bajo', 'Bajo'], ['medio', 'Medio'], ['alto', 'Alto']]} onChange={(quality) => s.set({ quality })} />
+          <Choice label="Límite de FPS" value={s.fpsCap} options={[[0, 'Sin límite'], [60, '60'], [30, '30']]} onChange={(fpsCap) => s.set({ fpsCap })} />
+          <Choice label="Cámara" value={s.camera} options={CAMERA_MODES.map((m) => [m, m])} onChange={(camera) => s.set({ camera })} />
+          <Toggle label="Vibración de cámara" value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
+          <Toggle label="Coche fantasma (tu mejor tiempo)" value={s.ghost} onChange={(ghost) => s.set({ ghost })} />
+        </Panel>
+        <Panel>
+          <label className="race-label mb-1 block text-sm text-white/60" htmlFor="vol">Volumen {Math.round(s.volume * 100)} %</label>
+          <input id="vol" type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} className="mb-3 w-full accent-(--color-rojo)" />
+          <Toggle label="Silenciar todo" value={s.muted} onChange={(muted) => s.set({ muted })} />
+          <Toggle label="Voz del copiloto" value={s.voice} onChange={(voice) => s.set({ voice })} />
+          <Choice label="Botones táctiles" value={s.touch} options={[['auto', 'Auto'], ['si', 'Siempre'], ['no', 'Nunca']]} onChange={(touch) => s.set({ touch })} />
+          <Choice label="Lado del volante" value={s.touchSwap ? 1 : 0} options={[[0, 'Izquierda'], [1, 'Derecha']]} onChange={(v) => s.set({ touchSwap: v === 1 })} />
+          <Choice label="Tamaño de botones" value={s.touchScale} options={[[0.85, 'Pequeño'], [1, 'Normal'], [1.2, 'Grande']]} onChange={(touchScale) => s.set({ touchScale })} />
+          {canInstall() && <Button onClick={() => void install()}>Instalar aplicación</Button>}
+        </Panel>
+      </div>
+    </Screen>
+  );
+}

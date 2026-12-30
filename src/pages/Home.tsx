@@ -1,0 +1,41 @@
+import { go } from '../app/router';
+import { getCar } from '../data/cars';
+import { useSettings } from '../stores/settings';
+
+const ITEMS = [
+  { to: 'mapa', title: 'Correr', text: 'Elige tramo en Gran Canaria', main: true },
+  { to: 'garaje', title: 'Garaje', text: 'Coche, colores y dorsal' },
+  { to: 'clasificacion', title: 'Tiempos', text: 'Récords e historial' },
+  { to: 'ajustes', title: 'Ajustes', text: 'Piloto, gráficos, sonido y controles' },
+];
+
+export default function Home() {
+  const { player, carId } = useSettings();
+  return (
+    <div className="carbon-bg safe flex h-full flex-col overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 px-5 py-6">
+        <div>
+          <div className="race-label text-sm text-ambar">Gran Canaria · competición privada</div>
+          <h1 className="race-title text-6xl sm:text-8xl">
+            Rally <span className="text-rojo">Canarias</span>
+          </h1>
+          <div className="mt-2 h-1.5 w-40 -skew-x-12 bg-rojo" />
+        </div>
+        <nav className="grid gap-3 sm:grid-cols-3">
+          {ITEMS.map((item) => (
+            <button
+              key={item.to}
+              type="button"
+              onClick={() => go(item.to)}
+              className={`cut group px-7 py-5 text-left transition hover:brightness-125 ${item.main ? 'bg-rojo sm:col-span-3 sm:py-8' : 'bg-panel'}`}
+            >
+              <span className={`race-title block ${item.main ? 'text-5xl' : 'text-3xl'}`}>{item.title} <span className="opacity-50">›</span></span>
+              <span className="text-sm text-white/75">{item.text}</span>
+            </button>
+          ))}
+        </nav>
+        <p className="race-label text-sm text-white/50">{player} · {getCar(carId).name}</p>
+      </div>
+    </div>
+  );
+}

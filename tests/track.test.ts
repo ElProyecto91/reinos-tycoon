@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { STAGES } from '../src/data/stages';
+import { buildPaceNotes, Copilot } from '../src/game/copiloto/pacenotes';
+import { buildBarriers } from '../src/game/stages/scenery';
+import { CHUNK, NEAR_CELL, Terrain } from '../src/game/stages/terrain';
+import { SHOULDER, Track } from '../src/game/stages/track';
+
+const built = STAGES.filter((s) => s.def).map((s) => s.def!);
+
+describe.each(built)('geometría de $name', (def) => {
+  const track = new Track(def);
+
+  it('tiene una longitud jugable y distancias crecientes', () => {
+    expect(track.finishS - track.startS).toBeGreaterThan(3000);
+    for (let i = 1; i < track.samples.length; i++) expect(track.samples[i].s).toBeGreaterThan(track.samples[i - 1].s);
+  });
+
+  it('no se cruza ni se pisa consigo mismo', () => {
+    const l = track.samples;
+    for (let i = 0; i < l.length; i += 2)
+      for (let j = i + 2; j < l.length; j += 2) {
+        if (l[j].s - l[i].s < 80) continue;
+        expect(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z)).toBeGreaterThan(24);
+      }
+  });
+
+  it('tiene pendientes razonables', () => {
+    for (const p of track.samples) expect(Math.abs(p.grade)).toBeLessThanOrEqual(10);
+  });
+
+  it('el terreno nunca sobresale por encima del asfalto', () => {
+    const terrain = new Terrain(track);
+    // Altura tal como la dibuja la malla (dos triángulos por celda).
+    const meshHeight = (x: number, z: number) => {
+      const i = Math.floor(x / NEAR_CELL);
+      const j = Math.floor(z / NEAR_CELL);
+      const fx = x / NEAR_CELL - i;
+      const fz = z / NEAR_CELL - j;
+      const h = (a: number, b: number) => terrain.height(a * NEAR_CELL, b * NEAR_CELL);
+      return fx + fz <= 1
+        ? h(i, j) + (h(i + 1, j) - h(i, j)) * fx + (h(i, j + 1) - h(i, j)) * fz
+        : h(i + 1, j + 1) + (h(i, j + 1) - h(i + 1, j + 1)) * (1 - fx) + (h(i + 1, j) - h(i + 1, j + 1)) * (1 - fz);
+    };
+    let worst = -Infinity;
+    for (let n = 0; n < track.samples.length; n += 3) {
+      const p = track.samples[n];
+      for (const k of [-1, -0.5, 0, 0.5, 1]) {
+        const d = k * (p.width / 2 + SHOULDER);
+        worst = Math.max(worst, meshHeight(p.x - Math.cos(p.h) * d, p.z + Math.sin(p.h) * d) - p.y);
+      }
+    }
+    expect(worst).toBeLessThan(0.02);
+    expect(CHUNK % NEAR_CELL).toBe(0);
+  });
+
+  it('las barreras quedan fuera de la carretera', () => {
+    for (const b of buildBarriers(track)) {
+      const q = track.nearest(b.x, b.z, 40)!;
+      expect(q.dist).toBeGreaterThanOrEqual(track.samples[q.index].width / 2);
+    }
+  });
+
+  it('genera notas de copiloto ordenadas, de salida a meta', () => {
+    const notes = buildPaceNotes(track);
+    expect(notes[0].text).toBe('Salida');
+    expect(notes.at(-1)!.text).toBe('Meta');
+    expect(notes.every((n, i) => i === 0 || n.s >= notes[i - 1].s)).toBe(true);
+    expect(notes.some((n) => n.text.startsWith('Horquilla'))).toBe(true);
+    expect(notes.some((n) => n.warnings.includes('no cortar'))).toBe(true);
+  });
+
+  it('el copiloto canta cada nota una vez y antes de llegar', () => {
+    const notes = buildPaceNotes(track);
+    const copilot = new Copilot(notes);
+    const called: number[] = [];
+    for (let s = 0; s <= track.length; s += 0.3) {
+      const n = copilot.update(s, 30);
+      if (n) {
+        called.push(notes.indexOf(n));
+        expect(n.s - s).toBeGreaterThan(-12);
+      }
+    }
+    expect(new Set(called).size).toBe(called.length);
+    expect(called.length).toBe(notes.length);
+  });
+
+  it('el signo del giro coincide con la nota', () => {
+    for (const n of buildPaceNotes(track)) {
+      if (n.icon !== 'derecha' && n.icon !== 'izquierda') continue;
+      expect(Math.sign(track.at(n.s + 3).k)).toBe(n.icon === 'derecha' ? 1 : -1);
+    }
+  });
+});
