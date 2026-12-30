@@ -12,7 +12,7 @@ npm run dev        # desarrollo
 npm run build      # producción en dist/
 npm run preview    # servir dist/
 npm run check      # tipos + lint + pruebas + build
-npm run test:tramos # el piloto automático termina los 30 tramos (unos 15 min con 1 núcleo rápido; se reparte con PARTE=0/3)
+npm run test:tramos # el piloto automático termina los 30 tramos (unos 16 min; en tres procesos con PARTE=0/3, 1/3 y 2/3, unos 6)
 npm run e2e        # prueba de humo en Chromium (requiere build y Playwright con Chromium)
 npm run test:db    # seguridad de la base de datos (requiere PostgreSQL 15+ instalado)
 ```
