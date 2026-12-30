@@ -13,6 +13,7 @@ npm run build      # producción en dist/
 npm run preview    # servir dist/
 npm run check      # tipos + lint + pruebas + build
 npm run e2e        # prueba de humo en Chromium (requiere build y Playwright con Chromium)
+npm run test:db    # seguridad de la base de datos (requiere PostgreSQL 15+ instalado)
 ```
 
 Requiere Node 22.
@@ -23,8 +24,8 @@ Requiere Node 22.
 |---|---|---|
 | 1 | Proyecto, PWA, interfaz, motor 3D, coche, tramo, controles, cronómetro | Hecha |
 | 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma | Hecha |
-| 3 | Supabase, acceso privado, invitaciones, salas | Pendiente |
-| 4 | Campeonatos, clasificaciones online, récords compartidos | Pendiente |
+| 3 | Supabase, acceso privado, invitaciones, salas | Base de datos escrita y probada en local. **Falta** crear el proyecto y las pantallas |
+| 4 | Campeonatos, clasificaciones online, récords compartidos | Igual: lógica en SQL probada. **Falta** la interfaz y la sincronización |
 | 5 | Más tramos (1 de 10), más personalización | Parcial: 4 coches y garaje hechos; faltan 9 tramos |
 | 6 | Visor de repeticiones, optimización en móviles reales, auditoría | Pendiente (ya se graban las trayectorias) |
 
@@ -74,6 +75,16 @@ Crear `src/data/stages/<id>.ts` con la lista de rectas y curvas y enlazarlo en `
 ### Modo demostración
 
 `#carrera/valleseco-artenara?demo&skip=1500` conduce solo desde el metro 1500. Sus tiempos no se guardan.
+
+## Base de datos (todavía no conectada al juego)
+
+`supabase/migrations/` contiene el esquema, las políticas RLS y las funciones. El juego aún no llama a ninguna.
+
+- El cliente solo lee lo de su grupo. Tiempos, altas y resultados se escriben mediante funciones.
+- En campeonato, `start_attempt` **gasta el intento al salir** (así no se puede repetir hasta que salga bueno). Para salir hace falta conexión; el envío admite hasta 24 h de retraso tras el cierre.
+- El servidor rechaza tiempos imposibles, recorridos incompletos y tiempos mayores que el reloj transcurrido.
+- Solo quien esté en `app_admins` puede crear grupos. Hay que añadir esa fila a mano una vez.
+- Pendiente: pantallas, inicio de sesión, cola de sincronización y decidir cómo se registran las cuentas (correo y contraseña es lo más simple en el plan gratuito).
 
 ## Lo que este juego no garantiza
 
