@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { applyLook } from '../world/look';
 import type { Backdrop } from '../world/sky';
 import type { Quality } from './quality';
 
@@ -39,6 +40,7 @@ export class SceneRenderer {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias && !quality.post, powerPreference: 'high-performance', stencil: false });
     this.ratio = Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio);
     this.gl.setPixelRatio(this.ratio);
+    applyLook();
     this.gl.toneMapping = THREE.AgXToneMapping;
     this.gl.shadowMap.enabled = quality.shadows;
     this.gl.shadowMap.type = THREE.PCFShadowMap;

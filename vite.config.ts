@@ -33,7 +33,8 @@ export default defineConfig({
         // El juego y un tramo se precachean; los demás se guardan al correrlos o al pedirlo.
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp}'],
         globIgnores: [`stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria|tenerife-lejos)*'],
-        runtimeCaching: [{ urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] } } }],
+        // ignoreVary: las texturas se piden con otra cabecera Origin que la descarga y no casarían.
+        runtimeCaching: [{ urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } } }],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

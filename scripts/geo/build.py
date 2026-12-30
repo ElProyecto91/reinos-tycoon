@@ -60,8 +60,8 @@ class Isla:
     def __init__(self, work, name):
         self.name, self.cfg = name, ISLAS[name]
         log('isla', name)
-        self.red = Red(work, name)
         self.dem = Dem(work, self.cfg['dem'])
+        self.red = Red(work, name, self.dem)
         self.sat = Satelite(self.cfg['escenas'])
         self.buildings = overture(work, name, 'buildings', 'building', ['geometry', 'height', 'num_floors'])
         self.fondo(work)
@@ -91,6 +91,33 @@ class Isla:
         return dict(x0=round(float(ax)), z0=round(float(az)), x1=round(float(bx)), z1=round(float(bz)), cols=cols, rows=rows)
 
 
+def open_corners(pts, radius):
+    """Abre las curvas más cerradas que `radius` (cruces de la red); el resto del eje no se toca."""
+    for _ in range(80):
+        h = np.unwrap(np.arctan2(*np.diff(pts, axis=0).T))
+        k = np.abs(np.gradient(np.convolve(h, np.ones(3) / 3, 'same')))
+        k[:3] = k[-3:] = 0
+        tight = np.concatenate([k > 1 / radius, [False]]).astype(float)
+        if not tight.any():
+            break
+        w = np.clip(gauss(tight, 5) * 3, 0, 1)[:, None]
+        soft = np.stack([gauss(pts[:, 0], 4), gauss(pts[:, 1], 4)], 1)
+        pts, _s = resample(pts * (1 - w) + soft * w, 1.0)
+    return pts
+
+
+def limit_grade(y, step):
+    """Rasante con pendiente máxima que menos se aparta del terreno: media de sus dos envolventes."""
+    up, lo = y.copy(), y.copy()
+    n = len(y)
+    for order in (range(1, n), range(n - 2, -1, -1)):
+        for i in order:
+            j = i - 1 if order.step > 0 else i + 1
+            up[i] = min(up[i], up[j] + step)
+            lo[i] = max(lo[i], lo[j] - step)
+    return (up + lo) / 2
+
+
 def tramo(isla, cfg):
     out = f"{OUT}/{cfg['id']}"
     os.makedirs(out, exist_ok=True)
@@ -105,6 +132,7 @@ def tramo(isla, cfg):
     pts = np.stack(to_xz(route[:, 0], route[:, 1]), 1)
     fine, s = resample(pts, 1.0)
     fine = np.stack([gauss(fine[:, 0], 3.5), gauss(fine[:, 1], 3.5)], 1)
+    fine = open_corners(resample(fine, 1.0)[0], 9.5)
     fine, s = resample(fine, 1.0)
     # Al suavizar se pierden unos metros; se recorta el arranque antes que la longitud.
     start = min(cfg['desde'], s[-1] - length - RUN_OUT - 1)
@@ -115,9 +143,9 @@ def tramo(isla, cfg):
 
     y = dem(*to_ll(road[:, 0], road[:, 1])).astype(float)
     y = gauss(y, 22)  # 44 m: quita el ruido del modelo de superficie
-    for i in range(1, len(y)):  # pendiente máxima del 12 %
-        y[i] = min(max(y[i], y[i - 1] - 0.24), y[i - 1] + 0.24)
-    y = gauss(y, 6)
+    real = y
+    y = gauss(limit_grade(y, 0.14 * 2), 6)
+    print(f"  {cfg['id']}: rasante a {np.abs(y - real).max():.1f} m del terreno como mucho; {100 * (np.abs(y - real) > 8).mean():.1f} % a más de 8 m", flush=True)
 
     # Ventana cercana: el recorrido con 1,6 km de margen.
     x0, z0 = np.floor(road.min(0) - 1600)

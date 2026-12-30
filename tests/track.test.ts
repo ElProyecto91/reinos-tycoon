@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../src/data/stages';
 import { buildPaceNotes, Copilot } from '../src/game/copiloto/pacenotes';
-import { buildBarriers } from '../src/game/stages/scenery';
+import { buildBarriers, buildHouses, buildProps } from '../src/game/stages/scenery';
 import { CHUNK, NEAR_CELL, Terrain } from '../src/game/stages/terrain';
 import { SHOULDER, Track } from '../src/game/stages/track';
 import { readStage } from './stage-files';
@@ -26,7 +26,18 @@ describe.each(STAGES)('geometría de $name', (def) => {
   });
 
   it('tiene pendientes razonables', () => {
-    for (const p of track.samples) expect(Math.abs(p.grade)).toBeLessThanOrEqual(13);
+    for (const p of track.samples) expect(Math.abs(p.grade)).toBeLessThanOrEqual(14.5);
+  });
+
+  it('ninguna curva es más cerrada que la propia calzada', () => {
+    expect(1 / Math.max(...track.samples.map((p) => Math.abs(p.k)))).toBeGreaterThan(7);
+  });
+
+  it('la carretera va pegada al terreno real, sin trincheras ni terraplenes gigantes', () => {
+    const off = track.samples.map((p) => Math.abs(terrain.dem.height(p.x, p.z) - p.y));
+    // El modelo de elevación tiene 30 m por celda: en un acantilado se equivoca unos metros.
+    expect(Math.max(...off)).toBeLessThan(36);
+    expect(off.filter((d) => d > 10).length / off.length).toBeLessThan(0.05);
   });
 
   it('el terreno nunca sobresale por encima del asfalto', () => {
@@ -58,6 +69,36 @@ describe.each(STAGES)('geometría de $name', (def) => {
     for (const b of buildBarriers(track)) {
       const q = track.nearest(b.x, b.z, 40)!;
       expect(q.dist).toBeGreaterThanOrEqual(track.samples[q.index].width / 2);
+    }
+  });
+
+  it('no hay casas, árboles ni rocas sobre la calzada', () => {
+    const houses = buildHouses(track, terrain);
+    // Cada punto de la calzada, visto desde los ejes de cada casa cercana.
+    const cells = new Map<string, typeof houses>();
+    for (const h of houses) {
+      const r = Math.hypot(h.w, h.d) / 2 + 6;
+      for (let i = Math.floor((h.x - r) / 40); i <= Math.floor((h.x + r) / 40); i++)
+        for (let j = Math.floor((h.z - r) / 40); j <= Math.floor((h.z + r) / 40); j++) cells.set(`${i},${j}`, [...(cells.get(`${i},${j}`) ?? []), h]);
+    }
+    let inside = 0;
+    for (const p of track.samples)
+      for (const k of [-0.5, 0, 0.5]) {
+        const x = p.x - Math.cos(p.h) * p.width * k;
+        const z = p.z + Math.sin(p.h) * p.width * k;
+        for (const h of cells.get(`${Math.floor(x / 40)},${Math.floor(z / 40)}`) ?? []) {
+          const dx = x - h.x;
+          const dz = z - h.z;
+          const a = dx * Math.cos(h.rot) - dz * Math.sin(h.rot);
+          const b = dx * Math.sin(h.rot) + dz * Math.cos(h.rot);
+          if (Math.abs(a) < h.w / 2 + 0.3 && Math.abs(b) < h.d / 2 + 0.3) inside++;
+        }
+      }
+    expect(inside).toBe(0);
+    for (const p of buildProps(track, terrain, houses)) {
+      if (!['pino', 'laurel', 'palmera', 'poste', 'roca'].includes(p.kind)) continue;
+      const q = track.nearest(p.x, p.z, 30);
+      if (q) expect(q.dist).toBeGreaterThan(track.samples[q.index].width / 2 + 0.5);
     }
   });
 

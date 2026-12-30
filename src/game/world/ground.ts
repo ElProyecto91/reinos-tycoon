@@ -17,6 +17,9 @@ type Keep = <T extends { dispose(): void }>(x: T) => T;
 export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: Library, condition: Condition, detailed: boolean, keep: Keep): THREE.Material {
   const rect = data.track.files.meta.satelite;
   const wet = condition === 'mojado';
+  // Lapilli y lava: manda el tono oscuro del satélite, no la tierra escaneada.
+  const { zones } = data.track.files.meta;
+  const ash = zones.split('v').length - 1 > zones.length * 0.3;
   const mat = keep(new THREE.MeshStandardMaterial({ roughness: wet ? 0.7 : 0.97, metalness: 0 }));
   mat.envMapIntensity = wet ? 0.8 : 0.75;
   mat.onBeforeCompile = (shader) => {
@@ -29,6 +32,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
       rockNormal: { value: lib.tex.roca_n },
       satRect: { value: new THREE.Vector4(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0) },
       wetness: { value: wet ? 0.58 : 1 },
+      ash: { value: ash ? 1 : 0 },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;')
@@ -37,7 +41,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D satMap, soilMap, soilNormal, grassMap, rockMap, rockNormal; uniform vec4 satRect; uniform float wetness;
+        uniform sampler2D satMap, soilMap, soilNormal, grassMap, rockMap, rockNormal; uniform vec4 satRect; uniform float wetness, ash;
         varying vec3 vW; varying vec3 vWN;
         float gLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }`,
       )
@@ -56,8 +60,12 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
         float green = smoothstep(-0.03, 0.035, sat.g - sat.r + (patches - 0.17) * 0.22);
         vec3 detail = mix(soil * 1.05, grass * 0.62, green);
         // El tono medio del material se sustituye por el que ve el satélite en ese punto.
-        vec3 tinted = sat * (detail / mix(vec3(0.185, 0.14, 0.085), vec3(0.184, 0.157, 0.074), green));
-        vec3 ground = mix(tinted, detail, near * 0.45);
+        vec3 mean = mix(vec3(0.185, 0.14, 0.085), vec3(0.184, 0.157, 0.074), green);
+        // A lo lejos el dibujo del material se repetiría en cuadrícula: se funde con su media.
+        detail = mix(detail, mean, smoothstep(160.0, 900.0, dist) * 0.75);
+        vec3 tinted = sat * (detail / mean);
+        vec3 ground = mix(tinted, detail, near * 0.45 * (1.0 - ash));
+        ground *= mix(vec3(1.0), vec3(0.62, 0.56, 0.53), ash * (1.0 - green * 0.6));
 
         vec3 bw = pow(abs(n), vec3(6.0)); bw /= (bw.x + bw.y + bw.z);
         vec3 stone = texture2D(rockMap, vW.zy / 6.5).rgb * bw.x + texture2D(rockMap, vW.xz / 6.5).rgb * bw.y + texture2D(rockMap, vW.xy / 6.5).rgb * bw.z;
@@ -66,6 +74,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
         // Basalto y toba: menos naranja y más oscuro que la muestra original.
         stone = mix(vec3(gLum(stone)), stone, 0.5) * vec3(0.92, 0.86, 0.82);
         stone = mix(stone, stone * sat / max(gLum(sat), 0.02), 0.25);
+        stone *= 1.0 - 0.3 * ash;
         float steep = smoothstep(0.16, 0.36, 1.0 - n.y + (patches - 0.16) * 0.55);
         diffuseColor.rgb = mix(ground, stone, steep) * wetness;`,
       )
@@ -100,26 +109,44 @@ export function buildGround(data: StageData, material: THREE.Material, quality: 
   const g = data.track.files.meta.relieve;
   const sectors: Sector[] = [];
   const near = new Set<string>();
-  const add = (grid: TerrainGrid, x: number, z: number, r: number, reach: number) => {
-    const mesh = new THREE.Mesh(keep(meshFrom(grid)), material);
-    mesh.receiveShadow = quality.shadows;
-    sectors.push({ near: mesh, x, z, r, reach });
+  // Los trozos finos llegan más lejos que el cambio de detalle de las losas, para no dejar huecos.
+  const fine = Math.max(2.2 * quality.drawDistance, 1300);
+  const TILE = 32;
+  const size = TILE * g.cell;
+  const mesh = (grid: TerrainGrid) => {
+    const m = new THREE.Mesh(keep(meshFrom(grid)), material);
+    m.receiveShadow = quality.shadows;
+    return m;
   };
   for (const [cx, cz] of terrain.nearChunks()) {
     near.add(`${cx},${cz}`);
-    add(terrain.chunk(cx, cz), (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, 57, 2.2);
+    sectors.push({ near: mesh(terrain.chunk(cx, cz)), x: (cx + 0.5) * CHUNK, z: (cz + 0.5) * CHUNK, r: 57, reach: fine / quality.drawDistance });
   }
   // Resto de la ventana a 20 m por celda, sin las celdas que ya cubre el nivel cercano.
-  const TILE = 32;
-  const size = TILE * g.cell;
   const covered = (x: number, z: number) => near.has(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`);
+  // Fuera de los datos la cota se repetiría en forma de repisas; y el mar lo pone el fondo.
+  const land = (x: number, z: number) => {
+    const h = g.cell / 2;
+    if (x - h < g.x0 + g.cell || z - h < g.z0 + g.cell || x + h > g.x0 + (g.cols - 2) * g.cell || z + h > g.z0 + (g.rows - 2) * g.cell) return false;
+    return [[-h, -h], [h, -h], [-h, h], [h, h]].some(([a, b]) => terrain.dem.height(x + a, z + b) > 0.6);
+  };
   // La rejilla lejana se alinea con los trozos de 80 m.
   const startX = Math.floor(g.x0 / CHUNK) * CHUNK;
   const startZ = Math.floor(g.z0 / CHUNK) * CHUNK;
   for (let z = startZ; z < g.z0 + (g.rows - 1) * g.cell; z += size) {
     for (let x = startX; x < g.x0 + (g.cols - 1) * g.cell; x += size) {
-      const grid = terrain.grid(x, z, g.cell, TILE, TILE, 0, (i, j) => !covered(x + (i + 0.5) * g.cell, z + (j + 0.5) * g.cell), 0.4);
-      if (grid) add(grid, x + size / 2, z + size / 2, size * 0.71, 6);
+      const grid = terrain.grid(x, z, g.cell, TILE, TILE, 0, (i, j) => {
+        const [cx, cz] = [x + (i + 0.5) * g.cell, z + (j + 0.5) * g.cell];
+        return !covered(cx, cz) && land(cx, cz);
+      }, 0.4);
+      // De lejos, la misma losa con celdas de 80 m y sin agujeros: el valle entero se ve siempre.
+      const step = g.cell * 4;
+      const coarse = terrain.grid(x, z, step, TILE / 4, TILE / 4, 0, (i, j) => land(x + (i + 0.5) * step, z + (j + 0.5) * step), 5);
+      if (!grid && !coarse) continue;
+      sectors.push({
+        near: grid ? mesh(grid) : new THREE.Group(), far: coarse ? mesh(coarse) : undefined,
+        x: x + size / 2, z: z + size / 2, r: size * 0.71, reach: 60, detail: fine - size * 1.42,
+      });
     }
   }
   return sectors;

@@ -88,7 +88,7 @@ export default function StageMap() {
           </button>
         ))}
       </nav>
-      <div className="grid gap-4 md:grid-cols-[1.1fr_1fr]">
+      <div className="grid items-start gap-4 md:grid-cols-[1.1fr_1fr]">
         <div className="order-2 border border-line md:order-1"><IslandMap rally={rally.id} selected={stage.id} onSelect={select} /></div>
         <div className="order-1 flex flex-col gap-4 md:order-2">
           <Panel>

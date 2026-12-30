@@ -1,6 +1,20 @@
 # Licencias de terceros
 
-Todo es gratuito y de código abierto. No hay assets descargados: modelos, texturas, mapa, iconos y sonidos se generan por código en este repositorio.
+Todo es gratuito. No hay modelos de coches, logotipos ni sonidos descargados: carrocerías, iconos y audio se generan por código en este repositorio.
+
+## Datos geográficos
+
+| Datos | Uso | Licencia y atribución |
+|---|---|---|
+| Overture Maps (carreteras y edificios) | `public/stages/*/tramo.json`, `src/data/stages/trazados.json` | ODbL 1.0. © OpenStreetMap contributors, Overture Maps Foundation. **Esos archivos son una base de datos derivada y se distribuyen también bajo ODbL.** |
+| Copernicus DEM GLO-30 | `relieve.bin`, `public/stages/islas/*.bin` | Uso libre con aviso: © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, proporcionado en el marco de COPERNICUS por la Unión Europea y la ESA; todos los derechos reservados |
+| Copernicus Sentinel-2 | `satelite.jpg`, `vegetacion.bin`, `public/stages/islas/*.jpg` | Uso libre con aviso: contiene datos Copernicus Sentinel modificados (2026) |
+
+## Materiales, plantas y cielos
+
+Poly Haven (https://polyhaven.com), CC0 1.0, reducidos y combinados en `public/materiales/`: tarred_gravel, asphalt_04, rock_face_03, rocks_ground_02, forrest_ground_01, brown_mud_rocks_01, rock_wall_13, pine_bark, clay_roof_tiles_02, namaqualand_boulders_01, pine_sapling_small, searsia_lucida, grass_medium_01, grass_medium_02, sunflowers_puresky, overcast_soil_puresky.
+
+## Programas
 
 | Componente | Licencia |
 |---|---|
@@ -13,3 +27,7 @@ Todo es gratuito y de código abierto. No hay assets descargados: modelos, textu
 | Vite, vite-plugin-pwa, Workbox, Vitest, ESLint, Playwright, TypeScript (solo desarrollo) | MIT / Apache-2.0 |
 
 Los textos completos están en la carpeta `node_modules/<paquete>/` de cada dependencia.
+
+## Marcas
+
+Los coches recuerdan a modelos reales con el nombre alterado y sin logotipos. No hay relación con ningún fabricante ni organizador. Alterar el nombre reduce el riesgo legal, no lo elimina: conviene revisarlo antes de una publicación abierta o comercial.

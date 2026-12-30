@@ -12,6 +12,7 @@ npm run dev        # desarrollo
 npm run build      # producción en dist/
 npm run preview    # servir dist/
 npm run check      # tipos + lint + pruebas + build
+npm run test:tramos # el piloto automático termina los 30 tramos (unos 15 min con 1 núcleo rápido; se reparte con PARTE=0/3)
 npm run e2e        # prueba de humo en Chromium (requiere build y Playwright con Chromium)
 npm run test:db    # seguridad de la base de datos (requiere PostgreSQL 15+ instalado)
 ```
@@ -26,7 +27,7 @@ Requiere Node 22.
 | 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma | Hecha |
 | 3 | Supabase, acceso privado, invitaciones, salas | Base de datos escrita y probada en local. **Falta** crear el proyecto y las pantallas |
 | 4 | Campeonatos, clasificaciones online, récords compartidos | Igual: lógica en SQL probada. **Falta** la interfaz y la sincronización |
-| 5 | Más tramos (1 de 10), más personalización | Parcial: 4 coches y garaje hechos; faltan 9 tramos |
+| 5 | Más tramos, más personalización | 30 tramos de 10 rallies y 7 coches con garaje |
 | 6 | Visor de repeticiones, optimización en móviles reales, auditoría | Pendiente (ya se graban las trayectorias) |
 
 Todavía **no hay** login, sala privada, campeonatos ni clasificación entre jugadores: los tiempos viven en cada dispositivo.
@@ -35,9 +36,9 @@ Todavía **no hay** login, sala privada, campeonatos ni clasificación entre jug
 
 | Acción | Teclado | Mando | Táctil |
 |---|---|---|---|
-| Acelerar / frenar | W S o ↑ ↓ | gatillos | GAS / FRENO |
+| Acelerar / frenar | W S o ↑ ↓ | gatillos | pedal derecho / izquierdo |
 | Girar | A D o ← → | stick izquierdo | ◀ ▶ |
-| Freno de mano | Espacio | A | MANO |
+| Freno de mano | Espacio | A | palanca |
 | Marchas (manual) | Q / E | LB / RB | − / + |
 | Volver a la carretera (+10 s) | T | X | menú de pausa |
 | Reiniciar tramo | R | Select | menú de pausa |
@@ -66,11 +67,21 @@ El motor no depende de React. `Simulation` corre sin gráficos, así que las pru
 
 - **Física:** cuerpo rígido de Rapier a 120 Hz, suspensión por rayos y neumático propio (curva de deriva y círculo de fricción). Es *simcade*: lleva una ayuda suave de estabilidad.
 - **Cronómetro:** cuenta pasos de física; no depende de los FPS y se detiene en pausa.
-- **Gráficos:** todo generado por código. El decorado va instanciado y se oculta por sectores según la distancia. No hay niveles de detalle por modelo.
+- **Gráficos:** materiales PBR escaneados, cielo fotográfico, sombras, reflejos y etalonaje propio. El decorado va instanciado y se oculta por sectores; terreno, pinos y laureles tienen nivel de detalle lejano.
+- **Coches:** carrocerías propias modeladas por código a partir de las medidas de los coches reales (`src/game/vehicles/body/`), con el nombre alterado y sin logotipos.
 
-### Añadir un tramo
+### Tramos
 
-Crear `src/data/stages/<id>.ts` con la lista de rectas y curvas y enlazarlo en `src/data/stages/index.ts`. Las pruebas de geometría se aplican solas a todos los tramos.
+`src/data/stages/tramos.json` describe cada tramo: puntos de paso, longitud y ambiente. `scripts/geo/build.py` busca la carretera real que los une y genera `public/stages/<id>/` (trazado, relieve, casas, vegetación e imagen de satélite):
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow rasterio shapely pyarrow
+.venv/bin/python scripts/geo/build.py /tmp/geo [id…]   # descarga datos abiertos la primera vez
+```
+
+Después hay que copiar id, nombre, longitud y parciales en `supabase/migrations/20261230000300_catalogo.sql`; `tests/catalog.test.ts` avisa si no coinciden. Las pruebas de geometría se aplican solas a todos los tramos.
+
+La instalación solo precarga Valleseco – Artenara. El resto se guarda al correrlo o con «Guardar rally sin conexión».
 
 ### Modo demostración
 
@@ -88,7 +99,8 @@ Crear `src/data/stages/<id>.ts` con la lista de rectas y curvas y enlazarlo en `
 
 ## Lo que este juego no garantiza
 
-- **Geografía:** los trazados son originales, inspirados en la zona. No reproducen los tramos oficiales del Rally Islas Canarias.
+- **Geografía:** las carreteras, el relieve y las casas salen de datos abiertos reales, pero **no es una reproducción oficial**. Salidas y metas son aproximadas. En los tramos marcados `carretera` la vía está contrastada con los cortes de tráfico publicados; en los marcados `pueblos` se ha deducido de las localidades y la longitud anunciadas; Las Palmas (`libre`) es un trazado propio. Los dos de Lanzarote son más cortos que los oficiales. El ancho, los muros y los guardarraíles son verosímiles, no medidos.
+- **Calendario:** hay entre 2 y 10 tramos por rally, no todos. La Gomera, El Hierro y Fuerteventura no tienen prueba en el calendario de 2026 consultado.
 - **Antitrampas:** la simulación corre en el dispositivo del jugador. Las comprobaciones detectan errores y trampas burdas, no a alguien que modifique el código.
 - **Rendimiento:** probado en Chromium de escritorio con emulación de móvil y gráficos por software. **No se ha medido en un teléfono real**, ni en Firefox ni en Edge.
 

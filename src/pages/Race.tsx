@@ -204,7 +204,7 @@ export default function Race({ stageId, demo, skip }: { stageId: string; demo: b
             <div className="race-title hud-shadow absolute top-[32%] w-full text-center text-9xl">{Math.ceil(hud.countdown)}</div>
           )}
 
-          <div className={`absolute right-3 ${touch ? 'portrait:bottom-60 landscape:bottom-44' : 'bottom-4'}`}><Gauge /></div>
+          <div className={`absolute right-3 ${touch ? 'top-20 portrait:top-48 origin-top-right scale-[0.68]' : 'bottom-4'}`}><Gauge /></div>
         </div>
       )}
 

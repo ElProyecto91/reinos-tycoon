@@ -85,8 +85,9 @@ export function buildStageScene(data: StageData, assets: StageAssets, quality: Q
       for (const s of sectors) {
         const dist = Math.hypot(s.x - camera.x, s.z - camera.z) - s.r;
         const visible = dist < d * s.reach;
-        s.near.visible = visible && (!s.far || dist < detail);
-        if (s.far) s.far.visible = visible && dist >= detail;
+        const close = dist < (s.detail ?? detail);
+        s.near.visible = visible && (!s.far || close);
+        if (s.far) s.far.visible = visible && !close;
       }
     },
     dispose() {

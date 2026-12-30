@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Choice, Panel, Screen } from '../components/ui';
 import { CARS, carStats, getCar, type CarSpec } from '../data/cars';
 import { createCarMesh, type CarLook } from '../game/vehicles/carModel';
+import { applyLook } from '../game/world/look';
 import { atmosphere, environmentMap } from '../game/world/sky';
 import { WHEEL_OUT, WHEEL_RADIUS } from '../game/vehicles/vehicleSim';
 import { useSettings } from '../stores/settings';
@@ -23,6 +24,7 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    applyLook();
     renderer.toneMapping = THREE.AgXToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;

@@ -7,6 +7,8 @@ export interface Sector {
   x: number;
   z: number;
   r: number;
+  /** Distancia a la que entra `far`; si falta, la de la vegetación. */
+  detail?: number;
   /** Factor sobre la distancia de dibujado. */
   reach: number;
 }

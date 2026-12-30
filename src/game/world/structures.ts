@@ -43,6 +43,7 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
   const s = Math.sin(h.rot);
   const at = (a: number, y: number, b: number) => new THREE.Vector3(h.x + c * a + s * b, h.y + y, h.z - s * a + c * b);
   const color = new THREE.Color(WALLS[h.variant]);
+  const plinth = color.clone().multiplyScalar(0.5).lerp(new THREE.Color('#6b6257'), 0.4);
   const hw = h.w / 2;
   const hd = h.d / 2;
   const corners: [number, number][] = [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]];
@@ -50,9 +51,16 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
     const [a0, b0] = corners[i];
     const [a1, b1] = corners[(i + 1) % 4];
     const len = Math.hypot(a1 - a0, b1 - b0);
-    const u = Math.max(1, Math.round(len / 3));
-    const v = h.h / 3;
-    walls.quad([at(a0, -1.2, b0), at(a1, -1.2, b1), at(a1, h.h, b1), at(a0, h.h, b0)], [[0, -0.4], [u, -0.4], [u, v], [0, v]], color);
+    const u = Math.max(1, Math.round(len / 3)) / 4;
+    const u0 = ((h.variant * 3 + i * 5) % 4) / 4;
+    flat.quad([at(a0, -1.2, b0), at(a1, -1.2, b1), at(a1, 0, b1), at(a0, 0, b0)], [[0, 0], [1, 0], [1, 1], [0, 1]], plinth);
+    const floors = Math.max(1, Math.round(h.h / 3));
+    for (let f = 0; f < floors; f++) {
+      const [y0, y1] = [(h.h * f) / floors, (h.h * (f + 1)) / floors];
+      const v = f ? 0.5 : 0;
+      const su = u0 + (f % 2) * 0.5;
+      walls.quad([at(a0, y0, b0), at(a1, y0, b1), at(a1, y1, b1), at(a0, y1, b0)], [[su, v], [su + u, v], [su + u, v + 0.5], [su, v + 0.5]], color);
+    }
   }
   const uvs: [number, number][] = [[0, 0], [h.w / 3, 0], [h.w / 3, h.d / 3], [0, h.d / 3]];
   if (h.variant % 3 === 0 && Math.min(h.w, h.d) > 4) {

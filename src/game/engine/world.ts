@@ -77,9 +77,9 @@ export function buildPhysicsWorld(data: StageData): RAPIER.World {
   for (const mesh of barrierMeshes(data.barriers)) {
     world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices).setFriction(0.05).setRestitution(0.15));
   }
-  const reachable = (x: number, z: number) => data.track.nearest(x, z, 22) !== null;
+  const reachable = (x: number, z: number, r = 0) => data.track.nearest(x, z, 22 + r) !== null;
   for (const h of data.houses) {
-    if (!reachable(h.x, h.z)) continue;
+    if (!reachable(h.x, h.z, Math.hypot(h.w, h.d) / 2)) continue;
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(h.w / 2, h.h / 2 + 0.5, h.d / 2)
         .setTranslation(h.x, h.y + h.h / 2 - 0.5, h.z)

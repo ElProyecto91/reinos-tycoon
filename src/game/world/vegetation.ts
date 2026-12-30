@@ -5,6 +5,7 @@ import type { Quality } from '../engine/quality';
 import type { Prop, PropKind } from '../stages/scenery';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import type { Library } from './materials';
+import { palmFrond } from './textures';
 
 export const windTime = { value: 0 };
 
@@ -173,7 +174,7 @@ function cactus(seed: number, stems: number): THREE.BufferGeometry {
     const pos = g.getAttribute('position');
     const col = new Float32Array(pos.count * 3);
     for (let k = 0; k < pos.count; k++) {
-      const t = pos.getY(k) / h + 0.5;
+      const t = Math.max(0, pos.getY(k) / h + 0.5);
       // Sale tumbado y se endereza hacia arriba.
       const reach = out * 0.95 * Math.sqrt(t);
       pos.setXYZ(k, pos.getX(k) + Math.sin(yaw) * reach, t * h, pos.getZ(k) + Math.cos(yaw) * reach);
@@ -287,13 +288,23 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
     return keep(g);
   });
   const rockMat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.pedrusco, normalMap: low ? null : lib.tex.pedrusco_n, color: '#8d8580', roughness: 0.94 }));
-  const palmStem = keep(new THREE.CylinderGeometry(0.17, 0.3, 5.4, 9, 6).translate(0, 2.7, 0));
-  const palmLeaf = keep(new THREE.MeshLambertMaterial({ map: lib.tex.matas_c, alphaMap: lib.tex.matas_a, alphaTest: 0.2, color: '#a9c46a', side: THREE.DoubleSide, vertexColors: true }));
+  // Palmera canaria: estípite grueso, piña de hojas cortadas y corona de hojas arqueadas.
+  const palmStem = keep(mergeGeometries([
+    new THREE.CylinderGeometry(0.24, 0.33, 5.2, 10, 5).translate(0, 2.4, 0),
+    new THREE.SphereGeometry(0.46, 10, 7).scale(1, 0.95, 1).translate(0, 5.05, 0),
+  ])!);
+  const frondTex = keep(palmFrond());
+  frondTex.anisotropy = 4;
+  const palmLeaf = keep(new THREE.MeshLambertMaterial({ map: frondTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true }));
   leafLight(palmLeaf);
-  const fronds = keep(mergeGeometries(Array.from({ length: 26 }, (_, i) => {
+  const count = low ? 26 : 46;
+  const fronds = keep(mergeGeometries(Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
     const yaw = i * 2.39996;
-    const dir = new THREE.Vector3(Math.sin(yaw), 0.9 - (i / 26) * 1.2, Math.cos(yaw)).normalize();
-    return strip(GRASS[3], new THREE.Vector3(0, 5.2, 0), dir, new THREE.Vector3().crossVectors(dir, UP).normalize(), 2.7, 1.5, 0.45, 4, new THREE.Vector3(0, 4.6, 0), 1);
+    const lift = 1.35 - t * 1.75; // de casi vertical a colgando
+    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift));
+    const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    return strip({ u: 0, v: 0, w: 1, h: 1 }, new THREE.Vector3(0, 5.35 - t * 0.35, 0), dir, side, 3.1 - t * 0.5, 1.15, 0.5 - t * 0.12, low ? 3 : 6, new THREE.Vector3(0, 4.4, 0), 1.25 - t * 0.35);
   }))!);
 
   const sectors: Sector[] = [];

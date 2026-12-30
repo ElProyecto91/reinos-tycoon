@@ -32,8 +32,11 @@ await (async () => {
     const gas = await page.getByRole('button', { name: 'Acelerador' }).boundingBox();
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: gas.x + gas.width / 2, y: gas.y + gas.height / 2 }] });
-    await page.waitForTimeout(5000);
+    // Con gráficos por software el juego va a cámara lenta: se espera por velocidad, no por reloj.
+    const kmh = () => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 20;
+    await page.waitForFunction(kmh, null, { timeout: 60000 }).catch(() => {});
     const speed = await page.evaluate(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]));
+    await page.screenshot({ path: out + name + '-carrera.png' });
     assert(speed > 20, `${name}: el botón táctil acelera (${speed} km/h)`);
     await page.screenshot({ path: out + name + '-carrera.png' });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -43,10 +46,12 @@ await (async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + '#carrera/valleseco-artenara');
+  await page.goto(base);
+  await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo' })));
+  await page.goto(base + '?k=1#carrera/valleseco-artenara');
   await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
   await page.keyboard.down('ArrowUp');
-  await page.waitForTimeout(7000);
+  await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 30, null, { timeout: 60000 }).catch(() => {});
   const speed = await page.evaluate(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]));
   assert(speed > 30, `teclado acelera (${speed} km/h)`);
   await page.keyboard.up('ArrowUp');
@@ -61,7 +66,7 @@ await (async () => {
   await page.waitForTimeout(500);
   const t3 = await page.evaluate(() => document.body.innerText.match(/\d:\d\d\.\d{3}/)[0]);
   assert(t3 === '0:00.000', `R reinicia el tramo (${t3})`);
-  await page.goto(base + '?f=1#carrera/valleseco-artenara?demo&skip=4230');
+  await page.goto(base + '?f=1#carrera/las-palmas?demo&skip=2950');
   await page.getByText('Demostración: este tiempo no se guarda.').waitFor({ timeout: 120000 });
   await page.screenshot({ path: out + 'meta.png' });
   assert(true, 'la pantalla de meta aparece');
@@ -69,12 +74,20 @@ await (async () => {
   await page.goto(base);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForTimeout(2500);
+  await page.goto(base + '?d=1#mapa');
+  await page.getByRole('button', { name: 'Isla de Lanzarote' }).click();
+  await page.getByRole('button', { name: /sin conexión/i }).click();
+  await page.getByText('Este rally ya se puede correr sin conexión.').waitFor({ timeout: 90000 });
   await ctx.setOffline(true);
   await page.goto(base + '?off=1#carrera/valleseco-artenara').catch(() => {});
   await page.reload();
   await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
   assert(true, 'sin conexión se puede cargar y empezar el tramo');
+  await page.goto(base + '?off=2#carrera/maguez-arrieta');
+  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
+  assert(true, 'sin conexión se puede correr un rally guardado');
   assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
   await browser.close();
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });
 server.kill();
+process.exit();

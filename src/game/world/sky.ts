@@ -19,8 +19,8 @@ export function atmosphere(condition: Condition): Atmosphere {
   // Sol bajo-medio del este-sureste (x = este, z = sur).
   const sunDir = new THREE.Vector3(0.66, 0.6, 0.45).normalize();
   return wet
-    ? { sunDir, sunColor: new THREE.Color('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, fogColor: new THREE.Color('#8e979d'), fogDensity: 0.0017, exposure: 1.15 }
-    : { sunDir, sunColor: new THREE.Color('#ffd9a8'), sunIntensity: 4.6, skyIntensity: 0.62, fogColor: new THREE.Color('#aab7c2'), fogDensity: 0.00042, exposure: 1.12 };
+    ? { sunDir, sunColor: new THREE.Color('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, fogColor: new THREE.Color('#8e979d'), fogDensity: 0.0009, exposure: 1.15 }
+    : { sunDir, sunColor: new THREE.Color('#ffd9a8'), sunIntensity: 4.6, skyIntensity: 0.62, fogColor: new THREE.Color('#aab7c2'), fogDensity: 0.00012, exposure: 1.12 };
 }
 
 /** Dónde está el sol en cada fotografía (fracción horizontal) para alinearlo con la luz. */
@@ -83,17 +83,27 @@ export interface Backdrop {
   dispose(): void;
 }
 
-function reliefMesh(grid: GridRect, heights: Int16Array, sink: number) {
+/** `hole`: zona que ya dibuja el tramo en detalle; ahí la malla gruesa usa la cota más baja de su entorno para no asomar por encima. */
+function reliefMesh(grid: GridRect, heights: Int16Array, sink: number, hole?: { x0: number; z0: number; x1: number; z1: number }) {
   const geo = new THREE.PlaneGeometry(1, 1, grid.cols - 1, grid.rows - 1);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  const lowest = (i: number, j: number) => {
+    let m = Infinity;
+    for (let b = Math.max(0, j - 1); b <= Math.min(grid.rows - 1, j + 1); b++)
+      for (let a = Math.max(0, i - 1); a <= Math.min(grid.cols - 1, i + 1); a++) m = Math.min(m, heights[b * grid.cols + a] / 10);
+    return m;
+  };
   for (let j = 0; j < grid.rows; j++) {
     for (let i = 0; i < grid.cols; i++) {
       const k = j * grid.cols + i;
       const h = heights[k] / 10;
       const u = i / (grid.cols - 1);
       const v = j / (grid.rows - 1);
-      pos.setXYZ(k, grid.x0 + u * (grid.x1 - grid.x0), h <= 0.5 ? -40 : h - sink, grid.z0 + v * (grid.z1 - grid.z0));
+      const x = grid.x0 + u * (grid.x1 - grid.x0);
+      const z = grid.z0 + v * (grid.z1 - grid.z0);
+      const covered = hole && x > hole.x0 + 250 && x < hole.x1 - 250 && z > hole.z0 + 250 && z < hole.z1 - 250;
+      pos.setXYZ(k, x, h <= 0.5 ? -40 : covered ? Math.max(-30, lowest(i, j) - sink) : h - sink, z);
       uv.setXY(k, u, 1 - v);
     }
   }
@@ -121,13 +131,13 @@ export function buildBackdrop(
   keep(sky.geometry);
   keep(sky.material as THREE.Material);
   scene.add(sky);
-  scene.fog = new THREE.FogExp2(atm.fogColor, wet ? 0.00011 : 0.000045);
+  scene.fog = new THREE.FogExp2(atm.fogColor, atm.fogDensity); // la misma calima que el tramo: si no, se nota la costura
   const sun = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity * 0.8);
   sun.position.copy(atm.sunDir);
   scene.add(sun, new THREE.HemisphereLight('#bcd4f0', '#6a5a44', atm.skyIntensity * 1.3));
 
   const { meta } = files;
-  const island = new THREE.Mesh(keep(reliefMesh(meta.isla, far.isla, 6)), keep(new THREE.MeshLambertMaterial({ map: far.islaTexture })));
+  const island = new THREE.Mesh(keep(reliefMesh(meta.isla, far.isla, 6, meta.satelite)), keep(new THREE.MeshLambertMaterial({ map: far.islaTexture })));
   scene.add(island);
 
   const sea = new THREE.Mesh(

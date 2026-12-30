@@ -11,7 +11,7 @@ const PRESET: Record<CameraMode, { back: number; up: number; look: number; fov: 
 };
 
 export class ChaseCamera {
-  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.4, 5000);
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.4, 16000);
   mode: CameraMode = 'media';
   shake = true;
   private heading = new THREE.Vector3(0, 0, 1);

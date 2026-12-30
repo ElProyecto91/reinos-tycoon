@@ -80,15 +80,40 @@ export function buildBarriers(track: Track): Barrier[] {
 /** Edificios reales (huella y orientación de OpenStreetMap/Overture). */
 export function buildHouses(track: Track, terrain: Terrain): House[] {
   const out: House[] = [];
-  track.files.meta.edificios.forEach(([x, z, w, d, rot, h], i) => {
+  // Los datos acaban en la salida y en la meta, pero la cámara mira desde más atrás: ahí también hay calle.
+  const ends = [[track.samples[0], -1], [track.samples[track.samples.length - 1], 1]] as const;
+  const beyond = (x: number, z: number) => ends.some(([p, side]) => {
+    const along = ((x - p.x) * Math.sin(p.h) + (z - p.z) * Math.cos(p.h)) * side;
+    const across = Math.abs((x - p.x) * Math.cos(p.h) - (z - p.z) * Math.sin(p.h));
+    return along > -1 && along < 45 && across < p.width / 2 + SHOULDER + 0.9;
+  });
+  track.files.meta.edificios.forEach(([x, z, w0, d0, rot, h], i) => {
     const q = track.nearest(x, z, 420);
     if (!q) return;
-    // Los datos vienen de otra fuente que la carretera suavizada: nada puede invadirla.
-    const clear = q.dist - (track.samples[q.index].width / 2 + SHOULDER + 1.6);
-    const radius = Math.hypot(w, d) / 2;
-    if (clear < radius * 0.6) return;
     const c = Math.cos(rot);
     const s = Math.sin(rot);
+    // Los datos vienen de otra fuente que la carretera suavizada: ningún muro puede invadirla.
+    // Se comprueba todo el contorno; si no cabe, la casa se encoge un poco antes de descartarla.
+    const fits = (k: number) => {
+      const n = Math.max(1, Math.ceil((Math.max(w0, d0) * k) / 3));
+      for (let e = -n; e <= n; e++) {
+        for (const [a, b] of [[e / n, 1], [e / n, -1], [1, e / n], [-1, e / n]]) {
+          const px = x + (a * c * w0 * k + b * s * d0 * k) / 2;
+          const pz = z + (-a * s * w0 * k + b * c * d0 * k) / 2;
+          if (beyond(px, pz)) return false;
+          const p = track.nearest(px, pz, 24);
+          if (p && p.dist < track.samples[p.index].width / 2 + SHOULDER + 0.9) return false;
+        }
+      }
+      return true;
+    };
+    const home = track.nearest(x, z, 24);
+    if (home && home.dist < track.samples[home.index].width / 2 + SHOULDER + 2.5) return;
+    const near = q.dist < Math.hypot(w0, d0) / 2 + 60;
+    const k = near ? [1, 0.82, 0.66].find(fits) : 1;
+    if (!k) return;
+    const w = w0 * k;
+    const d = d0 * k;
     let y = Infinity;
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       y = Math.min(y, terrain.height(x + (a * c * w) / 2 + (b * s * d) / 2, z - (a * s * w) / 2 + (b * c * d) / 2));
@@ -103,6 +128,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
   const out: Prop[] = [];
   const rand = rng(track.seed * 31 + 5);
   const dem = terrain.dem;
+  const palmera = track.files.meta.fondo.isla === 'la-palma';
   const taken = new Set<string>();
   for (const h of houses) {
     const r = Math.ceil(Math.max(h.w, h.d) / 8);
@@ -112,7 +138,10 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
     const near = track.nearest(x, z, 40);
     if (near && near.dist < track.samples[near.index].width / 2 + clearance) return;
     if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) return;
-    out.push({ kind, x, z, y: terrain.height(x, z) - 0.05, rot, scale, s, variant });
+    let y = terrain.height(x, z);
+    // En un talud, el peñasco se asienta en su apoyo más bajo: si no, queda flotando.
+    if (kind === 'roca') for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, terrain.height(x + a * scale, z + b * scale) + 0.15 * scale);
+    out.push({ kind, x, z, y: y - 0.05, rot, scale, s, variant });
   };
   const place = (kind: PropKind, p: TrackSample, lateral: number, rot: number, scale: number, clearance: number, jitter = 2.5) =>
     put(kind, p.x - Math.cos(p.h) * lateral + (rand() - 0.5) * jitter, p.z + Math.sin(p.h) * lateral + (rand() - 0.5) * jitter, p.s, rot, scale, clearance);
@@ -137,8 +166,9 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
         if (zone === 'seco' || zone === 'volcan') {
           // Piso basal: cardones, tabaibas y palmeras donde el satélite ve verde.
           const dry = zone === 'volcan' ? 0.45 : 1;
-          if (veg >= 2 && roll < 0.2) kind = 'palmera';
-          else if (veg === 1 && roll < 0.03) kind = 'palmera';
+          if (zone === 'volcan' && palmera && veg && p.y > 380 && roll < 0.3) kind = 'pino';
+          else if (veg >= 2 && roll < 0.13 * dry) kind = 'palmera';
+          else if (veg === 1 && roll < 0.02) kind = 'palmera';
           else if (roll < 0.24 * dry) kind = 'cardon';
           else if (roll < 0.6 * dry) kind = rand() < 0.7 ? 'arbusto' : 'retama';
           else if (roll > 0.94) kind = 'roca';

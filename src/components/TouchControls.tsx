@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import { useSyncExternalStore, type PointerEvent } from 'react';
 import type { TouchButton } from '../game/controls/input';
 
 type Press = (b: TouchButton, pressed: boolean) => void;
@@ -42,7 +42,15 @@ const Lever = () => (
   </svg>
 );
 
-export function TouchControls({ press, swap, scale, manual }: { press: Press; swap: boolean; scale: number; manual: boolean }) {
+const onResize = (fn: () => void) => {
+  window.addEventListener('resize', fn);
+  return () => window.removeEventListener('resize', fn);
+};
+
+export function TouchControls({ press, swap, scale: wanted, manual }: { press: Press; swap: boolean; scale: number; manual: boolean }) {
+  const width = useSyncExternalStore(onResize, () => window.innerWidth);
+  // Los dos grupos caben siempre, también con el móvil en vertical: 452 px a tamaño normal, 516 con cambio manual.
+  const scale = Math.min(wanted, (width - 40) / (manual ? 516 : 452));
   const s = (v: number) => ({ zoom: v });
   const steering = (
     <div className="flex items-end gap-3" style={s(scale)}>

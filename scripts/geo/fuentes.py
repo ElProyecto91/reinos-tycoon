@@ -82,13 +82,13 @@ def overture(work, isla, theme, typ, cols):
 
 
 WEIGHT = {'primary': 1, 'secondary': 1.05, 'tertiary': 1.15, 'unclassified': 1.6, 'residential': 1.8, 'unknown': 2.5,
-          'living_street': 2.5, 'service': 4, 'trunk': 1.5}
+          'living_street': 2.5, 'service': 4, 'trunk': 12}  # nunca por autovía si hay carretera
 
 
 class Red:
     """Grafo de carreteras de una isla."""
 
-    def __init__(self, work, isla):
+    def __init__(self, work, isla, dem):
         self.isla = isla
         self.m_lon = M_LAT * math.cos(math.radians(ISLAS[isla]['lat']))
         self.graph = defaultdict(list)
@@ -100,10 +100,28 @@ class Red:
             refs = {x['ref'] for x in (r['routes'] or []) if x.get('ref')}
             for ref in refs:
                 self.refs[ref].append(c)
-            for a, b in zip(c, c[1:]):
-                w = WEIGHT[r['class']] * self.dist(a, b)
+            for a, b, steep in zip(c, c[1:], self.steepness(c, dem)):
+                w = WEIGHT[r['class']] * self.dist(a, b) * steep
                 self.graph[a].append((b, w, refs, r['class']))
                 self.graph[b].append((a, w, refs, r['class']))
+
+    def steepness(self, c, dem):
+        """
+        Penalización por pendiente sostenida: un tramo de rally sube por la carretera
+        con curvas, no por el atajo del 25 % que une los mismos dos puntos.
+        """
+        s = np.concatenate([[0], np.cumsum([self.dist(a, b) for a, b in zip(c, c[1:])])])
+        if s[-1] < 60:
+            return [1.0] * (len(c) - 1)
+        xy = np.array(c)
+        t = np.arange(0, s[-1], 10.0)
+        h = dem(np.interp(t, s, xy[:, 0]), np.interp(t, s, xy[:, 1]))
+        half = max(3, min(10, len(t) // 3))
+        i = np.arange(len(t))
+        lo, hi = np.maximum(i - half, 0), np.minimum(i + half, len(t) - 1)
+        slope = np.abs(h[hi] - h[lo]) / np.maximum((hi - lo) * 10.0, 1)
+        mid = np.interp((s[:-1] + s[1:]) / 2, t, slope)
+        return 1 + np.clip((mid - 0.11) * 25, 0, 5)
 
     def dist(self, a, b):
         return math.hypot((a[0] - b[0]) * self.m_lon, (a[1] - b[1]) * M_LAT)
