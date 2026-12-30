@@ -14,7 +14,7 @@ import { CopilotVoice } from '../copiloto/voice';
 import { decodeReplay, REPLAY_HZ, type Frame } from '../replay/recorder';
 import { fetchStageFiles } from '../stages/files';
 import { environmentMap } from '../world/sky';
-import { buildStageScene, loadStageAssets, type StageAssets, type StageScene } from '../world/stageScene';
+import { buildStageScene, loadStageAssets, sky, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
 import { createCarMesh, type CarMesh } from '../vehicles/carModel';
 import { autopilot } from './autopilot';
@@ -85,7 +85,7 @@ export class Game {
     const s = this.settings;
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
     const def = getStage(this.options.stageId);
-    const [files, assets] = await Promise.all([cachedStage(def.id) ? null : fetchStageFiles(def.id), loadStageAssets(def.id)]);
+    const [files, assets] = await Promise.all([cachedStage(def.id) ? null : fetchStageFiles(def.id), loadStageAssets(def.id, s.condition, this.quality)]);
     if (this.disposed) return;
     this.assets = assets;
     // Deja que se pinte el aviso de carga antes de generar el mundo.
@@ -138,12 +138,12 @@ export class Game {
 
   private buildScene() {
     const s = this.settings;
-    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition);
+    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition, this.renderer.gl);
     const atm = this.stage.atmosphere;
     this.renderer.gl.toneMappingExposure = atm.exposure;
     this.scene.add(this.stage.group, this.chase.camera);
     this.scene.fog = new THREE.FogExp2(atm.fogColor, atm.fogDensity);
-    this.scene.environment = environmentMap(this.renderer.gl, atm, s.condition);
+    this.scene.environment = environmentMap(this.renderer.gl, atm, s.condition, sky(this.assets.lib, s.condition));
     this.scene.environmentIntensity = atm.skyIntensity;
     this.scene.add(new THREE.HemisphereLight(s.condition === 'mojado' ? '#c9d3dd' : '#cfd9e4', '#6d5a42', atm.skyIntensity * 0.7));
     this.sun = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity);
@@ -162,7 +162,7 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
     this.renderer.setup(this.scene, this.chase.camera, this.stage.backdrop);
 
-    this.car = createCarMesh(this.carSpec, s.looks[this.carSpec.id]);
+    this.car = createCarMesh(this.carSpec, s.looks[this.carSpec.id], false, this.quality.name === 'bajo' ? 0.5 : 1);
     this.scene.add(this.car.group);
 
     const ghost = s.ghost && !this.options.demo ? storage.ghost(this.options.stageId, s.condition) : null;
@@ -334,7 +334,7 @@ export class Game {
       mesh.position.set(w.local.x * WHEEL_OUT, w.local.y - drop, w.local.z);
       mesh.rotation.set(w.spin % (Math.PI * 2), w.steerAngle, 0);
     });
-    this.car.brakeLights.color.set(input.brake > 0 ? '#ff2a1a' : '#5a0d0d').multiplyScalar(input.brake > 0 ? 2.6 : 1);
+    this.car.setBrake(input.brake > 0);
 
     if (this.ghost) {
       const f = this.replayTime * REPLAY_HZ;

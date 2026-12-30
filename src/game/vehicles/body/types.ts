@@ -1,0 +1,199 @@
+import type { BodyShape, Loft } from './loft';
+import { circle, line, poly, type Ink, type Pt, type Sheet } from './sheet';
+
+export interface Look {
+  body: string;
+  accent: string;
+  rims: string;
+  livery: 'lisa' | 'franjas' | 'diagonal' | 'bicolor';
+  number: number;
+}
+
+export interface Pen {
+  sh: Sheet;
+  l: Loft;
+  look: Look;
+}
+
+export interface BodyDef {
+  shape: BodyShape;
+  /** Base y coronación del parabrisas y de la luneta (z). */
+  screen: [number, number];
+  back: [number, number];
+  /** Cristales laterales. */
+  windows(l: Loft): Pt[][];
+  /** Juntas de puertas (z, y) y tiradores. */
+  seams: Pt[][];
+  handles: [number, number][];
+  /** Rasgos propios: faros, parrilla, pilotos, nervios. */
+  draw(pen: Pen): void;
+  wing: { kind: 'rally2' | 'techo' | 'maletero' | 'alto'; z: number; y: number; span: number; chord: number };
+  scoop: boolean;
+  mirror: [number, number];
+  exhaust: { x: number; y: number; twin?: boolean }[];
+  spokes: 'cinco' | 'diez' | 'bbs';
+  /** Toma de aire sobre el capó (z del labio). */
+  hoodScoop?: number;
+  /** Nombre (sin logotipos) para portón y matrícula. */
+  badge: string;
+}
+
+export const BLACK: Ink = { c: '#0c0d0f', r: 0.62, m: 0, cc: 0, h: 0.42 };
+export const GLASS: Ink = { c: '#1a2127', r: 0.05, m: 0.65, cc: 1, h: 0.47 };
+export const CARBON: Ink = { c: '#17191c', r: 0.38, m: 0.2, cc: 0.6, h: 0.5 };
+export const CHROME: Ink = { c: '#c9ced4', r: 0.14, m: 1, cc: 1, h: 0.56 };
+export const SEAM: Ink = { c: 'rgba(6,7,9,0.85)', h: 0.2 };
+
+/** Ventana lateral: aristas inferiores dadas; la superior sigue la línea del techo. */
+export function pane(l: Loft, frontBase: number, frontTop: number, rearTop: number, rearBase: number, inset = 0.045, sill = 0.025): Pt[] {
+  const pts: Pt[] = [[rearBase, l.belt(rearBase) + sill, 0.02], [frontBase, l.belt(frontBase) + sill, 0.012]];
+  for (let i = 0; i <= 5; i++) {
+    const z = frontTop + ((rearTop - frontTop) * i) / 5;
+    pts.push([z, l.railY(z) - inset, i === 0 || i === 5 ? 0.03 : 0.2]);
+  }
+  return pts;
+}
+
+/** Óptica circular: cuba cromada, lente y halo. */
+export function lens(sh: Sheet, x: number, y: number, r: number, on = true, ry = r) {
+  sh.fill('front', circle(x, y, r, ry), { c: '#6d757c', r: 0.16, m: 0.95, cc: 1, h: 0.4 });
+  sh.fill('front', circle(x, y, r * 0.72, ry * 0.72), { c: on ? '#fff7e6' : '#9aa4ad', r: 0.05, m: 0.4, cc: 1, h: 0.62, ...(on ? { e: '#fff1d2' } : {}) });
+  sh.stroke('front', circle(x, y, r, ry), r * 0.12, { c: '#1a1c1f', r: 0.2, m: 0.6, h: 0.5 });
+}
+
+/** Malla de panal o lamas dentro de un hueco negro. */
+export function grille(sh: Sheet, shape: Path2D, box: [number, number, number, number], kind: 'panal' | 'lamas' | 'barras', step: number) {
+  sh.fill('front', shape, { ...BLACK, h: 0.12 });
+  const [x0, y0, x1, y1] = box;
+  const ink: Ink = { c: '#23262a', r: 0.5, m: 0.2, cc: 0, h: 0.46 };
+  const p = new Path2D();
+  if (kind === 'lamas') for (let y = y0; y <= y1; y += step) p.addPath(line([[x0, y], [x1, y]]));
+  else if (kind === 'barras') for (let x = 0; x <= x1; x += step) for (const k of [x, -x]) p.addPath(line([[k, y0], [k, y1]]));
+  else {
+    for (let y = y0, k = 0; y <= y1; y += step * 0.75, k++) {
+      for (let x = x0 + (k % 2) * step * 0.65; x <= x1; x += step * 1.3) p.addPath(poly(Array.from({ length: 6 }, (_, i): Pt => [x + Math.sin((i * Math.PI) / 3) * step * 0.5, y + Math.cos((i * Math.PI) / 3) * step * 0.5])));
+    }
+  }
+  sh.stroke('front', p, kind === 'panal' ? step * 0.12 : step * 0.3, ink, shape);
+}
+
+/** Decoración, común a todos los modelos y elegible en el garaje. */
+function livery({ sh, l, look }: Pen) {
+  const { z0, z1 } = l;
+  const skin: Ink = { c: look.body, r: 0.32, m: 0.12, cc: 1, h: 0.5 };
+  const everything = poly([[-3, -1], [3, -1], [3, 3], [-3, 3]]);
+  for (const c of ['left', 'right', 'top', 'front', 'rear'] as const) sh.fill(c, everything, skin);
+  const a: Ink = { c: look.accent };
+  if (look.livery === 'franjas') {
+    for (const c of ['top', 'front', 'rear'] as const) {
+      for (const x of [0.17, -0.17]) {
+        const p = c === 'top' ? poly([[-3, x - 0.085], [3, x - 0.085], [3, x + 0.085], [-3, x + 0.085]]) : poly([[x - 0.085, 0], [x + 0.085, 0], [x + 0.085, 2], [x - 0.085, 2]]);
+        sh.fill(c, p, a);
+      }
+    }
+    sh.sides(poly([[z0 + 0.3, 0.36], [z1 - 0.42, 0.4], [z1 - 0.5, 0.47], [z0 + 0.22, 0.45]]), a);
+    sh.sides(poly([[z0 + 0.36, 0.31], [z1 - 0.36, 0.35], [z1 - 0.4, 0.37], [z0 + 0.33, 0.335]]), a);
+  } else if (look.livery === 'diagonal') {
+    for (const [z, w] of [[-0.95, 0.62], [-0.2, 0.2], [0.09, 0.08]]) sh.sides(poly([[z, 0], [z + w, 0], [z + w - 0.85, 1.55], [z - 0.85, 1.55]]), a);
+    sh.fill('rear', everything, a);
+    sh.sides(poly([[z0 - 0.1, 0], [z0 + 0.42, 0], [z0 + 0.3, 1.55], [z0 - 0.1, 1.55]]), a);
+    sh.fill('top', poly([[-3, -1], [-1.3, -1], [-1.75, 0], [-1.3, 1], [-3, 1]]), a);
+    sh.fill('top', poly([[1.05, -1], [1.35, -1], [1.95, 0], [1.35, 1], [1.05, 1], [1.62, 0]]), a);
+    sh.fill('front', poly([[-0.12, 0], [0.12, 0], [0.12, 2], [-0.12, 2]]), a);
+  } else if (look.livery === 'bicolor') {
+    sh.sides(poly([[z0 - 0.1, 0], [z1 + 0.1, 0], [z1 + 0.1, 0.42], [0.9, 0.5], [-0.6, 0.86], [-1.0, 1.55], [z0 - 0.1, 1.55]]), a);
+    sh.fill('rear', everything, a);
+    sh.fill('front', poly([[-1, 0], [1, 0], [1, 0.42], [-1, 0.42]]), a);
+    sh.fill('top', poly([[-3, -1], [-0.95, -1], [-1.25, 0], [-0.95, 1], [-3, 1]]), a);
+  }
+}
+
+const isDark = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 < 120;
+};
+
+/** Dibuja el coche completo sobre las cinco vistas. */
+export function paintBody(def: BodyDef, pen: Pen, wheelY: number) {
+  const { sh, l, look } = pen;
+  livery(pen);
+  // Sombra de contacto entre paneles y nervios comunes.
+  for (const s of def.seams) sh.sideLines(line(s, 0.05), 0.0065, SEAM);
+  const [cowl, header] = def.screen;
+  const [backBase, backTop] = def.back;
+  // Capó: juntas y clavijas.
+  const nose = l.z1 - 0.1;
+  const hood: Pt[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const z = cowl + 0.05 + ((nose - cowl - 0.05) * i) / 8;
+    hood.push([z, l.rail(z) - 0.03]);
+  }
+  for (const k of [1, -1]) {
+    sh.stroke('top', line(hood.map(([z, x]): Pt => [z, x * k])), 0.007, SEAM);
+    const pin = circle(nose - 0.16, k * (l.rail(nose - 0.16) - 0.16), 0.022);
+    sh.fill('top', pin, CHROME);
+    sh.stroke('top', pin, 0.006, BLACK);
+  }
+  sh.stroke('top', line([[nose, -hood[8][1]], [nose + 0.015, 0], [nose, hood[8][1]]], 0.4), 0.007, SEAM);
+
+  // Cristales: planta (parabrisas, luneta tendida) y alzados.
+  const plan = (za: number, zb: number, inset: number, ink: Ink, grow = 0) => {
+    const [a, b] = za < zb ? [za, zb] : [zb, za];
+    const pts: Pt[] = [];
+    for (let i = 0; i <= 6; i++) pts.push([a - grow + ((b - a + 2 * grow) * i) / 6, l.rail(a + ((b - a) * i) / 6) - inset, i % 6 ? 0.2 : 0.05]);
+    const p = poly([...pts, ...pts.slice().reverse().map(([z, x, r]): Pt => [z, -x, r])]);
+    sh.fill('top', p, ink);
+    // El mismo cristal visto de frente o por detrás, si es casi vertical.
+    const chart = za > zb ? 'front' : 'rear';
+    const yz: Pt[] = pts.map(([z, x, r]) => [x, (l.top(z) + l.railY(z)) / 2, r]);
+    sh.fill(chart, poly([...yz, ...yz.slice().reverse().map(([x, y, r]): Pt => [-x, y, r])]), ink);
+  };
+  plan(cowl, header, 0.02, BLACK, 0.025);
+  plan(cowl - 0.02, header + 0.02, 0.055, GLASS);
+  plan(backBase, backTop, 0.045, BLACK, 0.02);
+  plan(backBase + 0.02, backTop - 0.02, 0.085, GLASS);
+  // Parasol con el nombre de la prueba.
+  const sun = header + (cowl - header) * 0.16;
+  sh.fill('top', poly([[header - 0.01, -l.rail(header) + 0.05], [sun, -l.rail(sun) + 0.055], [sun, l.rail(sun) - 0.055], [header - 0.01, l.rail(header) - 0.05]]), { c: look.accent, r: 0.35, m: 0, h: 0.5 });
+  for (const w of def.windows(l)) {
+    sh.sideLines(poly(w), 0.03, BLACK);
+    sh.sides(poly(w), GLASS);
+  }
+  for (const [z, y] of def.handles) {
+    sh.sides(poly([[z - 0.1, y - 0.022], [z + 0.1, y - 0.014], [z + 0.1, y + 0.022], [z - 0.1, y + 0.022]], 0.02), { c: 'rgba(0,0,0,0.35)', h: 0.34 });
+    sh.sides(poly([[z - 0.092, y - 0.004], [z + 0.092, y + 0.002], [z + 0.092, y + 0.022], [z - 0.092, y + 0.022]], 0.01), { c: look.body, h: 0.72 });
+  }
+  def.draw(pen);
+
+  // Dorsal y patrocinadores ficticios.
+  const plate = (chart: 'left' | 'right', z: number, y: number) => {
+    sh.fill(chart, poly([[z - 0.24, y - 0.2], [z + 0.24, y - 0.2], [z + 0.24, y + 0.2], [z - 0.24, y + 0.2]], 0.015), { c: '#f5f5f1', r: 0.35, m: 0, h: 0.52 });
+    sh.fill(chart, poly([[z - 0.24, y + 0.13], [z + 0.24, y + 0.13], [z + 0.24, y + 0.2], [z - 0.24, y + 0.2]]), { c: '#c51f17' });
+    sh.text(chart, 'RALLY CANARIAS', z, y + 0.165, 0.045, { c: '#ffffff' });
+    sh.text(chart, String(look.number), z, y - 0.035, 0.27, { c: '#0e1012' });
+  };
+  const ink = isDark(look.body) ? '#ffffff' : '#101418';
+  const outline = isDark(look.body) ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.75)';
+  const wb = l.shape.wheelbase / 2;
+  for (const c of ['left', 'right'] as const) {
+    plate(c, 0.18, 0.66);
+    sh.text(c, 'ALISIO', -wb + 0.74, l.belt(-wb + 0.74) - 0.11, 0.12, { c: ink }, { stroke: outline });
+    sh.text(c, 'BARRANCO', wb - 0.02, l.belt(wb) - 0.05, 0.05, { c: ink }, { stroke: outline });
+    sh.text(c, 'CUMBRE LUBRICANTES', -0.1, l.bottom(0) + 0.13, 0.065, { c: ink }, { stroke: outline });
+  }
+  sh.text('top', String(look.number), -0.55, 0, 0.42, { c: ink }, { stroke: outline });
+  sh.text('top', 'ALISIO', nose - 0.24, 0, 0.13, { c: ink }, { stroke: outline, front: true });
+
+  // Matrícula y suciedad de carretera.
+  const tag = `GC ${1000 + look.number * 37} RC`;
+  for (const [c, y] of [['rear', def.shape.bottom[0][1] + 0.3], ['front', def.shape.bottom[def.shape.bottom.length - 1][1] + 0.16]] as const) {
+    if (c === 'front') continue;
+    sh.fill(c, poly([[-0.26, y - 0.055], [0.26, y - 0.055], [0.26, y + 0.055], [-0.26, y + 0.055]], 0.01), { c: '#f1f1ec', r: 0.4, m: 0, h: 0.6 });
+    sh.fill(c, poly([[0.225, y - 0.055], [0.26, y - 0.055], [0.26, y + 0.055], [0.225, y + 0.055]]), { c: '#1b3f94' });
+    sh.text(c, tag, -0.015, y, 0.085, { c: '#131517' });
+  }
+  const dust = sh.linear('left', [0, 0.16], [0, 0.5], [[0, 'rgba(74,62,48,0.62)'], [1, 'rgba(74,62,48,0)']]);
+  const low = poly([[-3, 0], [3, 0], [3, 0.5], [-3, 0.5]]);
+  for (const c of ['left', 'right', 'rear'] as const) sh.fill(c, low, { c: dust });
+  for (const z of [wb, -wb]) sh.cut(circle(z, wheelY, def.shape.arch.r));
+}

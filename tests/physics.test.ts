@@ -42,7 +42,7 @@ const zeroTo100 = (car: CarSpec) => {
 };
 
 const brakingFrom100 = (opts: Parameters<typeof bench>[1]) => {
-  const b = bench(getCar('calima-r2'), opts);
+  const b = bench(getCar('toyoda-yariz-r2'), opts);
   b.until({ throttle: 1 }, () => b.kmh() >= 100, 60);
   const from = { ...b.pos() };
   b.until({ brake: 1 }, () => b.kmh() < 2);
@@ -66,8 +66,8 @@ describe('físicas del vehículo', () => {
       expect(t).toBeGreaterThan(2.5);
       expect(t).toBeLessThan(9);
     }
-    expect(times['calima-r2']).toBeLessThan(times['alisio-r4']);
-    expect(times['calima-r2']).toBeLessThan(times['tamadaba-clasico']);
+    expect(times['toyoda-yariz-r2']).toBeLessThan(times['peugiot-208-r4']);
+    expect(times['toyoda-yariz-r2']).toBeLessThan(times['bmv-m3-e30']);
   });
 
   it('no supera su velocidad punta', () => {
@@ -96,7 +96,7 @@ describe('físicas del vehículo', () => {
 
   it('gira hacia el lado que indica el volante (derecha = -X mirando a +Z)', () => {
     for (const dir of [1, -1]) {
-      const b = bench(getCar('nublo-r3'));
+      const b = bench(getCar('skoba-favia-r2'));
       b.run({ throttle: 0.5 }, 3);
       b.run({ throttle: 0.3, steer: dir * 0.4 }, 1.5);
       expect(Math.sign(b.pos().x)).toBe(-dir);
@@ -116,7 +116,7 @@ describe('físicas del vehículo', () => {
 
   it('el freno de mano hace que la trasera derrape', () => {
     const slide = (handbrake: boolean) => {
-      const b = bench(getCar('alisio-r4'));
+      const b = bench(getCar('peugiot-208-r4'));
       b.until({ throttle: 1 }, () => b.kmh() >= 70);
       let max = 0;
       for (let i = 0; i < 90; i++) {
@@ -131,7 +131,7 @@ describe('físicas del vehículo', () => {
   });
 
   it('entra en marcha atrás al mantener el freno parado y vuelve a primera', () => {
-    const b = bench(getCar('alisio-r4'));
+    const b = bench(getCar('peugiot-208-r4'));
     b.run({ brake: 1 }, 3);
     expect(b.vehicle.gear).toBe(-1);
     expect(b.kmh()).toBeLessThan(-8);
@@ -141,7 +141,7 @@ describe('físicas del vehículo', () => {
   });
 
   it('con cambio manual solo sube de marcha cuando se pide', () => {
-    const b = bench(getCar('alisio-r4'), { automatic: false });
+    const b = bench(getCar('peugiot-208-r4'), { automatic: false });
     b.run({ throttle: 1 }, 6);
     expect(b.vehicle.gear).toBe(1);
     b.run({ throttle: 1, shiftUp: true }, 0.1);
@@ -149,7 +149,7 @@ describe('físicas del vehículo', () => {
   });
 
   it('parado en la salida no se mueve aunque se pise el gas', () => {
-    const b = bench(getCar('calima-r2'));
+    const b = bench(getCar('toyoda-yariz-r2'));
     for (let i = 0; i < 360; i++) {
       b.vehicle.update({ ...NO_INPUT, throttle: 1 }, STEP, true);
       b.world.step();

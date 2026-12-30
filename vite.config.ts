@@ -30,7 +30,7 @@ export default defineConfig({
       },
       workbox: {
         // Todo el juego se precachea: tras la primera visita se puede correr sin conexión.
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

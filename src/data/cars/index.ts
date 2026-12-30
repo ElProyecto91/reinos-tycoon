@@ -1,3 +1,5 @@
+import type { BodyId } from '../../game/vehicles/body/models';
+
 export type Drive = 'fwd' | 'rwd' | 'awd';
 
 export interface CarSpec {
@@ -31,37 +33,63 @@ export interface CarSpec {
   weightFront: number;
   /** Ángulo máximo de dirección a baja velocidad (rad). */
   steerMax: number;
-  shape: 'hatch' | 'coupe' | 'wide';
+  /** Carrocería (ver game/vehicles/body/models). */
+  body: BodyId;
 }
 
+/**
+ * Nombres y rasgos son guiños a coches habituales en los rallyes canarios; sin logotipos
+ * ni marcas reales. Los datos físicos parten de las cifras públicas de cada categoría.
+ */
 export const CARS: CarSpec[] = [
   {
-    id: 'alisio-r4', name: 'Alisio R4', category: 'Rally 4',
+    id: 'peugiot-208-r4', name: 'Peugiot 208 R4', category: 'Rally 4',
     description: 'Tracción delantera, ligero y noble. Perdona errores y premia llevar velocidad en curva.',
     mass: 1090, power: 155_000, drive: 'fwd', turbo: true, redline: 7000, gears: [15, 23, 31, 39, 48],
     brakeG: 1.15, brakeBiasFront: 0.66, grip: 1.0, spring: 34_000, damper: 3600,
-    wheelbase: 2.5, track: 1.56, cogHeight: 0.48, weightFront: 0.6, steerMax: 0.58, shape: 'hatch',
+    wheelbase: 2.54, track: 1.56, cogHeight: 0.48, weightFront: 0.6, steerMax: 0.58, body: 'p208',
   },
   {
-    id: 'nublo-r3', name: 'Nublo R3', category: 'Rally 3',
-    description: 'Tracción total y potencia contenida. El escalón natural: sale de las horquillas con decisión.',
-    mass: 1210, power: 178_000, drive: 'awd', turbo: true, redline: 7000, gears: [15, 23, 31, 40, 51],
-    brakeG: 1.18, brakeBiasFront: 0.62, grip: 1.03, spring: 38_000, damper: 4000,
-    wheelbase: 2.55, track: 1.6, cogHeight: 0.47, weightFront: 0.56, steerMax: 0.58, shape: 'hatch',
+    id: 'citroem-saxo-n2', name: 'Citroem Saxo VTZ', category: 'Grupo N',
+    description: 'El clásico de las cunetas isleñas: atmosférico, corto y nervioso. Hay que llevarlo siempre arriba de vueltas.',
+    mass: 960, power: 112_000, drive: 'fwd', turbo: false, redline: 7600, gears: [14, 21, 28, 36, 45],
+    brakeG: 1.05, brakeBiasFront: 0.68, grip: 0.95, spring: 30_000, damper: 3200,
+    wheelbase: 2.385, track: 1.47, cogHeight: 0.49, weightFront: 0.62, steerMax: 0.6, body: 'saxo',
   },
   {
-    id: 'calima-r2', name: 'Calima R2', category: 'Rally 2',
-    description: 'El arma de la general: tracción total, mucha potencia y frenos. Rápido y exigente.',
+    id: 'skoba-favia-r2', name: 'Skoba Favia R2', category: 'Rally 2',
+    description: 'Tracción total y reacciones previsibles. El escalón natural: sale de las horquillas con decisión.',
+    mass: 1230, power: 200_000, drive: 'awd', turbo: true, redline: 7400, gears: [16, 25, 34, 44, 54],
+    brakeG: 1.24, brakeBiasFront: 0.62, grip: 1.05, spring: 41_000, damper: 4300,
+    wheelbase: 2.564, track: 1.64, cogHeight: 0.46, weightFront: 0.56, steerMax: 0.58, body: 'favia',
+  },
+  {
+    id: 'toyoda-yariz-r2', name: 'Toyoda Yariz R2', category: 'Rally 2',
+    description: 'El arma de la general: tracción total, batalla corta, mucha potencia y frenos. Rápido y exigente.',
     mass: 1230, power: 215_000, drive: 'awd', turbo: true, redline: 7500, gears: [17, 26, 35, 45, 55],
     brakeG: 1.3, brakeBiasFront: 0.61, grip: 1.08, spring: 44_000, damper: 4600,
-    wheelbase: 2.6, track: 1.66, cogHeight: 0.45, weightFront: 0.54, steerMax: 0.6, shape: 'wide',
+    wheelbase: 2.56, track: 1.66, cogHeight: 0.45, weightFront: 0.54, steerMax: 0.6, body: 'yaris',
   },
   {
-    id: 'tamadaba-clasico', name: 'Tamadaba Clásico', category: 'Rally clásico',
+    id: 'subaro-impresa-n4', name: 'Subaro Impresa STi', category: 'Grupo N4',
+    description: 'Berlina bóxer de tracción total. Pesada en el cambio de apoyo, imparable sobre mojado.',
+    mass: 1380, power: 206_000, drive: 'awd', turbo: true, redline: 6800, gears: [16, 24, 33, 43, 54],
+    brakeG: 1.14, brakeBiasFront: 0.63, grip: 1.0, spring: 42_000, damper: 4400,
+    wheelbase: 2.54, track: 1.56, cogHeight: 0.47, weightFront: 0.58, steerMax: 0.58, body: 'impreza',
+  },
+  {
+    id: 'mitsubichi-evo-n4', name: 'Mitsubichi Lanzer Evo IX', category: 'Grupo N4',
+    description: 'La otra gran berlina del Grupo N: más incisiva de morro, con empuje a medio régimen.',
+    mass: 1360, power: 210_000, drive: 'awd', turbo: true, redline: 7000, gears: [16, 24, 33, 43, 54],
+    brakeG: 1.17, brakeBiasFront: 0.62, grip: 1.01, spring: 42_000, damper: 4400,
+    wheelbase: 2.625, track: 1.6, cogHeight: 0.48, weightFront: 0.57, steerMax: 0.6, body: 'evo',
+  },
+  {
+    id: 'bmv-m3-e30', name: 'BMV M3 E30', category: 'Histórico',
     description: 'Propulsión trasera a la vieja usanza. Frena antes, dosifica el gas y disfruta de la cruzada.',
-    mass: 1010, power: 150_000, drive: 'rwd', turbo: false, redline: 8200, gears: [16, 24, 33, 41, 49],
-    brakeG: 0.98, brakeBiasFront: 0.62, grip: 0.93, spring: 28_000, damper: 3000,
-    wheelbase: 2.42, track: 1.5, cogHeight: 0.5, weightFront: 0.51, steerMax: 0.64, shape: 'coupe',
+    mass: 1080, power: 162_000, drive: 'rwd', turbo: false, redline: 8200, gears: [16, 24, 33, 41, 50],
+    brakeG: 1.0, brakeBiasFront: 0.62, grip: 0.94, spring: 30_000, damper: 3200,
+    wheelbase: 2.565, track: 1.52, cogHeight: 0.48, weightFront: 0.51, steerMax: 0.64, body: 'm3',
   },
 ];
 
@@ -72,8 +100,8 @@ export function carStats(c: CarSpec) {
   const pw = c.power / c.mass;
   const norm = (v: number, min: number, max: number) => Math.round(25 + 75 * Math.min(1, Math.max(0, (v - min) / (max - min))));
   return {
-    potencia: norm(c.power, 140_000, 220_000),
-    aceleracion: norm(pw * (c.drive === 'awd' ? 1.1 : 1), 130, 195),
+    potencia: norm(c.power, 100_000, 220_000),
+    aceleracion: norm(pw * (c.drive === 'awd' ? 1.1 : 1), 115, 195),
     punta: norm(c.gears[c.gears.length - 1], 46, 56),
     frenada: norm(c.brakeG, 0.9, 1.32),
     agarre: norm(c.grip * (c.drive === 'awd' ? 1.03 : 1), 0.9, 1.12),

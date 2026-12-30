@@ -17,74 +17,60 @@ export interface Atmosphere {
 export function atmosphere(condition: Condition): Atmosphere {
   const wet = condition === 'mojado';
   // Sol bajo-medio del este-sureste (x = este, z = sur).
-  const sunDir = new THREE.Vector3(0.74, 0.44, 0.46).normalize();
+  const sunDir = new THREE.Vector3(0.66, 0.6, 0.45).normalize();
   return wet
     ? { sunDir, sunColor: new THREE.Color('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, fogColor: new THREE.Color('#8e979d'), fogDensity: 0.0017, exposure: 1.15 }
     : { sunDir, sunColor: new THREE.Color('#ffd9a8'), sunIntensity: 4.6, skyIntensity: 0.62, fogColor: new THREE.Color('#aab7c2'), fogDensity: 0.00042, exposure: 1.12 };
 }
 
-const CLOUD_GLSL = /* glsl */ `
-  float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-  float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-  float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 5; k++){ s += a*noise(p); p = p*2.03 + vec2(17.3, 9.1); a *= 0.5; } return s; }
-`;
+/** Dónde está el sol en cada fotografía (fracción horizontal) para alinearlo con la luz. */
+const SUN_U = { seco: 0.6016, mojado: 0.4639 };
 
-function skyDome(atm: Atmosphere, condition: Condition): THREE.Mesh {
+/** Cielo fotográfico: panorama equirectangular desde el cenit hasta justo bajo el horizonte. */
+function skyDome(atm: Atmosphere, condition: Condition, image: THREE.Texture): THREE.Mesh {
   const wet = condition === 'mojado';
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
-      sunDir: { value: atm.sunDir },
-      zenith: { value: new THREE.Color(wet ? '#59636e' : '#3f6b9e') },
+      image: { value: image },
+      yaw: { value: SUN_U[condition] - Math.atan2(atm.sunDir.z, atm.sunDir.x) / (Math.PI * 2) },
       horizon: { value: atm.fogColor },
-      haze: { value: new THREE.Color(wet ? '#aab3bb' : '#dfe3e4') },
-      disc: { value: wet ? 0 : 1 },
-      cover: { value: wet ? 0.28 : 0.46 },
+      gain: { value: wet ? 0.85 : 1.15 },
     },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */ `
-      uniform vec3 sunDir, zenith, horizon, haze; uniform float cover, disc; varying vec3 vDir;
-      ${CLOUD_GLSL}
+      uniform sampler2D image; uniform float yaw, gain; uniform vec3 horizon; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
-        float h = max(d.y, 0.0);
-        vec3 col = mix(haze, zenith, pow(min(h*1.5, 1.0), 0.55));
-        col = mix(horizon, col, smoothstep(-0.02, 0.09, d.y));
-        float sun = max(dot(d, sunDir), 0.0);
-        col += vec3(1.0,0.82,0.55) * (pow(sun, 6.0)*0.16 + pow(sun, 70.0)*0.35);
-        col += vec3(14.0,12.0,9.0) * smoothstep(0.99955, 0.9998, sun) * disc;
-        // Nubes altas en una capa plana proyectada.
-        vec2 uv = d.xz / (d.y + 0.11);
-        float c = fbm(uv*1.15 + 3.0) * 0.72 + fbm(uv*4.1) * 0.28;
-        float a = smoothstep(cover, cover + 0.24, c) * smoothstep(0.015, 0.16, d.y);
-        vec3 lit = mix(vec3(0.42,0.45,0.5), vec3(1.25,1.14,1.0), smoothstep(cover, cover+0.3, fbm(uv*1.15 + 3.0 + sunDir.xz*0.12)*0.72 + 0.14));
-        if (cover < 0.4) lit = vec3(0.56,0.59,0.63) * (0.75 + 0.5*fbm(uv*2.0));
-        col = mix(col, lit, a * 0.92);
+        // La imagen cubre 1088 de las 2048 filas del panorama completo.
+        float v = acos(clamp(d.y, -1.0, 1.0)) / 3.14159265 * 2048.0 / 1088.0;
+        vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + yaw, 1.0 - min(v, 0.995));
+        vec3 col = textureGrad(image, uv, dFdx(vec2(0.0, uv.y)), dFdy(vec2(0.0, uv.y))).rgb;
+        // Recupera parte del rango que comprime la fotografía en las zonas brillantes.
+        float l = dot(col, vec3(0.3, 0.59, 0.11));
+        col *= gain * (1.0 + 1.6 * l * l);
+        col = mix(horizon, col, smoothstep(-0.03, 0.11, d.y));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 18), material);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
   return mesh;
 }
 
 /** Mapa de entorno (reflejos del coche y asfalto mojado) generado a partir del cielo físico. */
-export function environmentMap(renderer: THREE.WebGLRenderer, atm: Atmosphere, condition: Condition): THREE.Texture {
+export function environmentMap(renderer: THREE.WebGLRenderer, atm: Atmosphere, condition: Condition, image: THREE.Texture): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const scene = new THREE.Scene();
   const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: condition === 'mojado' ? '#33352f' : '#5b4d36' }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -2;
-  // Sin disco solar: esa luz ya la pone el sol direccional y desbordaría el mapa.
-  const dome = skyDome(atm, condition);
-  (dome.material as THREE.ShaderMaterial).uniforms.disc.value = 0;
-  scene.add(dome, ground);
+  scene.add(skyDome(atm, condition, image), ground);
   const rt = pmrem.fromScene(scene, 0.02, 0.1, 2000);
   pmrem.dispose();
   return rt.texture;
@@ -121,7 +107,7 @@ function reliefMesh(grid: GridRect, heights: Int16Array, sink: number) {
  */
 export function buildBackdrop(
   files: StageFiles,
-  far: { isla: Int16Array; tenerife: Int16Array; islaTexture: THREE.Texture },
+  far: { isla: Int16Array; tenerife: Int16Array; islaTexture: THREE.Texture; sky: THREE.Texture },
   atm: Atmosphere,
   condition: Condition,
 ): Backdrop {
@@ -131,7 +117,7 @@ export function buildBackdrop(
   const keep = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const wet = condition === 'mojado';
 
-  const sky = skyDome(atm, condition);
+  const sky = skyDome(atm, condition, far.sky);
   keep(sky.geometry);
   keep(sky.material as THREE.Material);
   scene.add(sky);

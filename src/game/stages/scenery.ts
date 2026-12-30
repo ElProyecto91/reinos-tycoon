@@ -123,9 +123,9 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
     const zone = p.zone;
     for (const sgn of [-1, 1]) {
       // Hierba y matas de cuneta.
-      for (let n = 0; n < 2; n++) place('hierba', p, sgn * (edge + 0.7 + rand() * 3.5), rand() * 6.3, 0.6 + rand() * 0.9, 0.5);
+      for (let n = 0; n < (dem.vegetation(p.x, p.z) >= 2 ? 24 : 16); n++) place('hierba', p, sgn * (edge + 0.55 + rand() ** 1.8 * 13), rand() * 6.3, 0.55 + rand() * 0.95, 0.35, 5);
       // Vegetación repartida según lo que ve el satélite en cada punto.
-      for (let n = 0; n < 4; n++) {
+      for (let n = 0; n < 9; n++) {
         const lateral = sgn * (edge + 3.5 + rand() ** 1.5 * 85);
         const x = p.x - Math.cos(p.h) * lateral + (rand() - 0.5) * 5;
         const z = p.z + Math.sin(p.h) * lateral + (rand() - 0.5) * 5;
@@ -152,7 +152,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
         if (kind) put(kind, x, z, p.s, yaw, scale, kind === 'pino' || kind === 'laurel' || kind === 'palmera' ? 4.2 : 2);
       }
       const type = sgn > 0 ? p.right : p.left;
-      if (type === 'pared' && rand() < 0.12) place('roca', p, sgn * (edge + 3.2 + rand() * 6), rand() * 6.3, 0.6 + rand() * 1.1, 2.6);
+      if (type === 'pared' && rand() < 0.4) place('roca', p, sgn * (edge + 3 + rand() * 7), rand() * 6.3, 0.35 + rand() ** 2 * 1.6, 2.4);
     }
     // Postes de luz en un lado, cada ~42 m, cerca de zonas habitadas.
     if (i % 21 === 0 && (zone === 'pueblo' || zone === 'laurisilva')) place('poste', p, -(edge + 2.6), p.h, 1, 1.8, 0.2);

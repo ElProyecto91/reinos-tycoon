@@ -6,7 +6,8 @@ import type { StageData } from '../engine/world';
 import type { Barrier, House, Prop } from '../stages/scenery';
 import { SHOULDER } from '../stages/track';
 import { bySector, centre, instanced, type Sector } from './instancing';
-import { facade, roofTiles, stoneWall, textBanner, texture } from './textures';
+import type { Library } from './materials';
+import { facade, textBanner, texture } from './textures';
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
 
@@ -77,6 +78,65 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
   }
 }
 
+/** Pretiles continuos de mampostería: una sola pieza que sigue la curva, con albardilla. */
+function stoneWalls(list: Barrier[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const T = 2.1; // metros por repetición de la textura
+  // Sección: base exterior hundida → coronación → base interior.
+  const section: [number, number][] = [[-0.21, -2.6], [-0.21, 0.62], [-0.27, 0.62], [-0.27, 0.76], [0.27, 0.76], [0.27, 0.62], [0.21, 0.62], [0.21, -2.6]];
+  let run = 0;
+  let prev: Barrier | null = null;
+  const end = (b: Barrier, k: number) => [b.x + Math.sin(b.rot) * b.len * 0.5 * k, b.y - Math.sin(b.pitch) * b.len * 0.5 * k, b.z + Math.cos(b.rot) * b.len * 0.5 * k];
+  const ring = (at: number[], rot: number, u: number, flat: boolean) => {
+    const start = pos.length / 3;
+    let v = 0;
+    section.forEach(([x, y], i) => {
+      if (i) v += Math.hypot(x - section[i - 1][0], y - section[i - 1][1]);
+      for (let twin = 0; twin < 2; twin++) {
+        pos.push(at[0] + Math.cos(rot) * x, at[1] + y, at[2] - Math.sin(rot) * x);
+        uv.push(flat ? x / T : u / T, flat ? y / T : v / T);
+      }
+    });
+    return start;
+  };
+  const cap = (at: number[], rot: number, front: boolean) => {
+    const k = ring(at, rot, 0, true);
+    for (const [a, b, c] of [[0, 1, 6], [0, 6, 7], [2, 3, 4], [2, 4, 5]]) {
+      const t = [a, b, c].map((i) => k + i * 2);
+      idx.push(...(front ? t : t.reverse()));
+    }
+  };
+  let last = -1;
+  for (const b of list) {
+    const from = end(b, -1);
+    const to = end(b, 1);
+    const joined = prev && Math.hypot(end(prev, 1)[0] - from[0], end(prev, 1)[2] - from[2]) < 0.8;
+    if (!joined) {
+      if (prev) cap(end(prev, 1), prev.rot, true);
+      cap(from, b.rot, false);
+      last = ring(from, b.rot, run, false);
+    }
+    run += b.len;
+    const next = ring(to, b.rot, run, false);
+    for (let i = 0; i + 1 < section.length; i++) {
+      const p = i * 2 + 1;
+      const q = i * 2 + 2;
+      idx.push(last + p, next + p, last + q, last + q, next + p, next + q);
+    }
+    last = next;
+    prev = b;
+  }
+  if (prev) cap(end(prev, 1), prev.rot, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function personGeometry(shirt: string, trousers: string, raised: boolean): THREE.BufferGeometry {
   const paint = (g: THREE.BufferGeometry, color: string) => {
     const c = new THREE.Color(color);
@@ -101,16 +161,15 @@ function personGeometry(shirt: string, trousers: string, raised: boolean): THREE
   ])!;
 }
 
-export function buildStructures(data: StageData, quality: Quality, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
+export function buildStructures(data: StageData, lib: Library, quality: Quality, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
   const { track, barriers, houses, props } = data;
   const sectors: Sector[] = [];
   const fixed = new THREE.Group();
 
   // Edificios
   const wallTex = keep(texture(facade()));
-  const tileTex = keep(texture(roofTiles()));
   const wallMat = keep(new THREE.MeshStandardMaterial({ map: wallTex, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
-  const tileMat = keep(new THREE.MeshStandardMaterial({ map: tileTex, vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+  const tileMat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.teja, normalMap: lib.tex.teja_n, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
   const flatMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
   for (const items of bySector(houses, 250).values()) {
     const walls = new Mesher();
@@ -146,13 +205,8 @@ export function buildStructures(data: StageData, quality: Quality, keep: Keep): 
   keep(profile);
   const postGeo = keep(new THREE.BoxGeometry(0.07, 0.78, 0.1).translate(0, 0.36, -0.42));
   const steel = keep(new THREE.MeshStandardMaterial({ color: '#aab2b9', metalness: 0.85, roughness: 0.42, side: THREE.DoubleSide }));
-  const stoneTex = keep(texture(stoneWall()));
-  const stone = keep(new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.95 }));
-  const wallGeo = keep(new THREE.BoxGeometry(0.34, 0.95, 1).translate(0, 0.27, 0));
-  {
-    const uv = wallGeo.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i));
-  }
+  const stone = keep(new THREE.MeshStandardMaterial({ map: lib.tex.muro, normalMap: lib.tex.muro_n, normalScale: new THREE.Vector2(1.4, 1.4), color: '#ffffff', roughness: 0.95 }));
+  stone.color.multiplyScalar(1.7);
   const barrierOpts = { scale: (b: Barrier): [number, number, number] => [1, 1, b.len], rot: (b: Barrier): [number, number] => [b.rot, b.pitch] };
   for (const items of bySector(barriers, 200).values()) {
     const rails = items.filter((b) => b.kind === 'guardarrail');
@@ -162,7 +216,11 @@ export function buildStructures(data: StageData, quality: Quality, keep: Keep): 
       group.add(instanced(rails, profile, steel, { ...barrierOpts, receive: quality.shadows }));
       group.add(instanced(rails, postGeo, steel, { rot: barrierOpts.rot }));
     }
-    if (walls.length) group.add(instanced(walls, wallGeo, stone, { ...barrierOpts, cast: quality.shadows, receive: quality.shadows }));
+    if (walls.length) {
+      const m = new THREE.Mesh(keep(stoneWalls(walls)), stone);
+      m.castShadow = m.receiveShadow = quality.shadows;
+      group.add(m);
+    }
     sectors.push({ near: group, ...centre(items), reach: 0.8 });
   }
 

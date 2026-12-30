@@ -31,11 +31,14 @@ export interface Settings {
   fpsCap: 0 | 30 | 60;
 }
 
-const DEFAULT_LOOKS: Record<string, CarLook> = {
-  'alisio-r4': { body: '#e9e9e4', accent: '#e63224', rims: '#d9dde2', livery: 'franjas', number: 7 },
-  'nublo-r3': { body: '#14437f', accent: '#f2c21b', rims: '#c9a227', livery: 'diagonal', number: 12 },
-  'calima-r2': { body: '#d6361f', accent: '#111418', rims: '#1f2328', livery: 'bicolor', number: 3 },
-  'tamadaba-clasico': { body: '#1f6b46', accent: '#f4efe2', rims: '#e8e4da', livery: 'franjas', number: 21 },
+export const DEFAULT_LOOKS: Record<string, CarLook> = {
+  'peugiot-208-r4': { body: '#e9e9e4', accent: '#e63224', rims: '#d9dde2', livery: 'franjas', number: 7 },
+  'skoba-favia-r2': { body: '#14437f', accent: '#f2c21b', rims: '#c9a227', livery: 'diagonal', number: 12 },
+  'toyoda-yariz-r2': { body: '#d6361f', accent: '#111418', rims: '#1f2328', livery: 'bicolor', number: 3 },
+  'bmv-m3-e30': { body: '#ecebe6', accent: '#1d4fa3', rims: '#d9dde2', livery: 'bicolor', number: 21 },
+  'citroem-saxo-n2': { body: '#f2c21b', accent: '#14233f', rims: '#f1f1ee', livery: 'diagonal', number: 34 },
+  'subaro-impresa-n4': { body: '#173f96', accent: '#f0c419', rims: '#c9a227', livery: 'diagonal', number: 15 },
+  'mitsubichi-evo-n4': { body: '#e6e7e6', accent: '#d2231a', rims: '#eceff1', livery: 'bicolor', number: 9 },
 };
 
 const DEFAULTS: Settings = {

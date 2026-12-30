@@ -4,7 +4,7 @@ import { rng } from '../../utils/math';
 import type { Quality } from '../engine/quality';
 import type { Prop, PropKind } from '../stages/scenery';
 import { bySector, centre, instanced, type Sector } from './instancing';
-import { bark, grassSprite, impostorSprite, leafSprite, needleSprite, rockDetail, texture } from './textures';
+import type { Library } from './materials';
 
 export const windTime = { value: 0 };
 
@@ -28,23 +28,60 @@ function sway(material: THREE.Material, amount: number) {
   material.customProgramCacheKey = () => `sway${amount}`;
 }
 
-/** Plano con textura; las normales apuntan hacia fuera del árbol para una luz suave. */
-function card(w: number, h: number, x: number, y: number, z: number, yaw: number, pitch: number, centreY: number, shade: number, roll = 0) {
-  const g = new THREE.PlaneGeometry(w, h);
-  g.rotateZ(roll);
-  g.rotateX(pitch);
-  g.rotateY(yaw);
-  g.translate(x, y, z);
-  const pos = g.getAttribute('position');
-  const normal = g.getAttribute('normal');
-  const color = new Float32Array(pos.count * 3);
+/** Hoja: misma luz por ambas caras y algo de translucidez, para que el contraluz no salga negro. */
+const LEAF_LIGHT: [string, string][] = [
+  ['#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;'],
+  ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.2, 0.21, 0.13 );'],
+];
+function leafLight(mat: THREE.Material) {
+  const previous = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, gl) => {
+    previous.call(mat, shader, gl);
+    for (const [a, b] of LEAF_LIGHT) shader.fragmentShader = shader.fragmentShader.replace(a, b);
+  };
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => `${key}hoja`;
+}
+
+/** Celda de un atlas: origen y tamaño en coordenadas UV. */
+interface Cell { u: number; v: number; w: number; h: number }
+const cell = (cols: number, rows: number, i: number, j: number): Cell => ({ u: i / cols, v: 1 - (j + 1) / rows, w: 1 / cols, h: 1 / rows });
+const PINE = [cell(2, 1, 0, 0), cell(2, 1, 1, 0)];
+const BUSH = [0, 1, 2, 3].map((i) => cell(4, 2, i, 0));
+const GRASS = [0, 1, 2, 3].map((i) => cell(4, 2, i, 1));
+
+/** Tira de `segments` tramos que nace en `base` y sigue `dir`, con caída opcional. */
+function strip(c: Cell, base: THREE.Vector3, dir: THREE.Vector3, side: THREE.Vector3, len: number, width: number, droop: number, segments: number, crown: THREE.Vector3, shade: number) {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const p = new THREE.Vector3();
   const n = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    n.set(pos.getX(i), (pos.getY(i) - centreY) * 0.8 + 0.55, pos.getZ(i)).normalize();
-    normal.setXYZ(i, n.x, n.y, n.z);
-    color.set([shade, shade, shade], i * 3);
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    for (const e of [-0.5, 0.5]) {
+      p.copy(base).addScaledVector(dir, len * t).addScaledVector(side, e * width);
+      p.y -= droop * len * t * t;
+      pos.push(p.x, p.y, p.z);
+      uv.push(c.u + (e + 0.5) * c.w, c.v + t * c.h);
+      // Normales hacia fuera de la copa: luz suave de volumen en vez de planos sueltos.
+      n.copy(p).sub(crown).normalize();
+      n.y = n.y * 0.7 + 0.45;
+      n.normalize();
+      nor.push(n.x, n.y, n.z);
+      const k = shade * (0.62 + 0.38 * t);
+      col.push(k, k, k);
+    }
+    if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
   return g;
 }
 
@@ -53,129 +90,184 @@ interface Plant {
   leaves: THREE.BufferGeometry;
 }
 
-function pine(seed: number, cards: number): Plant {
-  const r = rng(seed);
-  const height = 8.5;
-  const trunk = new THREE.CylinderGeometry(0.07, 0.24, height * 0.92, 6, 1).translate(0, height * 0.46, 0);
-  const list: THREE.BufferGeometry[] = [];
-  // Pino canario: copa estrecha e irregular, en pisos.
-  for (let i = 0; i < cards; i++) {
-    const t = i / cards;
-    const y = 2.4 + t * (height - 2.4) + (r() - 0.5) * 0.5;
-    const spread = (1 - t) ** 0.7 * 2.1 + 0.35;
-    const yaw = i * 2.4 + r() * 0.6;
-    const size = 1.5 + spread * 0.75;
-    list.push(card(size, size * 0.72, Math.sin(yaw) * spread * 0.55, y, Math.cos(yaw) * spread * 0.55, yaw, -0.9 + r() * 0.5, y - 0.4, 0.66 + t * 0.34));
+const UP = new THREE.Vector3(0, 1, 0);
+
+function trunk(height: number, r0: number, r1: number, lean: number, seed: number) {
+  const g = new THREE.CylinderGeometry(r1, r0, height, 8, 5).translate(0, height / 2 - 0.4, 0);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) / height;
+    pos.setX(i, pos.getX(i) + Math.sin(t * 3 + seed) * lean * t);
+    pos.setZ(i, pos.getZ(i) + Math.cos(t * 2.4 + seed) * lean * t);
   }
-  list.push(card(1.3, 1.6, 0, height, 0, r() * 3, 0, height - 0.6, 1), card(1.3, 1.6, 0, height, 0, r() * 3 + 1.6, 0, height - 0.6, 1));
-  return { trunk, leaves: mergeGeometries(list)! };
+  g.computeVertexNormals();
+  return g;
 }
 
-function broadleaf(seed: number, cards: number, trunkH: number, radius: number, size: number): Plant {
-  const r = rng(seed);
-  const trunk = new THREE.CylinderGeometry(0.1, 0.22, trunkH + 0.6, 6, 1).translate(0, (trunkH + 0.6) / 2, 0);
-  const list: THREE.BufferGeometry[] = [];
-  const cy = trunkH + radius * 0.75;
-  for (let i = 0; i < cards; i++) {
-    const a = i * 2.39996;
-    const v = 1 - (2 * (i + 0.5)) / cards;
-    const ring = Math.sqrt(1 - v * v);
-    const d = 0.55 + r() * 0.45;
-    const x = Math.cos(a) * ring * radius * d;
-    const z = Math.sin(a) * ring * radius * d;
-    const y = cy + v * radius * 0.78 * d;
-    list.push(card(size, size, x, y, z, Math.atan2(x, z), -v * 0.9, cy, 0.62 + (v + 1) * 0.2, r() * 6));
-  }
-  return { trunk, leaves: mergeGeometries(list)! };
-}
-
-function shrub(seed: number, cards: number, radius: number): Plant {
+/** Pino canario: fuste largo, ramas escaneadas en pisos y guía superior. */
+function pine(seed: number, branches: number, height: number, spread: number, bare: number): Plant {
   const r = rng(seed);
   const list: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < cards; i++) {
-    const a = (i / cards) * Math.PI * 2 + r();
-    const d = r() * radius * 0.5;
-    const size = radius * (1.3 + r() * 0.6);
-    list.push(card(size, size * 0.85, Math.sin(a) * d, size * 0.33 + r() * radius * 0.3, Math.cos(a) * d, a, -0.25 - r() * 0.4, 0.1, 0.72 + r() * 0.28));
+  const crown = new THREE.Vector3(0, height * 0.5, 0);
+  const dir = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  for (let i = 0; i < branches; i++) {
+    const t = i / (branches - 1);
+    const y = height * (bare + (0.95 - bare) * t);
+    const len = (Math.sin(Math.min(1, (1 - t) * 1.35 + 0.12) * Math.PI * 0.5) * spread + 0.5) * (0.78 + r() * 0.44);
+    const yaw = i * 2.39996 + r() * 0.7;
+    const rise = -0.12 + t * 0.75 + (r() - 0.5) * 0.3;
+    dir.set(Math.sin(yaw), rise, Math.cos(yaw)).normalize();
+    side.crossVectors(dir, UP).normalize();
+    // Alternar el giro de la rama evita que se vea de canto.
+    side.applyAxisAngle(dir, (i % 2 ? 1 : -1) * (0.35 + r() * 0.75));
+    list.push(strip(PINE[i % 2], new THREE.Vector3(0, y, 0), dir, side, len, len * 0.86, 0.12 + (1 - t) * 0.16, 3, crown, 0.62 + t * 0.38));
   }
-  return { leaves: mergeGeometries(list)! };
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI) / 3 + r();
+    list.push(strip(PINE[k % 2], new THREE.Vector3(0, height * 0.8, 0), UP, new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), height * 0.27, height * 0.16, 0, 2, crown, 1));
+  }
+  return { trunk: trunk(height * 0.96, 0.028 * height, 0.05, 0.14, seed), leaves: mergeGeometries(list)! };
 }
 
-function crossed(w: number, h: number, planes: number, lift = 0): THREE.BufferGeometry {
+/** Frondosa de monteverde: copa redonda hecha con matas escaneadas. */
+function broadleaf(seed: number, clumps: number, trunkH: number, radius: number): Plant {
+  const r = rng(seed);
   const list: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < planes; i++) list.push(card(w, h, 0, h / 2 + lift, 0, (i * Math.PI) / planes, 0, h * 0.35, 0.95));
+  const crown = new THREE.Vector3(0, trunkH + radius * 0.55, 0);
+  const dir = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  for (let i = 0; i < clumps; i++) {
+    const v = 1 - (1.55 * (i + 0.5)) / clumps;
+    const yaw = i * 2.39996 + r() * 0.5;
+    const ring = Math.sqrt(Math.max(0, 1 - v * v));
+    dir.set(Math.sin(yaw) * ring, v * 0.85 + 0.12, Math.cos(yaw) * ring).normalize();
+    side.crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize().applyAxisAngle(dir, r() * 3);
+    const len = radius * (1 + r() * 0.35);
+    list.push(strip(BUSH[i % 4], crown.clone().addScaledVector(dir, radius * 0.08), dir, side, len, len * 1.12, 0.05, 2, crown, 0.7 + Math.max(0, v) * 0.3));
+  }
+  return { trunk: trunk(trunkH + radius * 0.7, 0.16, 0.07, 0.25, seed), leaves: mergeGeometries(list)! };
+}
+
+/** Mata: varias vistas de una planta escaneada cruzadas por el pie. */
+function tuft(cells: Cell[], planes: number, size: number, seed: number, tilt: number): THREE.BufferGeometry {
+  const r = rng(seed);
+  const crown = new THREE.Vector3(0, -size * 0.25, 0);
+  const list = Array.from({ length: planes }, (_, i) => {
+    const a = (i * Math.PI) / planes + r() * 0.4;
+    const dir = new THREE.Vector3((r() - 0.5) * tilt, 1, (r() - 0.5) * tilt).normalize();
+    const k = size * (0.85 + r() * 0.3);
+    return strip(cells[(i + seed) % cells.length], new THREE.Vector3((r() - 0.5) * size * 0.25, -0.06, (r() - 0.5) * size * 0.25), dir, new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), k, k, 0, 1, crown, 1.05);
+  });
   return mergeGeometries(list)!;
 }
 
-const DETAIL = 150;
+/** Rodal de pasto: varias matas repartidas en unos dos metros. */
+function patch(k: number, count: number): THREE.BufferGeometry {
+  const r = rng(40 + k);
+  return mergeGeometries(Array.from({ length: count }, (_, i) => {
+    const a = i * 2.39996;
+    const d = Math.sqrt((i + 0.4) / count) * 1.35;
+    // La mata baja y tupida abunda; las altas asoman de vez en cuando.
+    const cells = i % 3 === 0 ? [GRASS[k % 3], GRASS[3]] : [GRASS[3]];
+    return tuft(cells, 2, (i % 3 === 0 ? 0.72 : 0.62) * (0.7 + r() * 0.6), 11 + k + i, 0.3).translate(Math.cos(a) * d, -0.03, Math.sin(a) * d);
+  }))!;
+}
 
-export function buildVegetation(props: Prop[], quality: Quality, keep: <T extends { dispose(): void }>(x: T) => T): Sector[] {
+/** Silueta lejana: el propio árbol cercano fotografiado en una textura. */
+function impostor(gl: THREE.WebGLRenderer, plant: Plant, leaf: THREE.MeshLambertMaterial, wood: THREE.MeshLambertMaterial, keep: Keep) {
+  const scene = new THREE.Scene();
+  scene.background = null;
+  scene.add(new THREE.HemisphereLight('#ffffff', '#55534a', 2.5));
+  const sun = new THREE.DirectionalLight('#ffffff', 0.9);
+  sun.position.set(0.4, 1, 0.8);
+  scene.add(sun);
+  // Sin instancias: los mismos mapas, sin el sombreador de viento.
+  const plain = new THREE.MeshLambertMaterial({ map: leaf.map, alphaMap: leaf.alphaMap, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true });
+  scene.add(new THREE.Mesh(plant.leaves, plain));
+  if (plant.trunk) scene.add(new THREE.Mesh(plant.trunk, wood));
+  const box = new THREE.Box3().setFromObject(scene);
+  const half = Math.max(-box.min.x, box.max.x) * 1.02;
+  const camera = new THREE.OrthographicCamera(-half, half, box.max.y, 0, 0.1, 60);
+  camera.position.z = 30;
+  const rt = keep(new THREE.WebGLRenderTarget(256, 512, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, type: THREE.HalfFloatType }));
+  const previous = gl.getRenderTarget();
+  const colour = gl.getClearColor(new THREE.Color());
+  const alpha = gl.getClearAlpha();
+  gl.setRenderTarget(rt);
+  // El fondo lleva el tono de la hoja para que los bordes no salgan oscuros.
+  gl.setClearColor('#3c4227', 0);
+  gl.clear();
+  gl.render(scene, camera);
+  gl.setRenderTarget(previous);
+  gl.setClearColor(colour, alpha);
+  plain.dispose();
+  const crown = new THREE.Vector3(0, box.max.y * 0.4, 0);
+  const full: Cell = { u: 0, v: 0, w: 1, h: 1 };
+  const geo = keep(mergeGeometries([0, 1].map((i) =>
+    strip(full, new THREE.Vector3(), UP, new THREE.Vector3(i ? 0 : 1, 0, i ? 1 : 0), box.max.y, half * 2, 0, 1, crown, 1.25)))!);
+  const mat = keep(new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.32, side: THREE.DoubleSide, vertexColors: true }));
+  mat.color.setScalar(1.7);
+  leafLight(mat);
+  return [geo, mat] as [THREE.BufferGeometry, THREE.Material];
+}
+
+type Keep = <T extends { dispose(): void }>(x: T) => T;
+
+const DETAIL = 170;
+
+export function buildVegetation(props: Prop[], lib: Library, quality: Quality, gl: THREE.WebGLRenderer, keep: Keep): Sector[] {
   const low = quality.name === 'bajo';
-  const barkTex = keep(texture(bark()));
-  barkTex.repeat.set(2, 4);
-  const trunkMat = keep(new THREE.MeshLambertMaterial({ map: barkTex }));
-  const leafMat = (map: THREE.Texture, bend: number, cut = 0.42) => {
-    const m = keep(new THREE.MeshLambertMaterial({ map: keep(map), alphaTest: cut, side: THREE.DoubleSide, vertexColors: true }));
-    m.alphaToCoverage = quality.antialias;
+  const barkTex = keep(lib.tex.corteza.clone());
+  barkTex.repeat.set(2, 5);
+  const trunkMat = keep(new THREE.MeshLambertMaterial({ map: barkTex, color: '#d8cfc6' }));
+  const leafMat = (atlas: 'ramas' | 'matas', tint: string, gain: number, bend: number, cut: number) => {
+    const m = keep(new THREE.MeshLambertMaterial({ map: lib.tex[`${atlas}_c`], alphaMap: lib.tex[`${atlas}_a`], alphaTest: cut, side: THREE.DoubleSide, vertexColors: true, color: tint }));
+    m.color.multiplyScalar(gain);
     sway(m, bend);
+    leafLight(m);
     return m;
   };
-  const needles = leafMat(needleSprite(), 0.006, 0.35);
-  const laurel = leafMat(leafSprite(256, 131, 106, 42, 24, 9), 0.008);
-  const heath = leafMat(leafSprite(256, 137, 90, 30, 28, 5.5), 0.01);
-  const broom = leafMat(leafSprite(256, 139, 74, 28, 30, 4.5, 'hsl(47 92% 52%)'), 0.012);
-  const scrub = leafMat(leafSprite(256, 141, 70, 30, 30, 7), 0.01);
-  const grass = leafMat(grassSprite(), 0.08, 0.3);
-  const farPine = leafMat(impostorSprite('pino'), 0.002, 0.45);
-  const farLeaf = leafMat(impostorSprite('copa'), 0.002, 0.45);
-  const rockTex = keep(texture(rockDetail(256)));
-  const rockMat = keep(new THREE.MeshStandardMaterial({ map: rockTex, color: '#b39a86', roughness: 0.95, flatShading: true }));
-  const palmTrunk = keep(new THREE.MeshLambertMaterial({ color: '#7d6244' }));
-  const palmLeaf = keep(new THREE.MeshLambertMaterial({ color: '#4d7a33', side: THREE.DoubleSide }));
+  const needles = leafMat('ramas', '#f4ffd6', 1.7, 0.005, 0.4);
+  const laurel = leafMat('matas', '#c4e6a0', 1.05, 0.008, 0.33);
+  const heath = leafMat('matas', '#e6dcb0', 1.0, 0.012, 0.33);
+  const broom = leafMat('matas', '#fff0a0', 1.35, 0.014, 0.33);
+  const grass = leafMat('matas', '#ffeab0', 2.1, 0.07, 0.3);
 
-  const plants: Partial<Record<PropKind, { plants: Plant[]; leaf: THREE.Material; far?: [THREE.BufferGeometry, THREE.Material] }>> = {
-    pino: { plants: [1, 2].map((v) => pine(v, low ? 18 : 34)), leaf: needles, far: [crossed(4.6, 9.4, 2), farPine] },
-    laurel: { plants: [3, 4].map((v) => broadleaf(v, low ? 16 : 30, 1.6, 2.3, 1.9)), leaf: laurel, far: [crossed(5.6, 6, 2, 0.4), farLeaf] },
-    brezo: { plants: [5, 6].map((v) => broadleaf(v, low ? 12 : 22, 0.5, 1.3, 1.3)), leaf: heath, far: [crossed(3, 3.2, 2), farLeaf] },
-    retama: { plants: [shrub(7, low ? 6 : 10, 1.15), shrub(8, low ? 6 : 10, 0.9)], leaf: broom },
-    arbusto: { plants: [shrub(9, low ? 5 : 9, 0.8), shrub(10, low ? 5 : 9, 0.65)], leaf: scrub },
-    hierba: { plants: [{ leaves: crossed(1.1, 0.55, 3, -0.04) }], leaf: grass },
+  const plants: Partial<Record<PropKind, { plants: Plant[]; leaf: THREE.MeshLambertMaterial; far?: [THREE.BufferGeometry, THREE.Material] }>> = {
+    pino: { plants: [pine(1, low ? 20 : 46, 11, 2.5, 0.24), pine(2, low ? 18 : 40, 9, 2.7, 0.16)], leaf: needles },
+    laurel: { plants: [broadleaf(3, low ? 16 : 34, 1.5, 2.5), broadleaf(4, low ? 14 : 30, 1.9, 2.1)], leaf: laurel },
+    brezo: { plants: [{ leaves: tuft(BUSH, low ? 3 : 6, 2.7, 5, 0.7) }, { leaves: tuft(BUSH, low ? 3 : 6, 2.2, 6, 0.8) }], leaf: heath },
+    retama: { plants: [{ leaves: tuft(BUSH, low ? 3 : 5, 1.5, 7, 0.9) }], leaf: broom },
+    arbusto: { plants: [{ leaves: tuft(BUSH, low ? 3 : 5, 1.15, 9, 1) }, { leaves: tuft(BUSH, low ? 2 : 4, 0.85, 10, 1) }], leaf: heath },
+    hierba: { plants: [0, 1, 2, 3].map((k) => ({ leaves: patch(k, low ? 4 : 9) })), leaf: grass },
   };
   for (const def of Object.values(plants)) {
     for (const p of def.plants) {
       keep(p.leaves);
       if (p.trunk) keep(p.trunk);
     }
-    if (def.far) keep(def.far[0]);
   }
+  for (const kind of ['pino', 'laurel'] as const) plants[kind]!.far = impostor(gl, plants[kind]!.plants[0], plants[kind]!.leaf, trunkMat, keep);
 
-  // Roca irregular.
-  const rockGeo = keep(new THREE.IcosahedronGeometry(1, 2));
-  {
-    const pos = rockGeo.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      const k = 1 + 0.28 * Math.sin(x * 3.1 + z * 1.7) * Math.cos(y * 2.6 + x) + 0.14 * Math.sin((x + y - z) * 6.2);
-      pos.setXYZ(i, x * k * 1.25, y * k * 0.72 + 0.25, z * k);
-    }
-    rockGeo.computeVertexNormals();
-  }
-  const palmStem = keep(new THREE.CylinderGeometry(0.13, 0.25, 5.4, 7).translate(0, 2.7, 0));
-  const fronds = keep(mergeGeometries(
-    Array.from({ length: 11 }, (_, i) => {
-      const g = new THREE.PlaneGeometry(0.55, 2.9, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 1.45);
-      const pos = g.getAttribute('position');
-      for (let k = 0; k < pos.count; k++) {
-        const t = pos.getZ(k) / 2.9;
-        pos.setXYZ(k, pos.getX(k) * (1 - t * 0.85), 5.45 + Math.sin(t * 2.6) * 0.75 - t * t * 0.9, pos.getZ(k));
-      }
-      g.rotateY((i / 11) * Math.PI * 2);
-      g.computeVertexNormals();
-      return g;
-    }),
-  )!);
+  // Rocas escaneadas, en dos niveles de detalle.
+  const rockGeos = lib.rocks.map((r) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(r.u.map((v, i) => (i % 2 ? 1 - v : v)), 2));
+    g.setIndex(r.i);
+    return keep(g);
+  });
+  const rockMat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.pedrusco, normalMap: low ? null : lib.tex.pedrusco_n, color: '#8d8580', roughness: 0.94 }));
+  const palmStem = keep(new THREE.CylinderGeometry(0.17, 0.3, 5.4, 9, 6).translate(0, 2.7, 0));
+  const palmLeaf = keep(new THREE.MeshLambertMaterial({ map: lib.tex.matas_c, alphaMap: lib.tex.matas_a, alphaTest: 0.2, color: '#a9c46a', side: THREE.DoubleSide, vertexColors: true }));
+  leafLight(palmLeaf);
+  const fronds = keep(mergeGeometries(Array.from({ length: 26 }, (_, i) => {
+    const yaw = i * 2.39996;
+    const dir = new THREE.Vector3(Math.sin(yaw), 0.9 - (i / 26) * 1.2, Math.cos(yaw)).normalize();
+    return strip(GRASS[3], new THREE.Vector3(0, 5.2, 0), dir, new THREE.Vector3().crossVectors(dir, UP).normalize(), 2.7, 1.5, 0.45, 4, new THREE.Vector3(0, 4.6, 0), 1);
+  }))!);
 
   const sectors: Sector[] = [];
   const keepRand = rng(99);
@@ -194,14 +286,21 @@ export function buildVegetation(props: Prop[], quality: Quality, keep: <T extend
   const opts = { scale, rot: (p: Prop): [number, number] => [p.rot, 0], tint: (p: Prop) => 0.82 + (p.variant % 4) * 0.09 };
 
   for (const [kind, list] of groups) {
-    const size = kind === 'hierba' ? 60 : 130;
+    const size = kind === 'hierba' ? 40 : 110;
     for (const items of bySector(list, size).values()) {
       const c = centre(items);
       const def = plants[kind];
       const near = new THREE.Group();
       let far: THREE.Group | undefined;
-      if (kind === 'roca') near.add(instanced(items, rockGeo, rockMat, { ...opts, cast: true, receive: true }));
-      else if (kind === 'palmera') near.add(instanced(items, palmStem, palmTrunk, { ...opts, cast: true }), instanced(items, fronds, palmLeaf, { ...opts, cast: true }));
+      if (kind === 'roca') {
+        for (const v of [0, 1]) {
+          const subset = items.filter((p) => p.variant % 2 === v);
+          if (!subset.length) continue;
+          const [fine, coarse] = [rockGeos[v * 2], rockGeos[v * 2 + 1]];
+          near.add(instanced(subset, low ? coarse : fine, rockMat, { ...opts, cast: quality.shadows, receive: quality.shadows }));
+        }
+      }
+      else if (kind === 'palmera') near.add(instanced(items, palmStem, trunkMat, { ...opts, cast: true }), instanced(items, fronds, palmLeaf, { ...opts, cast: true }));
       else if (def) {
         for (let v = 0; v < def.plants.length; v++) {
           const subset = items.filter((p) => p.variant % def.plants.length === v);
@@ -216,7 +315,7 @@ export function buildVegetation(props: Prop[], quality: Quality, keep: <T extend
           far.add(instanced(items, def.far[0], def.far[1], opts));
         }
       }
-      const reach = kind === 'hierba' ? 0.2 : def && !def.far ? 0.4 : 1;
+      const reach = kind === 'hierba' ? 0.16 : def && !def.far ? (kind === 'brezo' ? 0.7 : 0.38) : 1;
       sectors.push({ near, far, ...c, reach });
     }
   }

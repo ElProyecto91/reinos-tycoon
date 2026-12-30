@@ -15,7 +15,7 @@ import { GameStorage, memoryStore, type KeyValue } from '../src/systems/persiste
 beforeAll(initPhysics);
 
 const track = new Track(vallesecoArtenara.seed, readStage());
-const car = getCar('alisio-r4');
+const car = getCar('peugiot-208-r4');
 
 function idealRun() {
   const s = new RaceSession(track);

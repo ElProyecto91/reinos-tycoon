@@ -5,6 +5,7 @@ import type { Condition } from '../physics/surfaces';
 import { fetchBuffer, stageUrl } from '../stages/files';
 import { buildGround, buildRoad, groundMaterial } from './ground';
 import type { Sector } from './instancing';
+import { loadLibrary, type Library } from './materials';
 import { atmosphere, buildBackdrop, type Atmosphere, type Backdrop } from './sky';
 import { buildStructures } from './structures';
 import { buildVegetation, detailDistance, windTime } from './vegetation';
@@ -14,10 +15,11 @@ export interface StageAssets {
   islandTexture: THREE.Texture;
   isla: Int16Array;
   tenerife: Int16Array;
+  lib: Library;
 }
 
 /** Imágenes y relieve lejano: solo hacen falta para dibujar. */
-export async function loadStageAssets(id: string): Promise<StageAssets> {
+export async function loadStageAssets(id: string, condition: Condition, quality: Quality): Promise<StageAssets> {
   const loader = new THREE.TextureLoader();
   const image = async (file: string) => {
     const t = await loader.loadAsync(stageUrl(id, file));
@@ -25,14 +27,18 @@ export async function loadStageAssets(id: string): Promise<StageAssets> {
     t.anisotropy = 8;
     return t;
   };
-  const [satellite, islandTexture, isla, tenerife] = await Promise.all([
+  const [satellite, islandTexture, isla, tenerife, lib] = await Promise.all([
     image('satelite.jpg'),
     image('isla.jpg'),
     fetchBuffer(stageUrl(id, 'isla.bin')),
     fetchBuffer(stageUrl(id, 'tenerife.bin')),
+    loadLibrary(condition === 'mojado' ? 'cielo_mojado' : 'cielo_seco', quality.name === 'bajo' ? 2 : quality.name === 'medio' ? 4 : 8),
   ]);
-  return { satellite, islandTexture, isla: new Int16Array(isla), tenerife: new Int16Array(tenerife) };
+  return { satellite, islandTexture, isla: new Int16Array(isla), tenerife: new Int16Array(tenerife), lib };
 }
+
+/** La fotografía de cielo que corresponde al estado del día. */
+export const sky = (lib: Library, condition: Condition) => (condition === 'mojado' ? lib.tex.cielo_mojado : lib.tex.cielo_seco);
 
 export interface StageScene {
   group: THREE.Group;
@@ -42,19 +48,19 @@ export interface StageScene {
   dispose(): void;
 }
 
-export function buildStageScene(data: StageData, assets: StageAssets, quality: Quality, condition: Condition): StageScene {
+export function buildStageScene(data: StageData, assets: StageAssets, quality: Quality, condition: Condition, gl: THREE.WebGLRenderer): StageScene {
   const group = new THREE.Group();
-  const disposables: { dispose(): void }[] = [assets.satellite];
+  const disposables: { dispose(): void }[] = [assets.satellite, ...Object.values(assets.lib.tex)];
   const keep = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const atm = atmosphere(condition);
 
-  const ground = groundMaterial(data, assets.satellite, condition, quality.name === 'bajo' ? 2 : 8, keep);
-  const structures = buildStructures(data, quality, keep);
+  const ground = groundMaterial(data, assets.satellite, assets.lib, condition, quality.name !== 'bajo', keep);
+  const structures = buildStructures(data, assets.lib, quality, keep);
   const sectors: Sector[] = [
     ...buildGround(data, ground, quality, keep),
-    ...buildRoad(data, quality, condition, keep),
+    ...buildRoad(data, assets.lib, quality, condition, keep),
     ...structures.sectors,
-    ...buildVegetation(data.props, quality, keep),
+    ...buildVegetation(data.props, assets.lib, quality, gl, keep),
   ];
   for (const s of sectors) {
     group.add(s.near);
@@ -65,7 +71,7 @@ export function buildStageScene(data: StageData, assets: StageAssets, quality: Q
   group.updateMatrixWorld(true);
   group.matrixWorldAutoUpdate = false;
 
-  const backdrop = buildBackdrop(data.track.files, { isla: assets.isla, tenerife: assets.tenerife, islaTexture: assets.islandTexture }, atm, condition);
+  const backdrop = buildBackdrop(data.track.files, { isla: assets.isla, tenerife: assets.tenerife, islaTexture: assets.islandTexture, sky: sky(assets.lib, condition) }, atm, condition);
   const detail = detailDistance(quality);
 
   return {

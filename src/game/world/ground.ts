@@ -6,27 +6,29 @@ import { ribbon, type RibbonData } from '../stages/road';
 import { SHOULDER } from '../stages/track';
 import type { Condition } from '../physics/surfaces';
 import type { Sector } from './instancing';
-import { gravelTextures, groundDetail, rockDetail, roadTextures, texture } from './textures';
+import type { Library } from './materials';
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
 
 /**
- * Suelo: color real del satélite + grano procedural de tierra y hierba, y roca
- * proyectada en tres ejes donde la pendiente es fuerte.
+ * Suelo: el satélite da el color real de cada ladera; los materiales escaneados,
+ * el detalle cercano (tierra, pasto y roca proyectada en tres ejes en los taludes).
  */
-export function groundMaterial(data: StageData, satellite: THREE.Texture, condition: Condition, anisotropy: number, keep: Keep): THREE.Material {
-  const detail = keep(texture(groundDetail(), false, anisotropy));
-  const rock = keep(texture(rockDetail(), false, anisotropy));
+export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: Library, condition: Condition, detailed: boolean, keep: Keep): THREE.Material {
   const rect = data.track.files.meta.satelite;
-  const mat = keep(new THREE.MeshStandardMaterial({ roughness: condition === 'mojado' ? 0.72 : 0.96, metalness: 0 }));
-  mat.envMapIntensity = condition === 'mojado' ? 0.55 : 0.3;
+  const wet = condition === 'mojado';
+  const mat = keep(new THREE.MeshStandardMaterial({ roughness: wet ? 0.7 : 0.97, metalness: 0 }));
+  mat.envMapIntensity = wet ? 0.8 : 0.75;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       satMap: { value: satellite },
-      detailMap: { value: detail },
-      rockMap: { value: rock },
+      soilMap: { value: lib.tex.tierra },
+      soilNormal: { value: lib.tex.tierra_n },
+      grassMap: { value: lib.tex.hierba },
+      rockMap: { value: lib.tex.roca },
+      rockNormal: { value: lib.tex.roca_n },
       satRect: { value: new THREE.Vector4(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0) },
-      wetness: { value: condition === 'mojado' ? 0.62 : 1 },
+      wetness: { value: wet ? 0.58 : 1 },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;')
@@ -35,47 +37,53 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, condit
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D satMap, detailMap, rockMap; uniform vec4 satRect; uniform float wetness;
-        varying vec3 vW; varying vec3 vWN;`,
+        uniform sampler2D satMap, soilMap, soilNormal, grassMap, rockMap, rockNormal; uniform vec4 satRect; uniform float wetness;
+        varying vec3 vW; varying vec3 vWN;
+        float gLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }`,
       )
       .replace(
         '#include <map_fragment>',
         `vec2 suv = (vW.xz - satRect.xy) / satRect.zw;
-        vec3 sat = texture2D(satMap, vec2(suv.x, 1.0 - suv.y)).rgb;
+        vec3 sat = texture2D(satMap, vec2(suv.x, 1.0 - suv.y)).rgb * 0.82;
         float dist = length(vW - cameraPosition);
-        float near = 1.0 - smoothstep(60.0, 260.0, dist);
-        float d1 = texture2D(detailMap, vW.xz / 5.3).r;
-        float d2 = texture2D(detailMap, vW.zx / 23.0 + 0.37).r;
-        float d3 = texture2D(detailMap, vW.xz / 97.0 + 0.11).r;
+        float near = 1.0 - smoothstep(35.0, 190.0, dist);
         vec3 n = normalize(vWN);
-        // El satélite (10 m/píxel) se realza y se rompe con variación a varias escalas.
-        float lum = dot(sat, vec3(0.299, 0.587, 0.114));
-        vec3 base = clamp(mix(vec3(lum), sat, 1.08), 0.0, 1.0) * 1.12;
-        float grain = mix(1.0, d1 * 3.6, near * 0.75) * mix(1.0, d2 * 3.4, 0.45) * mix(1.0, d3 * 3.2, 0.3);
-        vec3 ground = base * grain;
-        float green = smoothstep(-0.01, 0.03, sat.g - sat.r);
-        ground = mix(ground, ground * vec3(1.12, 1.0, 0.86), (1.0 - green) * smoothstep(0.2, 0.34, d2) * 0.6);
-        vec3 bw = pow(abs(n), vec3(5.0)); bw /= (bw.x + bw.y + bw.z);
-        float rk = texture2D(rockMap, vW.zy / 7.0).r * bw.x + texture2D(rockMap, vW.xz / 7.0).r * bw.y + texture2D(rockMap, vW.xy / 7.0).r * bw.z;
-        float rk2 = texture2D(rockMap, vW.zy / 31.0 + 0.3).r * bw.x + texture2D(rockMap, vW.xz / 31.0).r * bw.y + texture2D(rockMap, vW.xy / 31.0 + 0.6).r * bw.z;
-        vec3 stone = mix(vec3(0.21, 0.15, 0.11), base * 1.15, 0.4) * (rk * 2.6) * (0.5 + rk2 * 2.0);
-        float steep = smoothstep(0.2, 0.42, 1.0 - n.y + (d2 - 0.22) * 0.5);
+        vec2 turned = mat2(0.8, -0.6, 0.6, 0.8) * vW.xz;
+        // Dos escalas giradas entre sí: rompen la repetición a media distancia.
+        vec3 soil = mix(texture2D(soilMap, turned / 19.0).rgb, texture2D(soilMap, vW.xz / 3.4).rgb, 0.35 + near * 0.4);
+        vec3 grass = mix(texture2D(grassMap, turned / 23.0).rgb, texture2D(grassMap, vW.xz / 3.1).rgb, 0.35 + near * 0.4);
+        float patches = texture2D(soilMap, vW.xz / 61.0).r;
+        float green = smoothstep(-0.03, 0.035, sat.g - sat.r + (patches - 0.17) * 0.22);
+        vec3 detail = mix(soil * 1.05, grass * 0.62, green);
+        // El tono medio del material se sustituye por el que ve el satélite en ese punto.
+        vec3 tinted = sat * (detail / mix(vec3(0.185, 0.14, 0.085), vec3(0.184, 0.157, 0.074), green));
+        vec3 ground = mix(tinted, detail, near * 0.45);
+
+        vec3 bw = pow(abs(n), vec3(6.0)); bw /= (bw.x + bw.y + bw.z);
+        vec3 stone = texture2D(rockMap, vW.zy / 6.5).rgb * bw.x + texture2D(rockMap, vW.xz / 6.5).rgb * bw.y + texture2D(rockMap, vW.xy / 6.5).rgb * bw.z;
+        vec3 stoneFar = texture2D(rockMap, vW.zy / 37.0 + 0.3).rgb * bw.x + texture2D(rockMap, vW.xz / 37.0).rgb * bw.y + texture2D(rockMap, vW.xy / 37.0 + 0.6).rgb * bw.z;
+        stone = stone * (0.45 + 3.4 * gLum(stoneFar));
+        // Basalto y toba: menos naranja y más oscuro que la muestra original.
+        stone = mix(vec3(gLum(stone)), stone, 0.5) * vec3(0.92, 0.86, 0.82);
+        stone = mix(stone, stone * sat / max(gLum(sat), 0.02), 0.25);
+        float steep = smoothstep(0.16, 0.36, 1.0 - n.y + (patches - 0.16) * 0.55);
         diffuseColor.rgb = mix(ground, stone, steep) * wetness;`,
       )
       .replace(
         '#include <normal_fragment_maps>',
-        `{
-          float bump = texture2D(detailMap, vW.xz / 3.1).r;
-          vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition);
-          float db1 = dFdx(bump), db2 = dFdy(bump);
-          vec3 r1 = cross(dp2, normal), r2 = cross(normal, dp1);
-          float det = dot(dp1, r1);
-          vec3 grad = sign(det) * (db1 * r1 + db2 * r2);
-          normal = normalize(abs(det) * normal - grad * 0.35 * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition))));
+        `${detailed ? '' : 'if (false)'} {
+          float fade = 1.0 - smoothstep(30.0, 140.0, dist);
+          vec3 sn = texture2D(soilNormal, vW.xz / 3.4).xyz * 2.0 - 1.0;
+          vec3 rx = texture2D(rockNormal, vW.zy / 6.5).xyz * 2.0 - 1.0;
+          vec3 rz = texture2D(rockNormal, vW.xy / 6.5).xyz * 2.0 - 1.0;
+          vec3 flatN = vec3(sn.x, 0.0, sn.y) * 1.1;
+          vec3 wallN = (vec3(0.0, rx.y, rx.x) * bw.x + vec3(rz.x, rz.y, 0.0) * bw.z) * 1.7;
+          vec3 worldN = normalize(n + mix(flatN, wallN, steep) * fade);
+          normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
         }`,
       );
   };
-  mat.customProgramCacheKey = () => 'ground';
+  mat.customProgramCacheKey = () => `suelo${detailed}`;
   return mat;
 }
 
@@ -126,34 +134,65 @@ function ribbonGeometry(data: RibbonData) {
   return g;
 }
 
-export function buildRoad(data: StageData, quality: Quality, condition: Condition, keep: Keep): Sector[] {
+/** Asfalto de montaña: árido real, desgaste a gran escala, rodadas, marcas viales y borde comido por la grava. */
+function roadMaterial(lib: Library, wet: boolean, solidLine: boolean, keep: Keep) {
+  const mat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.asfalto, normalMap: lib.tex.asfalto_n, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.86, metalness: 0 }));
+  mat.envMapIntensity = wet ? 1.25 : 0.8;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.wornMap = { value: lib.tex.asfalto_gastado };
+    shader.uniforms.gravelMap = { value: lib.tex.grava };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoad;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRoad = uv; vMapUv = uv * vec2(2.4, 4.8); vNormalMapUv = vMapUv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D wornMap, gravelMap; varying vec2 vRoad;
+        float band(float x, float at, float half_){ float w = fwidth(x) + 0.0004; return 1.0 - smoothstep(half_ - w, half_ + w, abs(x - at)); }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `vec3 grain = texture2D(map, vMapUv).rgb;
+        float worn = texture2D(wornMap, vRoad * vec2(0.9, 1.7)).g;
+        float worn2 = texture2D(wornMap, vRoad.yx * vec2(0.23, 0.5) + 0.31).g;
+        float macro = worn * 0.6 + worn2 * 0.6;
+        float rut = max(0.0, 1.0 - abs(vRoad.x - 0.27) * 8.0) + max(0.0, 1.0 - abs(vRoad.x - 0.73) * 8.0);
+        vec3 tar = mix(grain * 2.1, vec3(gLumR(grain)) * vec3(2.75, 2.65, 2.5), 0.55) * (0.36 + macro * 2.0);
+        tar *= 1.0 - rut * 0.13;
+        float side = min(vRoad.x, 1.0 - vRoad.x);
+        float eaten = smoothstep(0.035, 0.0, side + (worn - 0.23) * 0.22 + (grain.r - 0.05) * 0.5);
+        tar = mix(tar, texture2D(gravelMap, vRoad * vec2(2.4, 4.8)).rgb * 1.35, eaten);
+        float dash = ${solidLine ? '1.0' : 'step(fract(vRoad.y * 1.0), 0.42)'};
+        float lines = max(band(vRoad.x, 0.052, 0.0085), band(vRoad.x, 0.948, 0.0085));
+        lines = max(lines, band(vRoad.x, 0.5, 0.0075) * dash);
+        lines *= smoothstep(0.12, 0.2, worn + grain.r * 1.4 - rut * 0.02);
+        tar = mix(tar, vec3(0.62, 0.61, 0.57) * (0.72 + grain.r * 4.0), lines * 0.88);
+        diffuseColor.rgb = tar * ${wet ? '0.5' : '1.0'};`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        wet
+          ? 'float roughnessFactor = mix(0.62, 0.05, smoothstep(0.2, 0.3, macro * 0.9 + rut * 0.07 - 0.02));'
+          : 'float roughnessFactor = 0.9 - rut * 0.12 - lines * 0.2;',
+      )
+      .replace('void main() {', 'float gLumR(vec3 c){ return dot(c, vec3(0.3, 0.59, 0.11)); }\nvoid main() {');
+    if (wet) shader.fragmentShader = shader.fragmentShader.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * smoothstep(0.05, 0.5, roughnessFactor);');
+  };
+  mat.customProgramCacheKey = () => `firme${wet}${solidLine}`;
+  return mat;
+}
+
+export function buildRoad(data: StageData, lib: Library, quality: Quality, condition: Condition, keep: Keep): Sector[] {
   const { track } = data;
   const wet = condition === 'mojado';
-  const aniso = quality.name === 'bajo' ? 2 : 16;
-  const tex = roadTextures(wet);
-  const normal = keep(texture(tex.normal, false, aniso));
-  const roughness = keep(texture(tex.roughness, false, aniso));
-  const asphalt = (map: HTMLCanvasElement) =>
-    keep(new THREE.MeshStandardMaterial({
-      map: keep(texture(map, true, aniso)),
-      normalMap: normal,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      roughnessMap: roughness,
-      roughness: 1,
-      metalness: 0,
-      envMapIntensity: wet ? 1.3 : 0.35,
-    }));
-  const dashed = asphalt(tex.dashed);
-  const solid = asphalt(tex.solid);
-  const gravel = gravelTextures();
-  const gravelMap = keep(texture(gravel.color, true, aniso));
-  const gravelNormal = keep(texture(gravel.normal, false, aniso));
-  gravelMap.repeat.set(1, 6);
-  gravelNormal.repeat.set(1, 6);
+  const dashed = roadMaterial(lib, wet, false, keep);
+  const solid = roadMaterial(lib, wet, true, keep);
   const shoulder = keep(new THREE.MeshStandardMaterial({
-    map: gravelMap, normalMap: gravelNormal, roughness: wet ? 0.6 : 1, color: wet ? '#6f675c' : '#cbbfae',
-    polygonOffset: true, polygonOffsetFactor: -1,
+    map: lib.tex.grava, normalMap: lib.tex.grava_n, normalScale: new THREE.Vector2(1.3, 1.3), roughness: wet ? 0.6 : 0.96,
+    color: wet ? '#8a8378' : '#e8ddcc', polygonOffset: true, polygonOffsetFactor: -1,
   }));
+  if (!wet) shoulder.color.multiplyScalar(1.5);
 
   const sectors: Sector[] = [];
   const STEP = 120;
@@ -168,8 +207,8 @@ export function buildRoad(data: StageData, quality: Quality, condition: Conditio
       group.add(m);
     };
     part(ribbon(track, (h) => -h, (h) => h, 0.025, 0.025, s, s + STEP + 3), curvy ? solid : dashed);
-    part(ribbon(track, (h) => -(h + SHOULDER + 0.5), (h) => -h, -0.11, 0.022, s, s + STEP + 3), shoulder);
-    part(ribbon(track, (h) => h, (h) => h + SHOULDER + 0.5, 0.022, -0.11, s, s + STEP + 3), shoulder);
+    part(ribbon(track, (h) => -(h + SHOULDER + 0.6), (h) => -h, -0.13, 0.022, s, s + STEP + 3, 1.6), shoulder);
+    part(ribbon(track, (h) => h, (h) => h + SHOULDER + 0.6, 0.022, -0.13, s, s + STEP + 3, 1.6), shoulder);
     sectors.push({ near: group, x: mid.x, z: mid.z, r: STEP / 2 + 10, reach: 1.6 });
   }
   return sectors;
