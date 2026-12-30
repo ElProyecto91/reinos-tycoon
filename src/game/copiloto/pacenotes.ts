@@ -1,4 +1,4 @@
-import type { SegmentSpan, Track } from '../stages/track';
+import type { Corner, Track } from '../stages/track';
 
 export type NoteIcon = 'izquierda' | 'derecha' | 'horquilla-izq' | 'horquilla-der' | 'rasante' | 'salida' | 'meta' | 'recta';
 
@@ -13,46 +13,45 @@ export interface PaceNote {
 }
 
 export function cornerGrade(radius: number): number {
-  if (radius <= 25) return 1;
-  if (radius <= 34) return 2;
-  if (radius <= 48) return 3;
-  if (radius <= 68) return 4;
-  if (radius <= 95) return 5;
+  if (radius <= 18) return 1;
+  if (radius <= 28) return 2;
+  if (radius <= 42) return 3;
+  if (radius <= 62) return 4;
+  if (radius <= 90) return 5;
   return 6;
 }
 
-const FLAG_TEXT = { noCortar: 'no cortar', estrecha: 'estrecha', peligro: 'peligro' } as const;
-
 export function buildPaceNotes(track: Track): PaceNote[] {
-  const notes: PaceNote[] = [
-    { s: track.startS, icon: 'salida', grade: 0, text: 'Salida', warnings: [] },
-  ];
-  const corners = track.spans.filter((sp) => sp.angle !== 0 && sp.s0 < track.finishS);
-  corners.forEach((sp: SegmentSpan, i) => {
-    const right = sp.angle > 0;
-    const hairpin = sp.radius <= 20 && Math.abs(sp.angle) >= 135;
+  const notes: PaceNote[] = [{ s: track.startS, icon: 'salida', grade: 0, text: 'Salida', warnings: [] }];
+  const corners = track.corners.filter((c) => c.s0 >= track.startS && c.s0 < track.finishS);
+  corners.forEach((c: Corner, i) => {
+    const right = c.angle > 0;
+    const hairpin = c.radius <= 24 && Math.abs(c.angle) >= 125;
     const side = right ? 'derecha' : 'izquierda';
-    const grade = hairpin ? 0 : cornerGrade(sp.radius);
+    const grade = hairpin ? 0 : cornerGrade(c.radius);
     let text = hairpin ? `Horquilla ${side}` : `${right ? 'Derecha' : 'Izquierda'} ${grade}`;
-    if (!hairpin && (Math.abs(sp.angle) >= 100 || Math.abs(sp.angle) * (Math.PI / 180) * sp.radius > 95)) text += ' larga';
-    const warnings: string[] = sp.flags.map((f) => FLAG_TEXT[f]);
+    if (!hairpin && c.s1 - c.s0 > 75) text += ' larga';
+    const warnings: string[] = [];
+    if (c.shape && !hairpin) warnings.push(c.shape);
+    if (c.radius < 32) warnings.push('no cortar');
+    // Curva cerrada con caída por fuera tras una zona rápida.
+    const mid = track.at((c.s0 + c.s1) / 2);
+    const outside = right ? mid.left : mid.right;
+    const previous = corners[i - 1];
+    if (c.radius < 45 && outside === 'barranco' && c.s0 - (previous?.s1 ?? 0) > 90) warnings.push('peligro');
     const next = corners[i + 1];
-    const gap = next ? next.s0 - sp.s1 : Infinity;
-    if (gap < 45 && next) text += ' y';
-    else if (next && gap >= 60) warnings.push(`${Math.round(gap / 10) * 10}`);
-    notes.push({
-      s: sp.s0,
-      icon: hairpin ? (right ? 'horquilla-der' : 'horquilla-izq') : side,
-      grade, text, warnings,
-    });
+    const gap = next ? next.s0 - c.s1 : Infinity;
+    if (gap < 30 && next) text += ' y';
+    else if (next && gap >= 80) warnings.push(`${Math.round(gap / 10) * 10}`);
+    notes.push({ s: c.s0, icon: hairpin ? (right ? 'horquilla-der' : 'horquilla-izq') : side, grade, text, warnings });
   });
   // Rasantes: la pendiente pasa de subir a bajar.
   for (let i = 15; i < track.samples.length - 15; i++) {
-    const a = track.samples[i - 10];
-    const b = track.samples[i + 10];
+    const a = track.samples[i - 14];
+    const b = track.samples[i + 14];
     const p = track.samples[i];
-    if (a.grade - b.grade > 3 && p.grade <= (a.grade + b.grade) / 2 && a.grade > 0.5 && p.s < track.finishS - 40) {
-      if (!notes.some((n) => n.icon === 'rasante' && Math.abs(n.s - p.s) < 120))
+    if (a.grade > 1.5 && b.grade < -1.5 && Math.abs(p.grade) < 1.5 && p.s > track.startS + 60 && p.s < track.finishS - 40) {
+      if (!notes.some((n) => n.icon === 'rasante' && Math.abs(n.s - p.s) < 150))
         notes.push({ s: p.s, icon: 'rasante', grade: 0, text: 'Rasante', warnings: [] });
     }
   }
@@ -74,7 +73,7 @@ export class Copilot {
   update(s: number, speed: number): PaceNote | null {
     while (this.next < this.notes.length && this.notes[this.next].s < s - 12) this.next++;
     const n = this.notes[this.next];
-    if (n && n.s - s <= Math.max(55, speed * 3.2)) {
+    if (n && n.s - s <= Math.max(50, speed * 2.8)) {
       this.next++;
       return n;
     }
@@ -82,7 +81,12 @@ export class Copilot {
   }
 
   /** Próxima nota por delante, para el indicador visual de distancia. */
-  upcoming(s: number, count = 2): PaceNote[] {
-    return this.notes.filter((n) => n.s > s - 4 && n.icon !== 'salida').slice(0, count);
+  upcoming(s: number, count = 3): PaceNote[] {
+    const out: PaceNote[] = [];
+    for (const n of this.notes) {
+      if (n.s > s - 4 && n.icon !== 'salida') out.push(n);
+      if (out.length === count) break;
+    }
+    return out;
   }
 }

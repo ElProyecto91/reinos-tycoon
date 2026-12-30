@@ -4,7 +4,7 @@ import { SHOULDER, type Track } from './track';
 import type { TrackSample } from './types';
 
 export type PropKind =
-  | 'pino' | 'laurel' | 'palmera' | 'arbusto' | 'roca' | 'casa' | 'cueva' | 'persona' | 'chevron' | 'hito';
+  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'poste';
 
 export interface Prop {
   kind: PropKind;
@@ -30,6 +30,18 @@ export interface Barrier {
   s: number;
 }
 
+export interface House {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  rot: number;
+  s: number;
+  variant: number;
+}
+
 const BARRIER_STEP = 2; // muestras
 
 export function buildBarriers(track: Track): Barrier[] {
@@ -40,13 +52,13 @@ export function buildBarriers(track: Track): Barrier[] {
       const a = list[i];
       const b = list[i + BARRIER_STEP];
       const type = sgn > 0 ? a.right : a.left;
+      // Guardarraíl o pretil donde hay caída; muretes a ratos en los pueblos.
       let kind: Barrier['kind'] | null = null;
-      if (type === 'barranco') kind = a.zone === 'roca' || a.zone === 'cumbre' ? 'muro' : 'guardarrail';
-      else if (type === 'pared' && (a.zone === 'roca' || a.zone === 'cumbre')) kind = 'muro';
-      else if (a.zone === 'pueblo' && a.s > track.startS + 40 && Math.floor(a.s / 40) % 2 === 0) kind = 'muro';
+      if (type === 'barranco') kind = a.zone === 'cumbre' || a.zone === 'roca' ? (Math.floor(a.s / 220) % 3 ? 'guardarrail' : 'muro') : 'guardarrail';
+      else if (a.zone === 'pueblo' && a.s > track.startS + 40 && Math.floor(a.s / 36) % 2 === 0) kind = 'muro';
       if (!kind) continue;
       const off = (p: TrackSample) => {
-        const d = sgn * (p.width / 2 + SHOULDER + 0.45);
+        const d = sgn * (p.width / 2 + SHOULDER + 0.5);
         return [p.x - Math.cos(p.h) * d, p.z + Math.sin(p.h) * d] as const;
       };
       const [ax, az] = off(a);
@@ -65,96 +77,114 @@ export function buildBarriers(track: Track): Barrier[] {
   return out;
 }
 
+/** Edificios reales (huella y orientación de OpenStreetMap/Overture). */
+export function buildHouses(track: Track, terrain: Terrain): House[] {
+  const out: House[] = [];
+  track.files.meta.edificios.forEach(([x, z, w, d, rot, h], i) => {
+    const q = track.nearest(x, z, 420);
+    if (!q) return;
+    // Los datos vienen de otra fuente que la carretera suavizada: nada puede invadirla.
+    const clear = q.dist - (track.samples[q.index].width / 2 + SHOULDER + 1.6);
+    const radius = Math.hypot(w, d) / 2;
+    if (clear < radius * 0.6) return;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    let y = Infinity;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      y = Math.min(y, terrain.height(x + (a * c * w) / 2 + (b * s * d) / 2, z - (a * s * w) / 2 + (b * c * d) / 2));
+    }
+    out.push({ x, y, z, w, d, h: Math.max(2.8, h), rot, s: track.samples[q.index].s, variant: (i * 7 + Math.round(x)) & 7 });
+  });
+  return out;
+}
+
 /** Colocación determinista del decorado. La física usa la misma lista que el dibujo. */
-export function buildProps(track: Track, terrain: Terrain): Prop[] {
+export function buildProps(track: Track, terrain: Terrain, houses: House[]): Prop[] {
   const out: Prop[] = [];
-  const rand = rng(track.def.seed * 31 + 5);
-  const place = (kind: PropKind, p: TrackSample, lateral: number, rot: number, scale: number, clearance: number) => {
-    const x = p.x - Math.cos(p.h) * lateral + (rand() - 0.5) * 1.5;
-    const z = p.z + Math.sin(p.h) * lateral + (rand() - 0.5) * 1.5;
+  const rand = rng(track.seed * 31 + 5);
+  const dem = terrain.dem;
+  const taken = new Set<string>();
+  for (const h of houses) {
+    const r = Math.ceil(Math.max(h.w, h.d) / 8);
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) taken.add(`${Math.floor(h.x / 4) + i},${Math.floor(h.z / 4) + j}`);
+  }
+  const put = (kind: PropKind, x: number, z: number, s: number, rot: number, scale: number, clearance: number, variant = Math.floor(rand() * 4)) => {
     const near = track.nearest(x, z, 40);
     if (near && near.dist < track.samples[near.index].width / 2 + clearance) return;
-    out.push({ kind, x, z, y: terrain.height(x, z), rot, scale, s: p.s, variant: Math.floor(rand() * 4) });
+    if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) return;
+    out.push({ kind, x, z, y: terrain.height(x, z) - 0.05, rot, scale, s, variant });
   };
+  const place = (kind: PropKind, p: TrackSample, lateral: number, rot: number, scale: number, clearance: number, jitter = 2.5) =>
+    put(kind, p.x - Math.cos(p.h) * lateral + (rand() - 0.5) * jitter, p.z + Math.sin(p.h) * lateral + (rand() - 0.5) * jitter, p.s, rot, scale, clearance);
 
   for (let i = 0; i < track.samples.length; i += 3) {
     const p = track.samples[i];
     const edge = p.width / 2 + SHOULDER;
+    const zone = p.zone;
     for (const sgn of [-1, 1]) {
-      const type = sgn > 0 ? p.right : p.left;
-      const yaw = rand() * Math.PI * 2;
-      const scale = 0.75 + rand() * 0.65;
-      const far = sgn * (edge + 4 + rand() * 38);
-      const nearOff = sgn * (edge + 2.2 + rand() * 4);
-      const roll = rand();
-      switch (p.zone) {
-        case 'pueblo':
-          if (roll < 0.5 && rand() < 0.4) place('arbusto', p, sgn * (edge + 6 + rand() * 30), yaw, scale, 3);
-          if (rand() < 0.22) place('laurel', p, sgn * (edge + 24 + rand() * 40), yaw, scale, 14);
-          if (roll < 0.16) place('casa', p, sgn * (edge + 8 + rand() * 9), p.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2), 0.85 + rand() * 0.35, 8);
-          else if (roll < 0.3) place('palmera', p, sgn * (edge + 4 + rand() * 10), yaw, scale, 4);
-          else if (roll < 0.6) place('arbusto', p, far, yaw, scale, 3);
-          else if (roll < 0.75) place('laurel', p, sgn * (edge + 16 + rand() * 30), yaw, scale, 10);
-          break;
-        case 'laurisilva':
-          for (let n = 0; n < 2; n++) place('laurel', p, sgn * (edge + 6 + rand() * 40), yaw + n, 0.7 + rand() * 0.8, 6);
-          if (roll < 0.7) place('arbusto', p, nearOff, yaw, scale, 2.6);
-          break;
-        case 'pinar':
-          for (let n = 0; n < 2; n++) if (rand() < 0.75) place('pino', p, sgn * (edge + 5.5 + rand() * 45), yaw + n, 0.7 + rand() * 0.8, 6);
-          if (roll < 0.3) place('arbusto', p, nearOff, yaw, scale * 0.8, 2.6);
-          else if (roll < 0.4) place('roca', p, far, yaw, scale, 5);
-          break;
-        case 'roca':
-          if (roll < 0.4) place('roca', p, type === 'barranco' ? far : sgn * (edge + 6 + rand() * 12), yaw, scale * 1.4, 6);
-          else if (roll < 0.62) place('arbusto', p, far, yaw, scale, 3);
-          else if (roll < 0.68) place('pino', p, far, yaw, scale, 7);
-          break;
-        case 'cumbre':
-          if (roll < 0.25) place('roca', p, sgn * (edge + 7 + rand() * 25), yaw, scale * 1.6, 7);
-          else if (roll < 0.5) place('arbusto', p, far, yaw, scale, 3);
-          else if (roll < 0.6) place('pino', p, far, yaw, scale, 8);
-          if (rand() < 0.5) place('arbusto', p, nearOff + sgn * rand() * 14, yaw, scale * 0.9, 2.6);
-          if (rand() < 0.15) place('pino', p, sgn * (edge + 14 + rand() * 40), yaw, scale, 10);
-          // Artenara: casas cueva y caserío antes de la meta.
-          if (type !== 'barranco' && p.s > track.finishS - 520 && rand() < 0.3)
-            place('cueva', p, sgn * (edge + 9 + rand() * 4), p.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2), 1 + rand() * 0.3, 7);
-          else if (p.s > track.finishS - 130 && rand() < 0.4)
-            place('casa', p, sgn * (edge + 9 + rand() * 12), p.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2), 0.8 + rand() * 0.3, 8);
-          break;
+      // Hierba y matas de cuneta.
+      for (let n = 0; n < 2; n++) place('hierba', p, sgn * (edge + 0.7 + rand() * 3.5), rand() * 6.3, 0.6 + rand() * 0.9, 0.5);
+      // Vegetación repartida según lo que ve el satélite en cada punto.
+      for (let n = 0; n < 4; n++) {
+        const lateral = sgn * (edge + 3.5 + rand() ** 1.5 * 85);
+        const x = p.x - Math.cos(p.h) * lateral + (rand() - 0.5) * 5;
+        const z = p.z + Math.sin(p.h) * lateral + (rand() - 0.5) * 5;
+        const veg = dem.vegetation(x, z);
+        const roll = rand();
+        const yaw = rand() * Math.PI * 2;
+        const scale = 0.7 + rand() * 0.75;
+        let kind: PropKind | null = null;
+        if (veg === 3) {
+          if (roll < 0.62) kind = zone === 'laurisilva' || zone === 'pueblo' ? (rand() < 0.7 ? 'laurel' : 'brezo') : 'pino';
+          else if (roll < 0.82) kind = 'arbusto';
+        } else if (veg === 2) {
+          if (roll < 0.1) kind = zone === 'cumbre' ? 'pino' : 'laurel';
+          else if (roll < 0.26) kind = 'brezo';
+          else if (roll < 0.5) kind = 'arbusto';
+        } else if (veg === 1) {
+          if (roll < 0.36) kind = zone === 'cumbre' || zone === 'roca' ? (rand() < 0.45 ? 'retama' : 'arbusto') : 'brezo';
+          else if (roll < 0.41) kind = 'pino';
+        } else {
+          if (roll < 0.14) kind = rand() < 0.5 ? 'retama' : 'arbusto';
+          else if (roll < 0.19) kind = 'roca';
+        }
+        if (zone === 'pueblo' && roll < 0.02 && p.s < 1500) kind = 'palmera';
+        if (kind) put(kind, x, z, p.s, yaw, scale, kind === 'pino' || kind === 'laurel' || kind === 'palmera' ? 4.2 : 2);
       }
+      const type = sgn > 0 ? p.right : p.left;
+      if (type === 'pared' && rand() < 0.12) place('roca', p, sgn * (edge + 3.2 + rand() * 6), rand() * 6.3, 0.6 + rand() * 1.1, 2.6);
     }
+    // Postes de luz en un lado, cada ~42 m, cerca de zonas habitadas.
+    if (i % 21 === 0 && (zone === 'pueblo' || zone === 'laurisilva')) place('poste', p, -(edge + 2.6), p.h, 1, 1.8, 0.2);
   }
 
   // Público: salida, meta y horquillas.
-  const crowd = (s: number, count: number, sgn: number) => {
+  const crowd = (s: number, count: number, sgn: number, spread = 22) => {
     const p = track.at(s);
     for (let n = 0; n < count; n++) {
-      const q = track.at(s + (rand() - 0.5) * 22);
-      place('persona', q, sgn * (q.width / 2 + SHOULDER + 1.6 + rand() * 2.8), p.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2), 0.9 + rand() * 0.2, 2.2);
+      const q = track.at(s + (rand() - 0.5) * spread);
+      place('persona', q, sgn * (q.width / 2 + SHOULDER + 1.7 + rand() * 3), p.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2), 0.92 + rand() * 0.16, 2.2, 0.8);
     }
   };
-  crowd(track.startS + 8, 26, 1);
-  crowd(track.startS + 8, 26, -1);
+  crowd(track.startS + 8, 30, 1);
+  crowd(track.startS + 8, 30, -1);
   crowd(track.finishS + 25, 30, 1);
   crowd(track.finishS + 25, 30, -1);
 
-  // Flechas de curva en el exterior de los giros cerrados y público en horquillas.
-  for (const span of track.spans) {
-    const sgn = Math.sign(span.angle);
-    if (!sgn) continue;
-    const mid = (span.s0 + span.s1) / 2;
-    if (span.radius <= 32 && Math.abs(span.angle) >= 70) {
-      for (const f of [0.3, 0.55, 0.8]) {
-        const p = track.at(span.s0 + (span.s1 - span.s0) * f);
-        place('chevron', p, -sgn * (p.width / 2 + SHOULDER + 0.9), p.h + (sgn > 0 ? 0 : Math.PI), 1, 1.2);
-      }
-      if (span.radius <= 20) crowd(mid, 18, -sgn);
+  // Flechas en el exterior de los giros cerrados; público en algunas horquillas.
+  let hairpin = 0;
+  for (const c of track.corners) {
+    if (c.radius > 32 || Math.abs(c.angle) < 65) continue;
+    const sgn = Math.sign(c.angle);
+    for (const f of [0.3, 0.55, 0.8]) {
+      const p = track.at(c.s0 + (c.s1 - c.s0) * f);
+      place('chevron', p, -sgn * (p.width / 2 + SHOULDER + 1), p.h + (sgn > 0 ? 0 : Math.PI), 1, 1.2, 0);
     }
+    if (Math.abs(c.angle) >= 120 && hairpin++ % 2 === 0) crowd((c.s0 + c.s1) / 2, 22, -sgn, 16);
   }
-  for (let s = track.startS + 500; s < track.finishS; s += 500) {
+  for (let s = track.startS + 1000; s < track.finishS; s += 1000) {
     const p = track.at(s);
-    place('hito', p, p.width / 2 + SHOULDER + 0.7, p.h, 1, 0.8);
+    place('hito', p, p.width / 2 + SHOULDER + 0.6, p.h, 1, 0.8, 0);
   }
   return out;
 }

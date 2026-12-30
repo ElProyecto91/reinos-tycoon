@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Choice, Panel, Screen } from '../components/ui';
 import { CARS, carStats, getCar, type CarSpec } from '../data/cars';
 import { createCarMesh, type CarLook } from '../game/vehicles/carModel';
-import { WHEEL_RADIUS } from '../game/vehicles/vehicleSim';
+import { WHEEL_OUT, WHEEL_RADIUS } from '../game/vehicles/vehicleSim';
 import { useSettings } from '../stores/settings';
 
 const COLORS = ['#e9e9e4', '#111418', '#d6361f', '#f2821b', '#f2c21b', '#1f6b46', '#14437f', '#35a7d8', '#6a2c91', '#d9468f'];
@@ -73,7 +73,7 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
     const y = -0.48 + spec.cogHeight;
     car.group.position.y = y;
     car.wheels.forEach((w, i) => {
-      w.position.set((i % 2 ? -1 : 1) * (spec.track / 2) * 1.09, WHEEL_RADIUS - spec.cogHeight, (i < 2 ? 1 - spec.weightFront : -spec.weightFront) * spec.wheelbase);
+      w.position.set((i % 2 ? -1 : 1) * (spec.track / 2) * WHEEL_OUT, WHEEL_RADIUS - spec.cogHeight, (i < 2 ? 1 - spec.weightFront : -spec.weightFront) * spec.wheelbase);
     });
     turn.add(car.group);
     return () => {

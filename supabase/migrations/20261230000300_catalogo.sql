@@ -6,4 +6,4 @@ insert into public.cars (id, name, category, max_speed) values
   ('tamadaba-clasico', 'Tamadaba Clásico', 'Rally clásico', 49);
 
 insert into public.stages (id, name, length_m, splits) values
-  ('valleseco-artenara', 'Valleseco – Artenara', 4313, 9);
+  ('valleseco-artenara', 'Valleseco – Artenara', 15270, 16);

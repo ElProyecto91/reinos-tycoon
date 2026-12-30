@@ -28,6 +28,6 @@ export function surfaceProps(surface: Surface, condition: Condition, tyre: Tyre)
     case 'arcen':
       return { mu: (wet ? 0.66 : 0.8) * (tyre === 'mixto' ? 1.05 : 1), peak: 0.22, slide: 0.85, rolling: 0.035, drag: 8 };
     case 'tierra':
-      return { mu: wet ? 0.48 : 0.6, peak: 0.25, slide: 0.9, rolling: 0.07, drag: 45 };
+      return { mu: wet ? 0.48 : 0.6, peak: 0.25, slide: 0.9, rolling: 0.05, drag: 22 };
   }
 }

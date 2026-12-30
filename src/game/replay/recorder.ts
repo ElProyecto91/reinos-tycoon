@@ -1,5 +1,5 @@
-/** Grabación compacta de la trayectoria: posición y orientación a 20 Hz. */
-export const REPLAY_EVERY = 6; // pasos de física (120 Hz) por fotograma grabado
+/** Grabación compacta de la trayectoria: posición y orientación a 10 Hz. */
+export const REPLAY_EVERY = 12; // pasos de física (120 Hz) por fotograma grabado
 export const REPLAY_HZ = 120 / REPLAY_EVERY;
 const STRIDE = 7;
 

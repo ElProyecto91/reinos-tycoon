@@ -27,6 +27,7 @@ export default function Prep({ stageId }: { stageId: string }) {
         <Panel>
           <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition })} />
           <Choice label="Neumáticos" value={s.tyre} options={[['asfalto', 'Asfalto'], ['mixto', 'Mixto'], ['lluvia', 'Lluvia']]} onChange={(tyre) => s.set({ tyre })} />
+          <Choice label="Ayudas a la conducción" value={s.assist} options={[['altas', 'Altas'], ['medias', 'Medias'], ['ninguna', 'Ninguna']]} onChange={(assist) => s.set({ assist })} />
           <Choice label="Cambio" value={s.automatic ? 'auto' : 'manual'} options={[['auto', 'Automático'], ['manual', 'Manual']]} onChange={(v) => s.set({ automatic: v === 'auto' })} />
         </Panel>
       </div>

@@ -2,7 +2,7 @@ import type { Track } from '../stages/track';
 
 export const STEP = 1 / 120;
 export const COUNTDOWN = 3;
-export const CHECKPOINT_EVERY = 500;
+export const CHECKPOINT_EVERY = 1000;
 export const PENALTY_RECOVER = 10;
 export const PENALTY_CUT = 5;
 

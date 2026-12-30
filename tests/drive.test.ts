@@ -4,17 +4,18 @@ import { vallesecoArtenara } from '../src/data/stages/valleseco-artenara';
 import { autopilot } from '../src/game/engine/autopilot';
 import { STEP } from '../src/game/engine/session';
 import { Simulation } from '../src/game/engine/simulation';
-import { initPhysics, loadStageData } from '../src/game/engine/world';
+import { buildStageData, initPhysics } from '../src/game/engine/world';
+import { readStage } from './stage-files';
 
 beforeAll(initPhysics);
 
 describe('tramo completo con piloto automático', () => {
   for (const car of CARS) {
     it(`${car.name} completa el tramo`, () => {
-      const sim = new Simulation({ data: loadStageData(vallesecoArtenara), car, condition: 'seco', tyre: 'asfalto', automatic: true });
+      const sim = new Simulation({ data: buildStageData(vallesecoArtenara, readStage()), car, condition: 'seco', tyre: 'asfalto', automatic: true });
       let n = 0;
       const log: string[] = [];
-      while (sim.session.phase !== 'finished' && n < 120 * 420) {
+      while (sim.session.phase !== 'finished' && n < 120 * 900) {
         sim.step(autopilot(sim));
         for (const e of sim.events.splice(0)) if (e.type === 'penalty') log.push(`${e.reason}@${Math.round(sim.session.s)}`);
         n++;

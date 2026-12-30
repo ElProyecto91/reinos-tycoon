@@ -6,6 +6,10 @@ import type { Condition, Tyre } from '../game/physics/surfaces';
 import type { CarLook } from '../game/vehicles/carModel';
 import { storage } from '../systems/persistence/storage';
 
+export type AssistLevel = 'altas' | 'medias' | 'ninguna';
+/** Control de tracción, antibloqueo, estabilidad y contravolante asistido. */
+export const ASSIST: Record<AssistLevel, number> = { altas: 1, medias: 0.6, ninguna: 0 };
+
 export interface Settings {
   player: string;
   carId: string;
@@ -13,6 +17,7 @@ export interface Settings {
   tyre: Tyre;
   condition: Condition;
   automatic: boolean;
+  assist: AssistLevel;
   quality: QualityName | 'auto';
   camera: CameraMode;
   cameraShake: boolean;
@@ -40,6 +45,7 @@ const DEFAULTS: Settings = {
   tyre: 'asfalto',
   condition: 'seco',
   automatic: true,
+  assist: 'medias',
   quality: 'auto',
   camera: 'media',
   cameraShake: true,

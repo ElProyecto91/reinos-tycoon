@@ -1,181 +1,180 @@
-import { clamp, smoothstep, valueNoise } from '../../utils/math';
+import { smoothstep, valueNoise } from '../../utils/math';
+import { Dem } from './dem';
 import { SHOULDER, type Track } from './track';
-import type { SideType, Zone } from './types';
 
-export const CHUNK = 64;
+/** Trozo cercano: 80 m de lado; coincide con 4 celdas del relieve de 20 m. */
+export const CHUNK = 80;
 export const NEAR_CELL = 4;
-export const FAR_CELL = 16;
-/** Margen llano más allá del arcén antes de que empiece el talud. */
-export const FLAT_MARGIN = 5.5;
-const REACH = 220;
+/** Cuneta: hasta aquí (desde el arcén) el terreno puede empezar a caer. */
+const DROP_MARGIN = 1.6;
+/** Los taludes de subida empiezan más lejos: así la malla de 4 m nunca asoma sobre el asfalto. */
+const CUT_MARGIN = 4.8;
+const REACH = 60;
 
-export interface TerrainChunk {
-  cx: number;
-  cz: number;
-  near: boolean;
+export interface TerrainGrid {
   positions: Float32Array;
+  normals: Float32Array;
   indices: Uint32Array;
-  colors: Float32Array;
 }
 
-const SIDE: Record<SideType, number> = { pared: 1, llano: 0, barranco: -1 };
+export interface TerrainChunk extends TerrainGrid {
+  cx: number;
+  cz: number;
+}
 
-const PALETTE: Record<Zone, [number, number, number][]> = {
-  pueblo: [[0.33, 0.43, 0.2], [0.45, 0.42, 0.24], [0.4, 0.31, 0.22]],
-  laurisilva: [[0.11, 0.27, 0.13], [0.17, 0.35, 0.15], [0.3, 0.24, 0.17]],
-  pinar: [[0.24, 0.32, 0.15], [0.42, 0.31, 0.18], [0.38, 0.27, 0.2]],
-  roca: [[0.45, 0.28, 0.19], [0.37, 0.29, 0.22], [0.55, 0.38, 0.24]],
-  cumbre: [[0.5, 0.43, 0.22], [0.34, 0.37, 0.17], [0.48, 0.31, 0.2]],
-};
-
+/**
+ * Terreno = relieve real, excavado y terraplenado alrededor de la carretera:
+ * junto a cada punto del eje la altura queda acotada entre dos taludes.
+ */
 export class Terrain {
-  private readonly left: Float32Array;
-  private readonly right: Float32Array;
-  private readonly cache = new Map<string, number>();
+  readonly dem: Dem;
+  private readonly cache = new Map<number, number>();
 
-  constructor(private readonly track: Track) {
-    const n = track.samples.length;
-    this.left = new Float32Array(n);
-    this.right = new Float32Array(n);
-    // Suaviza el cambio pared/barranco a lo largo de ~40 m.
-    const win = 10;
-    for (let i = 0; i < n; i++) {
-      let l = 0;
-      let r = 0;
-      for (let j = i - win; j <= i + win; j++) {
-        const p = track.samples[clamp(j, 0, n - 1)];
-        l += SIDE[p.left];
-        r += SIDE[p.right];
-      }
-      this.left[i] = l / (2 * win + 1);
-      this.right[i] = r / (2 * win + 1);
-    }
+  constructor(readonly track: Track) {
+    this.dem = new Dem(track.files);
   }
 
-  private profile(i: number, x: number, z: number): { h: number; u: number } {
-    const p = this.track.samples[i];
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const d = Math.hypot(dx, dz);
-    const offset = -dx * Math.cos(p.h) + dz * Math.sin(p.h);
-    const u = d - (p.width / 2 + SHOULDER + FLAT_MARGIN);
-    if (u <= 0) return { h: p.y - 0.12, u };
-    const f = offset > 0 ? this.right[i] : this.left[i];
-    const n1 = valueNoise(x / 23, z / 23, this.track.def.seed);
-    const n2 = valueNoise(x / 71, z / 71, this.track.def.seed + 7);
-    const rise = Math.min(u * 1.25, 8 + n1 * 3) + Math.max(0, u - 8) * 0.2;
-    const fall = Math.min(u * 0.95, 22 + n2 * 6) + Math.max(0, u - 24) * 0.12;
-    const side = f >= 0 ? f * rise : f * fall;
-    // Bancales en las zonas llanas para que el paisaje no sea una planicie.
-    const terraces = (1 - Math.abs(f)) * Math.round((u / 17 + n2 * 2) * 1) * 1.6 * smoothstep(6, 20, u) * Math.sign(n2 || 1);
-    const bumps = n1 * 1.4 * smoothstep(1, 12, u) + n2 * 9 * smoothstep(12, 90, u) + terraces;
-    return { h: p.y - 0.12 + side + bumps, u };
-  }
-
-  /** Altura del terreno en (x, z). */
   height(x: number, z: number): number {
-    const key = `${x}|${z}`;
+    const key = Math.round(x * 4) * 131072 + Math.round(z * 4);
     const hit = this.cache.get(key);
     if (hit !== undefined) return hit;
-    const near = this.track.nearest(x, z, REACH + 60);
-    let h: number;
-    if (!near) {
-      h = this.track.def.startElevation - 30 + valueNoise(x / 130, z / 130, this.track.def.seed) * 30;
-    } else {
-      const own = this.profile(near.index, x, z);
-      if (own.u <= 0) h = own.h;
-      else {
-        // Mezcla con otros tramos de carretera cercanos (horquillas) para evitar escalones.
-        const radius = Math.min(near.dist + 45, REACH);
-        let sum = own.h / (own.u + 1) ** 4;
-        let wsum = 1 / (own.u + 1) ** 4;
-        const samples = this.track.samples;
-        for (let i = 0; i < samples.length; i += 5) {
-          const p = samples[i];
-          if (Math.abs(p.x - x) > radius || Math.abs(p.z - z) > radius || Math.abs(i - near.index) < 30) continue;
-          const o = this.profile(i, x, z);
-          const w = 1 / (Math.max(o.u, 0) + 1) ** 4;
-          sum += o.h * w;
-          wsum += w;
-        }
-        h = sum / wsum;
-      }
-    }
+    const h = this.compute(x, z);
     this.cache.set(key, h);
     return h;
   }
 
-  private color(x: number, z: number, slope: number): [number, number, number] {
-    const near = this.track.nearest(x, z, REACH);
-    const zone = near ? this.track.samples[near.index].zone : 'pinar';
-    const pal = PALETTE[zone];
-    const n = valueNoise(x / 11, z / 11, 5);
-    let c = n > 0.15 ? pal[1] : pal[0];
-    if (slope > 0.75) c = pal[2];
-    const tone = 1 + valueNoise(x / 4.3, z / 4.3, 9) * 0.1;
-    return [c[0] * tone, c[1] * tone, c[2] * tone];
+  private compute(x: number, z: number): number {
+    const samples = this.track.samples;
+    let lower = -Infinity;
+    let upper = Infinity;
+    let edge = Infinity;
+    this.track.forEachNear(x, z, REACH, (i) => {
+      const p = samples[i];
+      const out = Math.hypot(x - p.x, z - p.z) - (p.width / 2 + SHOULDER);
+      if (out < edge) edge = out;
+      if (out > 48) return;
+      const base = p.y - 0.14;
+      lower = Math.max(lower, base - Math.max(0, out - DROP_MARGIN) * 0.95);
+      upper = Math.min(upper, base + Math.max(0, out - CUT_MARGIN) * 2.2);
+    });
+    let h = this.dem.height(x, z);
+    // Relieve fino que el modelo de 30 m no recoge.
+    const rough = smoothstep(3, 16, edge);
+    h += (valueNoise(x / 9, z / 9, this.track.seed) * 0.55 + valueNoise(x / 3.3, z / 3.3, this.track.seed + 3) * 0.18) * rough;
+    // Manda el talud superior: ningún tramo vecino puede tapar la calzada.
+    return Math.min(upper, Math.max(lower, h));
   }
 
-  private chunk(cx: number, cz: number, near: boolean): TerrainChunk {
-    const cell = near ? NEAR_CELL : FAR_CELL;
-    const n = CHUNK / cell;
-    const side = n + 1;
-    const skirt = n * 4;
-    const positions = new Float32Array((side * side + skirt) * 3);
-    const colors = new Float32Array((side * side + skirt) * 3);
+  /** Claves de los trozos de 80 m que tocan la carretera (con su vecindad). */
+  nearChunks(): [number, number][] {
+    const set = new Map<string, [number, number]>();
+    const margin = 46;
+    for (let i = 0; i < this.track.samples.length; i += 5) {
+      const p = this.track.samples[i];
+      for (let cx = Math.floor((p.x - margin) / CHUNK); cx <= Math.floor((p.x + margin) / CHUNK); cx++) {
+        for (let cz = Math.floor((p.z - margin) / CHUNK); cz <= Math.floor((p.z + margin) / CHUNK); cz++) {
+          set.set(`${cx},${cz}`, [cx, cz]);
+        }
+      }
+    }
+    return [...set.values()];
+  }
+
+  private normal(x: number, z: number, e: number, out: Float32Array, k: number) {
+    const dx = this.height(x + e, z) - this.height(x - e, z);
+    const dz = this.height(x, z + e) - this.height(x, z - e);
+    const l = Math.hypot(dx, 2 * e, dz);
+    out[k] = -dx / l;
+    out[k + 1] = (2 * e) / l;
+    out[k + 2] = -dz / l;
+  }
+
+  /**
+   * Malla rectangular con faldón perimetral. `keep` permite saltarse celdas
+   * (las que ya cubre un nivel de más detalle).
+   */
+  grid(x0: number, z0: number, cell: number, nx: number, nz: number, skirt: number, keep?: (i: number, j: number) => boolean, sink = 0): TerrainGrid | null {
+    const side = nx + 1;
+    const border = 2 * (nx + nz);
+    const total = side * (nz + 1) + border;
+    const positions = new Float32Array(total * 3);
+    const normals = new Float32Array(total * 3);
     const indices: number[] = [];
-    for (let j = 0; j < side; j++) {
-      for (let i = 0; i < side; i++) {
-        const x = cx * CHUNK + i * cell;
-        const z = cz * CHUNK + j * cell;
-        const y = this.height(x, z);
-        const k = (j * side + i) * 3;
-        positions.set([x, y, z], k);
-        const slope = Math.abs(this.height(x + cell, z) - y) / cell + Math.abs(this.height(x, z + cell) - y) / cell;
-        colors.set(this.color(x, z, slope), k);
-      }
-    }
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        if (keep && !keep(i, j)) continue;
         const a = j * side + i;
-        const b = a + 1;
         const c = a + side;
-        const d = c + 1;
-        indices.push(a, c, b, b, c, d);
+        indices.push(a, c, a + 1, a + 1, c, c + 1);
       }
     }
-    // Faldón perimetral que tapa las rendijas entre trozos de distinta resolución.
-    const border: number[] = [];
-    for (let i = 0; i < n; i++) border.push(i);
-    for (let i = 0; i < n; i++) border.push(i * side + n);
-    for (let i = n; i > 0; i--) border.push(n * side + i);
-    for (let i = n; i > 0; i--) border.push(i * side);
-    const base = side * side;
-    border.forEach((v, i) => {
-      const k = (base + i) * 3;
-      positions.set([positions[v * 3], positions[v * 3 + 1] - (near ? 3 : 10), positions[v * 3 + 2]], k);
-      colors.set([colors[v * 3] * 0.8, colors[v * 3 + 1] * 0.8, colors[v * 3 + 2] * 0.8], k);
-    });
-    border.forEach((v, i) => {
-      const next = (i + 1) % border.length;
-      const w = border[next];
-      indices.push(v, w, base + i, w, base + next, base + i);
-    });
-    return { cx, cz, near, positions, indices: new Uint32Array(indices), colors };
+    if (!indices.length) return null;
+    for (let j = 0; j <= nz; j++) {
+      for (let i = 0; i <= nx; i++) {
+        const x = x0 + i * cell;
+        const z = z0 + j * cell;
+        const k = (j * side + i) * 3;
+        positions[k] = x;
+        positions[k + 1] = this.height(x, z) - sink;
+        positions[k + 2] = z;
+        this.normal(x, z, Math.min(cell, 8) / 2, normals, k);
+      }
+    }
+    if (skirt > 0 && !keep) {
+      const ring: number[] = [];
+      for (let i = 0; i < nx; i++) ring.push(i);
+      for (let j = 0; j < nz; j++) ring.push(j * side + nx);
+      for (let i = nx; i > 0; i--) ring.push(nz * side + i);
+      for (let j = nz; j > 0; j--) ring.push(j * side);
+      const base = side * (nz + 1);
+      ring.forEach((v, i) => {
+        const k = (base + i) * 3;
+        positions.set([positions[v * 3], positions[v * 3 + 1] - skirt, positions[v * 3 + 2]], k);
+        normals.set(normals.subarray(v * 3, v * 3 + 3), k);
+      });
+      ring.forEach((v, i) => {
+        const next = (i + 1) % ring.length;
+        indices.push(v, ring[next], base + i, ring[next], base + next, base + i);
+      });
+    }
+    return { positions, normals, indices: new Uint32Array(indices) };
   }
 
-  /** Genera los trozos de terreno a menos de `reach` metros de la carretera. */
-  *chunks(reach: number, nearOnly = false): Generator<TerrainChunk> {
-    const b = this.track.bounds();
-    const half = CHUNK / Math.SQRT2;
-    for (let cz = Math.floor((b.minZ - reach) / CHUNK); cz <= Math.floor((b.maxZ + reach) / CHUNK); cz++) {
-      for (let cx = Math.floor((b.minX - reach) / CHUNK); cx <= Math.floor((b.maxX + reach) / CHUNK); cx++) {
-        const q = this.track.nearest((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, reach + half);
-        if (!q) continue;
-        const near = q.dist < half + 22;
-        if (nearOnly && !near) continue;
-        yield this.chunk(cx, cz, near);
+  chunk(cx: number, cz: number): TerrainChunk {
+    const n = CHUNK / NEAR_CELL;
+    return { cx, cz, ...this.grid(cx * CHUNK, cz * CHUNK, NEAR_CELL, n, n, 2.5)! };
+  }
+
+  /** Triángulos a menos de `margin` metros del eje, para la física. */
+  collisionMesh(margin = 22): { positions: Float32Array; indices: Uint32Array } {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const index = new Map<string, number>();
+    const cells = new Set<string>();
+    for (let i = 0; i < this.track.samples.length; i += 2) {
+      const p = this.track.samples[i];
+      for (let a = Math.floor((p.x - margin) / NEAR_CELL); a <= Math.floor((p.x + margin) / NEAR_CELL); a++) {
+        for (let b = Math.floor((p.z - margin) / NEAR_CELL); b <= Math.floor((p.z + margin) / NEAR_CELL); b++) cells.add(`${a},${b}`);
       }
     }
+    const vertex = (a: number, b: number) => {
+      const key = `${a},${b}`;
+      let v = index.get(key);
+      if (v === undefined) {
+        v = positions.length / 3;
+        positions.push(a * NEAR_CELL, this.height(a * NEAR_CELL, b * NEAR_CELL), b * NEAR_CELL);
+        index.set(key, v);
+      }
+      return v;
+    };
+    for (const key of cells) {
+      const [a, b] = key.split(',').map(Number);
+      const v00 = vertex(a, b);
+      const v10 = vertex(a + 1, b);
+      const v01 = vertex(a, b + 1);
+      const v11 = vertex(a + 1, b + 1);
+      indices.push(v00, v01, v10, v10, v01, v11);
+    }
+    return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
   }
 }

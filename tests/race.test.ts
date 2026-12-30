@@ -4,7 +4,8 @@ import { vallesecoArtenara } from '../src/data/stages/valleseco-artenara';
 import { autopilot } from '../src/game/engine/autopilot';
 import { COUNTDOWN, PENALTY_RECOVER, RaceSession, STEP } from '../src/game/engine/session';
 import { Simulation } from '../src/game/engine/simulation';
-import { initPhysics, loadStageData } from '../src/game/engine/world';
+import { buildStageData, initPhysics } from '../src/game/engine/world';
+import { readStage } from './stage-files';
 import { decodeReplay, Recorder } from '../src/game/replay/recorder';
 import { Track } from '../src/game/stages/track';
 import { validateResult } from '../src/systems/anti-cheat/validate';
@@ -13,7 +14,7 @@ import { GameStorage, memoryStore, type KeyValue } from '../src/systems/persiste
 
 beforeAll(initPhysics);
 
-const track = new Track(vallesecoArtenara);
+const track = new Track(vallesecoArtenara.seed, readStage());
 const car = getCar('alisio-r4');
 
 function idealRun() {
@@ -145,7 +146,7 @@ describe('repetición', () => {
 });
 
 describe('simulación en el tramo real', () => {
-  const make = () => new Simulation({ data: loadStageData(vallesecoArtenara), car, condition: 'seco', tyre: 'asfalto', automatic: true });
+  const make = () => new Simulation({ data: buildStageData(vallesecoArtenara, readStage()), car, condition: 'seco', tyre: 'asfalto', automatic: true });
   const run = (sim: Simulation, seconds: number) => {
     for (let i = 0; i < seconds / STEP; i++) sim.step(autopilot(sim));
   };

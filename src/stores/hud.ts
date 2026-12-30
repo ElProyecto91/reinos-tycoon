@@ -6,13 +6,19 @@ import type { AttemptRecord } from '../systems/persistence/storage';
 export interface Hud {
   phase: Phase | 'loading';
   countdown: number;
+  /** Posición del coche para el mapa. */
+  x: number;
+  z: number;
   time: number;
   penalty: number;
   speed: number;
   gear: number;
   rpm: number;
+  boost: number;
   progress: number;
   remaining: number;
+  /** Parciales como fracción del tramo. */
+  splitMarks: number[];
   notes: { note: PaceNote; distance: number }[];
   /** Diferencia con el mejor tiempo en el último parcial (s). */
   delta: number | null;
@@ -23,7 +29,7 @@ export interface Hud {
 }
 
 export const initialHud: Hud = {
-  phase: 'loading', countdown: 3, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, progress: 0, remaining: 0,
+  phase: 'loading', countdown: 3, x: 0, z: 0, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, boost: 0, splitMarks: [], progress: 0, remaining: 0,
   notes: [], delta: null, message: null, paused: false, contextLost: false, result: null,
 };
 

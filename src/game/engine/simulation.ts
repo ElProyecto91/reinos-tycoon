@@ -13,6 +13,8 @@ export interface SimConfig {
   condition: Condition;
   tyre: Tyre;
   automatic: boolean;
+  /** Ayudas a la conducción (0..1). */
+  assist?: number;
 }
 
 export type SimEvent =
@@ -60,6 +62,7 @@ export class Simulation {
       car,
       { surfaceAt: (x, z) => this.surfaceAt(x, z), props: (s) => surfaceProps(s, condition, tyre) },
       this.config.automatic,
+      this.config.assist,
     );
     const start = track.at(track.startS - 3);
     this.trackIndex = this.safeIndex = start.i;
@@ -138,9 +141,9 @@ export class Simulation {
 
     // Recorte en curvas marcadas como "no cortar".
     if (sample.noCut && Math.abs(q.offset) > half + 1.7) {
-      const span = track.spans.find((sp) => q.s >= sp.s0 && q.s <= sp.s1);
-      if (span && span.index !== this.cutSpan && Math.sign(q.offset) === Math.sign(span.angle)) {
-        this.cutSpan = span.index;
+      const index = track.corners.findIndex((c) => q.s >= c.s0 && q.s <= c.s1);
+      if (index >= 0 && index !== this.cutSpan && Math.sign(q.offset) === Math.sign(track.corners[index].angle)) {
+        this.cutSpan = index;
         this.session.addPenalty('recorte', PENALTY_CUT);
         this.events.push({ type: 'penalty', reason: 'recorte', seconds: PENALTY_CUT });
       }

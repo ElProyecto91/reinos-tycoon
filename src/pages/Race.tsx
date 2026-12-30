@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { go } from '../app/router';
+import { MiniMap } from '../components/MiniMap';
 import { NoteIcon } from '../components/NoteIcon';
 import { TouchControls } from '../components/TouchControls';
 import { Button } from '../components/ui';
@@ -12,20 +13,80 @@ import { FLAG_LABELS } from '../systems/anti-cheat/validate';
 import { storage } from '../systems/persistence/storage';
 import { formatDelta, formatTime } from '../utils/math';
 
+/** Reloj: arco de vueltas, marcha en grande y velocidad. */
 function Gauge() {
-  const { speed, gear, rpm } = useHud();
+  const { speed, gear, rpm, boost, phase } = useHud();
+  const arc = (from: number, to: number, r = 52) => {
+    const point = (t: number) => {
+      const a = (150 + t * 240) * (Math.PI / 180);
+      return `${60 + Math.cos(a) * r} ${60 + Math.sin(a) * r}`;
+    };
+    return `M${point(from)} A${r} ${r} 0 ${to - from > 0.75 ? 1 : 0} 1 ${point(to)}`;
+  };
+  const level = Math.min(1, Math.max(0.002, rpm));
+  const hot = level > 0.93;
   return (
-    <div className="hud-shadow text-right">
-      <div className="flex items-end justify-end gap-2">
-        <span className="race-title text-4xl text-ambar">{gear === -1 ? 'R' : gear}</span>
-        <span className="race-title tabnum text-6xl">{Math.round(speed)}</span>
-        <span className="race-label pb-1 text-sm">km/h</span>
+    <div className="relative h-32 w-32 sm:h-44 sm:w-44" data-testid="reloj">
+      <svg viewBox="0 0 120 120" className="h-full w-full">
+        <defs>
+          <radialGradient id="esfera"><stop offset="0.55" stopColor="#0b1016" stopOpacity="0.72" /><stop offset="1" stopColor="#0b1016" stopOpacity="0.4" /></radialGradient>
+        </defs>
+        <circle cx="60" cy="60" r="58" fill="url(#esfera)" />
+        <path d={arc(0, 1)} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="5" />
+        <path d={arc(0.9, 1)} fill="none" stroke="#ff3b1f" strokeOpacity="0.6" strokeWidth="5" />
+        <path d={arc(0, level)} fill="none" stroke={hot ? '#ff3b1f' : '#fff'} strokeWidth="5" />
+        <path d={arc(0, Math.max(0.002, boost), 46)} fill="none" stroke="#ffb400" strokeOpacity="0.85" strokeWidth="2" />
+        <path d="M24 67 H96" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+      </svg>
+      <div className="absolute inset-0 text-center">
+        <div className={`race-title absolute inset-x-0 top-[17%] text-6xl not-italic sm:text-7xl ${hot && phase === 'running' ? 'text-rojo' : ''}`}>{gear === -1 ? 'R' : phase === 'countdown' ? 'N' : gear}</div>
+        <div className="race-title tabnum absolute inset-x-0 top-[59%] text-3xl not-italic sm:text-4xl">{Math.round(speed)}</div>
+        <div className="race-label absolute inset-x-0 top-[81%] text-[10px] text-white/60 not-italic">km/h</div>
       </div>
-      <div className="mt-1 flex justify-end gap-0.5">
-        {Array.from({ length: 16 }, (_, i) => (
-          <i key={i} className={`h-2 w-2 -skew-x-12 ${i / 16 < rpm ? (i > 12 ? 'bg-rojo' : 'bg-white') : 'bg-white/20'}`} />
-        ))}
+    </div>
+  );
+}
+
+/** Avance por el tramo, de la salida (abajo) a la meta (arriba). */
+function StageBar() {
+  const { progress, splitMarks, remaining } = useHud();
+  return (
+    <div className="hud-shadow flex h-full items-stretch gap-1.5">
+      <div className="relative w-1.5 bg-black/45">
+        <div className="absolute inset-x-0 bottom-0 bg-white" style={{ height: `${progress * 100}%` }} />
+        {splitMarks.map((m) => <div key={m} className="absolute -left-0.5 h-px w-2.5 bg-white/80" style={{ bottom: `${m * 100}%` }} />)}
+        <div className="absolute left-2.5 h-0 w-0 -translate-y-1/2 border-y-[5px] border-r-8 border-y-transparent border-r-rojo" style={{ top: `${(1 - progress) * 100}%` }} />
+        <svg viewBox="0 0 12 9" className="absolute -top-4 -left-1 w-3.5" aria-hidden="true">{[0, 1, 2].flatMap((y) => [0, 1, 2, 3].map((x) => <rect key={`${x}${y}`} x={x * 3} y={y * 3} width="3" height="3" fill={(x + y) % 2 ? '#111' : '#fff'} />))}</svg>
       </div>
+      <div className="race-label tabnum self-end pl-3 text-sm not-italic">{(remaining / 1000).toFixed(1)} km</div>
+    </div>
+  );
+}
+
+const noteColor = (grade: number, icon: string) =>
+  grade === 0 ? (icon.startsWith('horquilla') ? '#ff3b1f' : '#ffffff') : grade <= 2 ? '#ff3b1f' : grade <= 4 ? '#ffb400' : '#4ade80';
+
+/** Notas del copiloto: la que toca, grande; las dos siguientes, en espera. */
+function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }) {
+  return (
+    <div className="flex items-start gap-1.5" data-testid="copiloto">
+      {notes.map(({ note, distance }, i) => {
+        const color = noteColor(note.grade, note.icon);
+        return (
+          <div key={note.s} className={i ? 'opacity-80' : ''}>
+            <div className="relative bg-black/60" style={{ borderBottom: `4px solid ${color}` }}>
+              <NoteIcon note={note} size={i ? 46 : 68} />
+              {note.grade > 0 && <span className="race-title absolute right-1 bottom-0.5 text-2xl not-italic" style={{ color }}>{note.grade}</span>}
+            </div>
+            {i === 0 && (
+              <div className="hud-shadow race-label absolute mt-1 whitespace-nowrap text-base leading-tight">
+                {note.text}
+                <span className="tabnum text-ambar"> · {distance > 4 ? `${Math.round(distance / 5) * 5} m` : 'ahora'}{note.warnings.map((w) => (/^\d+$/.test(w) ? ` · luego ${w} m` : ` · ${w}`)).join('')}</span>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -100,7 +161,6 @@ export default function Race({ stageId, demo, skip }: { stageId: string; demo: b
   }, [stageId, demo, skip]);
 
   const restart = () => game.current?.restart();
-  const [main, after] = hud.notes;
 
   if (error) {
     return (
@@ -115,45 +175,36 @@ export default function Race({ stageId, demo, skip }: { stageId: string; demo: b
     <div className="no-select relative h-full overflow-hidden bg-black">
       <canvas ref={canvas} className="block h-full w-full" />
 
-      {hud.phase === 'loading' && <div className="race-title carbon-bg absolute inset-0 flex items-center justify-center text-4xl">Cargando tramo…</div>}
+      {hud.phase === 'loading' && (
+        <div className="carbon-bg absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+          <div className="race-title text-4xl">Cargando tramo…</div>
+          <div className="race-label text-sm text-white/50">Relieve, carretera y edificios reales</div>
+        </div>
+      )}
 
       {hud.phase !== 'loading' && !hud.result && (
         <div className="safe pointer-events-none absolute inset-0">
-          <div className="hud-shadow absolute top-2 left-3">
-            <div className="race-title tabnum text-4xl sm:text-5xl">{formatTime(hud.time)}</div>
-            {hud.penalty > 0 && <div className="race-title text-2xl text-rojo">+{hud.penalty} s</div>}
-            {hud.delta !== null && <div className={`race-title text-2xl ${hud.delta <= 0 ? 'text-emerald-400' : 'text-rojo'}`}>{formatDelta(hud.delta)}</div>}
-            {demo && <div className="race-label text-sm text-ambar">Demostración</div>}
-          </div>
-
-          <div className="absolute top-2 right-3 flex flex-col items-end gap-1">
-            <button type="button" onClick={() => game.current?.action('pause')} className="cut race-title pointer-events-auto bg-black/50 px-4 py-2 text-xl" aria-label="Pausa">❚❚</button>
-            <div className="hud-shadow race-label text-sm">{(hud.remaining / 1000).toFixed(2)} km</div>
-            <div className="h-1.5 w-24 bg-white/25"><div className="h-full bg-rojo" style={{ width: `${hud.progress * 100}%` }} /></div>
-          </div>
-
-          {main && (
-            <div className="absolute top-20 left-1/2 flex -translate-x-1/2 items-center gap-2 sm:top-3 landscape:top-2" data-testid="copiloto">
-              <div className="flex items-center gap-2 border-b-4 border-rojo bg-black/55 px-3 py-1">
-                <NoteIcon note={main.note} />
-                <div className="whitespace-nowrap">
-                  <div className="race-title text-2xl">{main.note.text}</div>
-                  <div className="race-label tabnum text-sm text-ambar">
-                    {main.distance > 4 ? `${Math.round(main.distance / 5) * 5} m` : 'ahora'}
-                    {main.note.warnings.map((w) => (/^\d+$/.test(w) ? ` · luego ${w} m` : ` · ${w}`)).join('')}
-                  </div>
-                </div>
-              </div>
-              {after && <div className="bg-black/40 p-1 opacity-75"><NoteIcon note={after.note} size={34} /></div>}
+          <div className="hud-shadow absolute top-3 right-3 flex items-start gap-2">
+            <div className="flex flex-col items-end">
+              <div className="race-title tabnum border-r-4 border-rojo bg-black/65 px-3 py-1 text-3xl not-italic sm:text-4xl">{formatTime(hud.time)}</div>
+              {hud.penalty > 0 && <div className="race-title text-2xl text-rojo">+{hud.penalty} s</div>}
+              {hud.delta !== null && <div className={`race-title text-2xl ${hud.delta <= 0 ? 'text-emerald-400' : 'text-rojo'}`}>{formatDelta(hud.delta)}</div>}
+              {demo && <div className="race-label text-sm text-ambar">Demostración</div>}
             </div>
-          )}
+            <button type="button" onClick={() => game.current?.action('pause')} className="race-title pointer-events-auto bg-black/65 px-3 py-2 text-xl" aria-label="Pausa">❚❚</button>
+          </div>
+
+          <div className="absolute top-8 bottom-[38%] left-4"><StageBar /></div>
+          {!touch && <div className="absolute bottom-4 left-4"><MiniMap stageId={stageId} /></div>}
+
+          {hud.notes.length > 0 && <div className="absolute top-20 left-1/2 -translate-x-1/2 sm:top-4 landscape:top-3"><Notes notes={hud.notes} /></div>}
 
           {hud.message && <div className="race-title hud-shadow absolute top-[30%] w-full text-center text-4xl text-ambar">{hud.message}</div>}
           {hud.phase === 'countdown' && (
             <div className="race-title hud-shadow absolute top-[32%] w-full text-center text-9xl">{Math.ceil(hud.countdown)}</div>
           )}
 
-          <div className={`absolute right-3 ${touch ? 'portrait:bottom-56 landscape:top-28' : 'bottom-3'}`}><Gauge /></div>
+          <div className={`absolute right-3 ${touch ? 'portrait:bottom-60 landscape:bottom-44' : 'bottom-4'}`}><Gauge /></div>
         </div>
       )}
 

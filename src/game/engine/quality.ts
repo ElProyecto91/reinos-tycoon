@@ -6,15 +6,19 @@ export interface Quality {
   antialias: boolean;
   shadows: boolean;
   shadowSize: number;
+  /** Media anchura en metros de la zona con sombras alrededor del coche. */
+  shadowRange: number;
   drawDistance: number;
-  /** Fracción del decorado que se dibuja. */
+  /** Fracción de hierba y matorral que se dibuja. */
   density: number;
+  /** Resplandor, gradación de color y desenfoque de velocidad. */
+  post: boolean;
 }
 
 export const QUALITY: Record<QualityName, Quality> = {
-  bajo: { name: 'bajo', maxPixelRatio: 1, antialias: false, shadows: false, shadowSize: 512, drawDistance: 280, density: 0.45 },
-  medio: { name: 'medio', maxPixelRatio: 1.5, antialias: true, shadows: false, shadowSize: 1024, drawDistance: 480, density: 0.75 },
-  alto: { name: 'alto', maxPixelRatio: 2, antialias: true, shadows: true, shadowSize: 2048, drawDistance: 800, density: 1 },
+  bajo: { name: 'bajo', maxPixelRatio: 1, antialias: false, shadows: false, shadowSize: 512, shadowRange: 30, drawDistance: 300, density: 0.35, post: false },
+  medio: { name: 'medio', maxPixelRatio: 1.5, antialias: true, shadows: true, shadowSize: 1024, shadowRange: 40, drawDistance: 520, density: 0.65, post: false },
+  alto: { name: 'alto', maxPixelRatio: 2, antialias: true, shadows: true, shadowSize: 2048, shadowRange: 70, drawDistance: 900, density: 1, post: true },
 };
 
 export function detectQuality(): QualityName {

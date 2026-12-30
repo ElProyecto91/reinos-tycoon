@@ -1,0 +1,274 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { rng } from '../../utils/math';
+import type { Quality } from '../engine/quality';
+import type { StageData } from '../engine/world';
+import type { Barrier, House, Prop } from '../stages/scenery';
+import { SHOULDER } from '../stages/track';
+import { bySector, centre, instanced, type Sector } from './instancing';
+import { facade, roofTiles, stoneWall, textBanner, texture } from './textures';
+
+type Keep = <T extends { dispose(): void }>(x: T) => T;
+
+const WALLS = ['#f4efe2', '#efd9ac', '#e2a585', '#f7f5ee', '#d9c3a5', '#c9d8d2', '#f2e3c3', '#cf8f74'];
+
+class Mesher {
+  private readonly pos: number[] = [];
+  private readonly uv: number[] = [];
+  private readonly col: number[] = [];
+
+  quad(p: THREE.Vector3[], uv: [number, number][], color: THREE.Color) {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      this.pos.push(p[i].x, p[i].y, p[i].z);
+      this.uv.push(uv[i][0], uv[i][1]);
+      this.col.push(color.r, color.g, color.b);
+    }
+  }
+
+  build(): THREE.BufferGeometry | null {
+    if (!this.pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+/** Casas sobre las huellas reales: azotea con pretil o tejado canario a dos aguas. */
+function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
+  const c = Math.cos(h.rot);
+  const s = Math.sin(h.rot);
+  const at = (a: number, y: number, b: number) => new THREE.Vector3(h.x + c * a + s * b, h.y + y, h.z - s * a + c * b);
+  const color = new THREE.Color(WALLS[h.variant]);
+  const hw = h.w / 2;
+  const hd = h.d / 2;
+  const corners: [number, number][] = [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]];
+  for (let i = 0; i < 4; i++) {
+    const [a0, b0] = corners[i];
+    const [a1, b1] = corners[(i + 1) % 4];
+    const len = Math.hypot(a1 - a0, b1 - b0);
+    const u = Math.max(1, Math.round(len / 3));
+    const v = h.h / 3;
+    walls.quad([at(a0, -1.2, b0), at(a1, -1.2, b1), at(a1, h.h, b1), at(a0, h.h, b0)], [[0, -0.4], [u, -0.4], [u, v], [0, v]], color);
+  }
+  const uvs: [number, number][] = [[0, 0], [h.w / 3, 0], [h.w / 3, h.d / 3], [0, h.d / 3]];
+  if (h.variant % 3 === 0 && Math.min(h.w, h.d) > 4) {
+    const rise = Math.min(1.7, h.d * 0.24);
+    const o = 0.25;
+    const ridge0 = at(-hw, h.h + rise, 0);
+    const ridge1 = at(hw, h.h + rise, 0);
+    const white = new THREE.Color('#ffffff');
+    tiles.quad([at(-hw - o, h.h - 0.05, hd + o), at(hw + o, h.h - 0.05, hd + o), ridge1, ridge0], uvs, white);
+    tiles.quad([at(hw + o, h.h - 0.05, -hd - o), at(-hw - o, h.h - 0.05, -hd - o), ridge0, ridge1], uvs, white);
+    for (const side of [-1, 1]) {
+      const tri = [at(side * hw, h.h, side * hd), at(side * hw, h.h, -side * hd), at(side * hw, h.h + rise, 0)];
+      flat.quad([tri[0], tri[1], tri[2], tri[2]], [[0, 0], [1, 0], [0.5, 1], [0.5, 1]], color);
+    }
+  } else {
+    const roof = color.clone().multiplyScalar(0.55).lerp(new THREE.Color('#8d5a45'), h.variant % 2 ? 0.55 : 0.15);
+    flat.quad([at(-hw, h.h - 0.02, hd), at(hw, h.h - 0.02, hd), at(hw, h.h - 0.02, -hd), at(-hw, h.h - 0.02, -hd)], uvs, roof);
+    for (let i = 0; i < 4; i++) {
+      const [a0, b0] = corners[i];
+      const [a1, b1] = corners[(i + 1) % 4];
+      flat.quad([at(a0, h.h - 0.05, b0), at(a1, h.h - 0.05, b1), at(a1, h.h + 0.45, b1), at(a0, h.h + 0.45, b0)], uvs, color);
+    }
+  }
+}
+
+function personGeometry(shirt: string, trousers: string, raised: boolean): THREE.BufferGeometry {
+  const paint = (g: THREE.BufferGeometry, color: string) => {
+    const c = new THREE.Color(color);
+    const src = g.index ? g.toNonIndexed() : g;
+    const n = src.getAttribute('position').count;
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+    src.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    src.deleteAttribute('uv');
+    return src;
+  };
+  const limb = (r: number, len: number, x: number, y: number, z: number, roll = 0) =>
+    new THREE.CapsuleGeometry(r, len, 2, 6).rotateZ(roll).translate(x, y, z);
+  return mergeGeometries([
+    paint(limb(0.085, 0.68, -0.11, 0.43, 0), trousers),
+    paint(limb(0.085, 0.68, 0.11, 0.43, 0), trousers),
+    paint(new THREE.CapsuleGeometry(0.2, 0.36, 3, 9).scale(1.1, 1, 0.75).translate(0, 1.18, 0), shirt),
+    paint(limb(0.058, 0.48, -0.29, 1.15, 0, -0.14), shirt),
+    paint(raised ? limb(0.058, 0.48, 0.36, 1.58, 0, -0.75) : limb(0.058, 0.48, 0.29, 1.15, 0, 0.14), shirt),
+    paint(new THREE.SphereGeometry(0.13, 10, 8).translate(0, 1.66, 0), '#c68e6c'),
+    paint(new THREE.SphereGeometry(0.135, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.69, -0.01), '#2b2019'),
+  ])!;
+}
+
+export function buildStructures(data: StageData, quality: Quality, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
+  const { track, barriers, houses, props } = data;
+  const sectors: Sector[] = [];
+  const fixed = new THREE.Group();
+
+  // Edificios
+  const wallTex = keep(texture(facade()));
+  const tileTex = keep(texture(roofTiles()));
+  const wallMat = keep(new THREE.MeshStandardMaterial({ map: wallTex, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+  const tileMat = keep(new THREE.MeshStandardMaterial({ map: tileTex, vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+  const flatMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
+  for (const items of bySector(houses, 250).values()) {
+    const walls = new Mesher();
+    const tiles = new Mesher();
+    const flat = new Mesher();
+    items.forEach((h) => addHouse(h, walls, tiles, flat));
+    const group = new THREE.Group();
+    for (const [mesher, mat] of [[walls, wallMat], [tiles, tileMat], [flat, flatMat]] as const) {
+      const geo = mesher.build();
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(keep(geo), mat);
+      mesh.castShadow = quality.shadows;
+      mesh.receiveShadow = quality.shadows;
+      group.add(mesh);
+    }
+    sectors.push({ near: group, ...centre(items), reach: 1.3 });
+  }
+
+  // Guardarraíl de doble onda y pretil de piedra
+  const railShape: [number, number][] = [[-0.02, 0.5], [0.035, 0.56], [-0.02, 0.63], [0.035, 0.7], [-0.02, 0.76]];
+  // Construido a mano para que la sección quede en (x, y) y la longitud en z.
+  const profile = new THREE.BufferGeometry();
+  {
+    const p: number[] = [];
+    for (let i = 0; i + 1 < railShape.length; i++) {
+      const [x0, y0] = railShape[i];
+      const [x1, y1] = railShape[i + 1];
+      p.push(x0, y0, -0.5, x1, y1, -0.5, x1, y1, 0.5, x0, y0, -0.5, x1, y1, 0.5, x0, y0, 0.5);
+    }
+    profile.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    profile.computeVertexNormals();
+  }
+  keep(profile);
+  const postGeo = keep(new THREE.BoxGeometry(0.07, 0.78, 0.1).translate(0, 0.36, -0.42));
+  const steel = keep(new THREE.MeshStandardMaterial({ color: '#aab2b9', metalness: 0.85, roughness: 0.42, side: THREE.DoubleSide }));
+  const stoneTex = keep(texture(stoneWall()));
+  const stone = keep(new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.95 }));
+  const wallGeo = keep(new THREE.BoxGeometry(0.34, 0.95, 1).translate(0, 0.27, 0));
+  {
+    const uv = wallGeo.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i));
+  }
+  const barrierOpts = { scale: (b: Barrier): [number, number, number] => [1, 1, b.len], rot: (b: Barrier): [number, number] => [b.rot, b.pitch] };
+  for (const items of bySector(barriers, 200).values()) {
+    const rails = items.filter((b) => b.kind === 'guardarrail');
+    const walls = items.filter((b) => b.kind === 'muro');
+    const group = new THREE.Group();
+    if (rails.length) {
+      group.add(instanced(rails, profile, steel, { ...barrierOpts, receive: quality.shadows }));
+      group.add(instanced(rails, postGeo, steel, { rot: barrierOpts.rot }));
+    }
+    if (walls.length) group.add(instanced(walls, wallGeo, stone, { ...barrierOpts, cast: quality.shadows, receive: quality.shadows }));
+    sectors.push({ near: group, ...centre(items), reach: 0.8 });
+  }
+
+  // Público, señales y postes
+  const solid = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const rand = rng(17);
+  const shirts = ['#c8342a', '#2a5fb8', '#e8b72f', '#e9e9e9', '#2f8a58', '#20242b'];
+  const people = shirts.map((s, i) => keep(personGeometry(s, i % 2 ? '#283247' : '#55524c', i % 3 === 0)));
+  const chevronTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#c0170f';
+    g.fillRect(0, 0, 256, 128);
+    g.fillStyle = '#fff';
+    for (const x of [40, 120]) {
+      g.beginPath();
+      g.moveTo(x, 14);
+      g.lineTo(x + 34, 14);
+      g.lineTo(x + 92, 64);
+      g.lineTo(x + 34, 114);
+      g.lineTo(x, 114);
+      g.lineTo(x + 58, 64);
+      g.fill();
+    }
+    return keep(texture(c));
+  })();
+  const sign = keep(new THREE.PlaneGeometry(1.35, 0.7).translate(0, 1.35, 0));
+  const signMat = keep(new THREE.MeshLambertMaterial({ map: chevronTex, side: THREE.DoubleSide, emissive: '#222222' }));
+  const signPost = keep(new THREE.BoxGeometry(0.08, 1.1, 0.08).translate(0, 0.55, -0.04));
+  const dark = keep(new THREE.MeshLambertMaterial({ color: '#4a4e54' }));
+  const poleGeo = keep(new THREE.CylinderGeometry(0.11, 0.15, 8.2, 8).translate(0, 4.1, 0));
+  const arm = keep(new THREE.BoxGeometry(1.3, 0.09, 0.09).translate(0, 7.8, 0));
+  const wood = keep(new THREE.MeshLambertMaterial({ color: '#6b5138' }));
+  const kmPost = keep(new THREE.BoxGeometry(0.36, 0.95, 0.16).translate(0, 0.47, 0));
+  const kmMat = keep(new THREE.MeshLambertMaterial({ color: '#ece9df' }));
+  const kmTop = keep(new THREE.BoxGeometry(0.38, 0.26, 0.18).translate(0, 0.9, 0));
+  const red = keep(new THREE.MeshLambertMaterial({ color: '#c0170f' }));
+
+  const rot = (p: Prop): [number, number] => [p.rot, 0];
+  const furniture = props.filter((p) => p.kind === 'persona' || p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito');
+  for (const items of bySector(furniture, 200).values()) {
+    const group = new THREE.Group();
+    const of = (kind: Prop['kind']) => items.filter((p) => p.kind === kind);
+    const crowd = of('persona');
+    people.forEach((geo, v) => {
+      const list = crowd.filter((_, i) => i % people.length === v);
+      if (list.length) group.add(instanced(list, geo, solid, { rot, scale: () => { const k = 0.93 + rand() * 0.14; return [k, k, k]; }, cast: quality.shadows }));
+    });
+    const chevrons = of('chevron');
+    if (chevrons.length) group.add(instanced(chevrons, sign, signMat, { rot }), instanced(chevrons, signPost, dark, { rot }));
+    const poles = of('poste');
+    if (poles.length) group.add(instanced(poles, poleGeo, wood, { rot, cast: quality.shadows }), instanced(poles, arm, wood, { rot }));
+    const marks = of('hito');
+    if (marks.length) group.add(instanced(marks, kmPost, kmMat, { rot }), instanced(marks, kmTop, red, { rot }));
+    sectors.push({ near: group, ...centre(items), reach: 0.7 });
+  }
+
+  // Arcos de salida y meta con vallas publicitarias propias.
+  const arch = (s: number, label: string, color: string) => {
+    const p = track.at(s);
+    const g = new THREE.Group();
+    const half = p.width / 2 + SHOULDER + 0.7;
+    const tube = keep(new THREE.MeshStandardMaterial({ color: '#b9bfc6', metalness: 0.8, roughness: 0.35 }));
+    const upright = keep(new THREE.CylinderGeometry(0.09, 0.09, 5.4, 8).translate(0, 2.7, 0));
+    for (const x of [-half, half]) {
+      for (const z of [-0.25, 0.25]) {
+        const m = new THREE.Mesh(upright, tube);
+        m.position.set(x, -0.3, z);
+        m.castShadow = quality.shadows;
+        g.add(m);
+      }
+    }
+    const tex = keep(texture(textBanner(label, color)));
+    const banner = keep(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.18 }));
+    for (const [z, rotY] of [[-0.27, Math.PI], [0.27, 0]]) {
+      const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(half * 2 + 0.2, 1.25)), banner);
+      m.position.set(0, 4.55, z);
+      m.rotation.y = rotY;
+      m.castShadow = quality.shadows;
+      g.add(m);
+    }
+    const line = new THREE.Mesh(
+      keep(new THREE.PlaneGeometry(p.width, 0.6)),
+      keep(new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 })),
+    );
+    line.rotation.x = -Math.PI / 2;
+    line.position.y = 0.035;
+    line.receiveShadow = quality.shadows;
+    g.add(line);
+    const fence = keep(texture(textBanner('RALLY CANARIAS  ·  ALISIO  ·  CUMBRE  ·  CALIMA', '#10131a', 1024, 128)));
+    const board = keep(new THREE.MeshLambertMaterial({ map: fence, side: THREE.DoubleSide }));
+    for (const x of [-half - 0.2, half + 0.2]) {
+      const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(16, 0.85)), board);
+      m.position.set(x, 0.45, 0);
+      m.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(m);
+    }
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = p.h;
+    fixed.add(g);
+  };
+  const [from, to] = data.name.split('–').map((t) => t.trim().toUpperCase());
+  arch(track.startS, `SALIDA · ${from}`, '#c51f17');
+  arch(track.finishS, `META · ${to ?? from}`, '#15181d');
+
+  return { sectors, fixed };
+}

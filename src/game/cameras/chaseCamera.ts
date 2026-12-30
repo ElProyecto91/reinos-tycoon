@@ -4,14 +4,14 @@ export type CameraMode = 'cerca' | 'media' | 'lejos' | 'capo';
 export const CAMERA_MODES: CameraMode[] = ['cerca', 'media', 'lejos', 'capo'];
 
 const PRESET: Record<CameraMode, { back: number; up: number; look: number; fov: number }> = {
-  cerca: { back: 5.2, up: 1.9, look: 3.5, fov: 68 },
-  media: { back: 6.8, up: 2.5, look: 4, fov: 66 },
-  lejos: { back: 9.5, up: 3.8, look: 5, fov: 62 },
-  capo: { back: -0.55, up: 0.72, look: 12, fov: 76 },
+  cerca: { back: 4.9, up: 1.55, look: 4.5, fov: 60 },
+  media: { back: 6.2, up: 2.0, look: 5, fov: 59 },
+  lejos: { back: 8.8, up: 3.2, look: 6, fov: 56 },
+  capo: { back: -0.5, up: 0.68, look: 14, fov: 72 },
 };
 
 export class ChaseCamera {
-  readonly camera = new THREE.PerspectiveCamera(66, 1, 0.3, 2400);
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.4, 5000);
   mode: CameraMode = 'media';
   shake = true;
   private heading = new THREE.Vector3(0, 0, 1);
@@ -53,9 +53,9 @@ export class ChaseCamera {
     this.camera.position.x += Math.sin(this.t * 47) * amp;
     this.camera.position.y += Math.sin(this.t * 61) * amp;
     const look = target.clone().addScaledVector(this.heading, p.look);
-    look.y += this.mode === 'capo' ? 0.4 : tall ? -0.9 : 0.7;
+    look.y += this.mode === 'capo' ? 0.35 : tall ? -0.6 : 0.75;
     this.camera.lookAt(look);
-    const fov = p.fov + Math.min(speed, 55) * 0.16;
+    const fov = p.fov + Math.min(speed, 55) * 0.2;
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

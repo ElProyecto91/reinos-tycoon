@@ -25,27 +25,42 @@ function Pad({ b, press, label, className, children }: { b: TouchButton; press: 
   );
 }
 
+const Arrow = ({ flip }: { flip?: boolean }) => (
+  <svg viewBox="0 0 48 48" className={`w-3/5 ${flip ? '-scale-x-100' : ''}`} fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M40 38 C38 22 28 17 9 18 M20 7 L8 18 L20 30" />
+  </svg>
+);
+const Pedal = ({ long }: { long?: boolean }) => (
+  <svg viewBox={long ? '0 0 40 72' : '0 0 60 44'} className={long ? 'h-4/5' : 'w-4/5'} fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+    <rect x="2" y="2" width={long ? 36 : 56} height={long ? 68 : 40} rx="7" />
+    {(long ? [14, 27, 40, 53] : [13, 28]).flatMap((y) => (long ? [12, 27] : [13, 30, 47]).map((x) => <circle key={`${x}-${y}`} cx={x} cy={y + 2} r="3.2" />))}
+  </svg>
+);
+const Lever = () => (
+  <svg viewBox="0 0 48 48" className="w-3/5" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" aria-hidden="true">
+    <path d="M10 40 L34 12 M28 8 L39 17 M6 40 H28" />
+  </svg>
+);
+
 export function TouchControls({ press, swap, scale, manual }: { press: Press; swap: boolean; scale: number; manual: boolean }) {
   const s = (v: number) => ({ zoom: v });
   const steering = (
     <div className="flex items-end gap-3" style={s(scale)}>
-      <Pad b="left" press={press} label="Izquierda" className="h-24 w-22 rounded-2xl text-5xl">◀</Pad>
-      <Pad b="right" press={press} label="Derecha" className="h-24 w-22 rounded-2xl text-5xl">▶</Pad>
+      <Pad b="left" press={press} label="Izquierda" className="h-24 w-24 rounded-2xl"><Arrow /></Pad>
+      <Pad b="right" press={press} label="Derecha" className="h-24 w-24 rounded-2xl"><Arrow flip /></Pad>
     </div>
   );
   const pedals = (
-    <div className="flex items-end gap-3" style={s(scale)}>
-      <div className="flex flex-col gap-3">
-        {manual && (
-          <div className="flex gap-2">
-            <Pad b="shiftDown" press={press} label="Bajar marcha" className="h-13 w-13 rounded-full text-2xl">−</Pad>
-            <Pad b="shiftUp" press={press} label="Subir marcha" className="h-13 w-13 rounded-full text-2xl">+</Pad>
-          </div>
-        )}
-        <Pad b="handbrake" press={press} label="Freno de mano" className="h-16 w-16 self-end rounded-full text-base">MANO</Pad>
-        <Pad b="brake" press={press} label="Freno" className="h-22 w-20 rounded-2xl text-xl">FRENO</Pad>
-      </div>
-      <Pad b="throttle" press={press} label="Acelerador" className="h-36 w-22 rounded-2xl text-2xl">GAS</Pad>
+    <div className="flex items-end gap-2.5" style={s(scale)}>
+      {manual && (
+        <div className="flex flex-col gap-2">
+          <Pad b="shiftUp" press={press} label="Subir marcha" className="h-13 w-13 rounded-full text-2xl">+</Pad>
+          <Pad b="shiftDown" press={press} label="Bajar marcha" className="h-13 w-13 rounded-full text-2xl">−</Pad>
+        </div>
+      )}
+      <Pad b="handbrake" press={press} label="Freno de mano" className="h-20 w-18 rounded-2xl"><Lever /></Pad>
+      <Pad b="brake" press={press} label="Freno" className="h-22 w-24 rounded-2xl"><Pedal /></Pad>
+      <Pad b="throttle" press={press} label="Acelerador" className="h-32 w-20 rounded-2xl"><Pedal long /></Pad>
     </div>
   );
   return (

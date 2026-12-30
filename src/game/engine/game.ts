@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getCar, type CarSpec } from '../../data/cars';
 import { getStage } from '../../data/stages';
 import { useHud, initialHud } from '../../stores/hud';
-import { useSettings, type Settings } from '../../stores/settings';
+import { ASSIST, useSettings, type Settings } from '../../stores/settings';
 import { validateResult } from '../../systems/anti-cheat/validate';
 import { recordAttempt } from '../../systems/persistence/record';
 import { storage, type Ghost } from '../../systems/persistence/storage';
@@ -12,13 +12,18 @@ import { InputManager, type Action } from '../controls/input';
 import { buildPaceNotes, Copilot, noteSpeech } from '../copiloto/pacenotes';
 import { CopilotVoice } from '../copiloto/voice';
 import { decodeReplay, REPLAY_HZ, type Frame } from '../replay/recorder';
-import { buildStageScene, type StageScene } from '../stages/stageScene';
+import { fetchStageFiles } from '../stages/files';
+import { environmentMap } from '../world/sky';
+import { buildStageScene, loadStageAssets, type StageAssets, type StageScene } from '../world/stageScene';
+import { WHEEL_OUT } from '../vehicles/vehicleSim';
 import { createCarMesh, type CarMesh } from '../vehicles/carModel';
 import { autopilot } from './autopilot';
+import { Effects } from './effects';
+import { SceneRenderer } from './renderer';
 import { detectQuality, QUALITY, type Quality } from './quality';
 import { STEP } from './session';
 import { Simulation } from './simulation';
-import { initPhysics, loadStageData, type StageData } from './world';
+import { buildStageData, cachedStage, initPhysics, type StageData } from './world';
 
 export interface GameOptions {
   stageId: string;
@@ -31,7 +36,7 @@ export interface GameOptions {
 const MAX_STEPS = 12;
 
 export class Game {
-  private renderer!: THREE.WebGLRenderer;
+  private renderer!: SceneRenderer;
   private readonly scene = new THREE.Scene();
   private readonly chase = new ChaseCamera();
   private readonly input = new InputManager();
@@ -47,9 +52,9 @@ export class Game {
   private copilot!: Copilot;
   private ghost: { data: Ghost; frames: Frame[]; mesh: CarMesh } | null = null;
   private sun!: THREE.DirectionalLight;
-  private dust!: THREE.Points;
-  private dustData = new Float32Array(0);
-  private dustNext = 0;
+  private effects!: Effects;
+  private assets!: StageAssets;
+  private clock = 0;
   private raf = 0;
   private last = 0;
   private accumulator = 0;
@@ -67,7 +72,6 @@ export class Game {
   private readonly curQuat = new THREE.Quaternion();
   private resizeObserver?: ResizeObserver;
   private frameTimes: number[] = [];
-  private pixelRatio = 1;
   private readonly cleanups: (() => void)[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options: GameOptions) {}
@@ -80,15 +84,17 @@ export class Game {
     if (this.disposed) return;
     const s = this.settings;
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.quality.antialias, powerPreference: 'high-performance' });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.maxPixelRatio);
-    this.renderer.setPixelRatio(this.pixelRatio);
-    this.renderer.shadowMap.enabled = this.quality.shadows;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-
-    this.data = loadStageData(getStage(this.options.stageId));
+    const def = getStage(this.options.stageId);
+    const [files, assets] = await Promise.all([cachedStage(def.id) ? null : fetchStageFiles(def.id), loadStageAssets(def.id)]);
+    if (this.disposed) return;
+    this.assets = assets;
+    // Deja que se pinte el aviso de carga antes de generar el mundo.
+    await new Promise((done) => setTimeout(done, 30));
+    if (this.disposed) return;
+    this.data = cachedStage(def.id) ?? buildStageData(def, files!);
+    this.renderer = new SceneRenderer(this.canvas, this.quality);
     this.carSpec = getCar(s.carId);
-    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic });
+    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist] });
     this.buildScene();
     this.copilot = new Copilot(buildPaceNotes(this.data.track));
     this.voice.enabled = s.voice && !s.muted;
@@ -132,23 +138,29 @@ export class Game {
 
   private buildScene() {
     const s = this.settings;
-    const wet = s.condition === 'mojado';
-    this.stage = buildStageScene(this.data, this.quality, s.condition);
-    this.scene.add(this.stage.group, this.stage.sky, this.chase.camera);
-    this.scene.fog = new THREE.Fog(wet ? '#b4bcc2' : '#cfe0ea', this.quality.drawDistance * 0.35, this.quality.drawDistance * 0.97);
-    this.scene.add(new THREE.HemisphereLight(wet ? '#c9d3dd' : '#cfe4ff', '#5a4a38', wet ? 1.7 : 1.45));
-    this.sun = new THREE.DirectionalLight(wet ? '#d5dce6' : '#fff0d4', wet ? 0.9 : 2.0);
+    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition);
+    const atm = this.stage.atmosphere;
+    this.renderer.gl.toneMappingExposure = atm.exposure;
+    this.scene.add(this.stage.group, this.chase.camera);
+    this.scene.fog = new THREE.FogExp2(atm.fogColor, atm.fogDensity);
+    this.scene.environment = environmentMap(this.renderer.gl, atm, s.condition);
+    this.scene.environmentIntensity = atm.skyIntensity;
+    this.scene.add(new THREE.HemisphereLight(s.condition === 'mojado' ? '#c9d3dd' : '#cfd9e4', '#6d5a42', atm.skyIntensity * 0.7));
+    this.sun = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity);
     if (this.quality.shadows) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.setScalar(this.quality.shadowSize);
       const c = this.sun.shadow.camera;
-      c.left = c.bottom = -45;
-      c.right = c.top = 45;
-      c.far = 220;
-      this.sun.shadow.bias = -0.0008;
-      this.sun.shadow.normalBias = 0.6;
+      const r = this.quality.shadowRange;
+      c.left = c.bottom = -r;
+      c.right = c.top = r;
+      c.near = 1;
+      c.far = 420;
+      this.sun.shadow.bias = -0.0004;
+      this.sun.shadow.normalBias = 0.35;
     }
     this.scene.add(this.sun, this.sun.target);
+    this.renderer.setup(this.scene, this.chase.camera, this.stage.backdrop);
 
     this.car = createCarMesh(this.carSpec, s.looks[this.carSpec.id]);
     this.scene.add(this.car.group);
@@ -163,14 +175,8 @@ export class Game {
       }
     }
 
-    // Partículas de polvo / agua
-    const N = this.quality.name === 'bajo' ? 60 : 180;
-    this.dustData = new Float32Array(N * 4);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3).fill(-9999), 3));
-    this.dust = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.55, color: wet ? '#c8d2da' : '#b99f7c', transparent: true, opacity: 0.45, depthWrite: false }));
-    this.dust.frustumCulled = false;
-    this.scene.add(this.dust);
+    this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140);
+    this.scene.add(this.effects.group);
   }
 
   private fastForward(meters: number) {
@@ -187,8 +193,8 @@ export class Game {
   private resize() {
     const w = this.canvas.clientWidth || 1;
     const h = this.canvas.clientHeight || 1;
-    this.renderer.setSize(w, h, false);
     this.chase.resize(w / h);
+    this.renderer.resize(w, h);
   }
 
   action(a: Action) {
@@ -230,7 +236,7 @@ export class Game {
     this.beeped = 4;
     this.accumulator = 0;
     this.replayTime = 0;
-    this.dustData.fill(0);
+    this.effects.reset();
     useHud.setState({ ...initialHud, phase: 'countdown' }, true);
     this.paused = false;
     this.audio.resume();
@@ -325,10 +331,10 @@ export class Game {
       const mesh = this.car.wheels[i];
       // Extensión de la suspensión = longitud de rayo menos compresión y radio.
       const drop = w.contact ? 0.34 - w.compression : 0.34;
-      mesh.position.set(w.local.x * 1.09, w.local.y - drop, w.local.z);
+      mesh.position.set(w.local.x * WHEEL_OUT, w.local.y - drop, w.local.z);
       mesh.rotation.set(w.spin % (Math.PI * 2), w.steerAngle, 0);
     });
-    this.car.brakeLights.color.set(input.brake > 0 ? '#ff2a1a' : '#5a0d0d');
+    this.car.brakeLights.color.set(input.brake > 0 ? '#ff2a1a' : '#5a0d0d').multiplyScalar(input.brake > 0 ? 2.6 : 1);
 
     if (this.ghost) {
       const f = this.replayTime * REPLAY_HZ;
@@ -341,18 +347,18 @@ export class Game {
       g.group.quaternion.set(a.qx, a.qy, a.qz, a.qw).normalize().slerp(new THREE.Quaternion(b.qx, b.qy, b.qz, b.qw).normalize(), k);
       g.wheels.forEach((w, n) => {
         const local = v.wheels[n].local;
-        w.position.set(local.x * 1.09, local.y - 0.22, local.z);
+        w.position.set(local.x * WHEEL_OUT, local.y - 0.22, local.z);
       });
       g.group.visible = g.group.position.distanceTo(pos) > 3.5;
     }
 
     const lv = v.body.linvel();
-    this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(Math.round(x / 4) * 4, Math.round(z / 4) * 4));
-    this.sun.position.set(pos.x + 40, pos.y + 70, pos.z + 25);
-    this.sun.target.position.copy(pos);
-    this.stage.update(this.chase.camera.position);
-    this.updateDust(dt, pos);
-    this.renderer.render(this.scene, this.chase.camera);
+    this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(x, z));
+    this.placeSun(pos);
+    if (!this.paused) this.clock += dt;
+    this.stage.update(this.chase.camera.position, this.clock);
+    this.effects.update(this.paused ? 0 : dt, v, pos, quat, !this.paused);
+    this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, Math.abs(v.speed));
 
     if (!this.paused) {
       const phase = this.sim.session.phase;
@@ -367,7 +373,8 @@ export class Game {
       if (note && phase !== 'finished') this.voice.say(noteSpeech(note));
       const crowdS = [this.data.track.startS, this.data.track.finishS];
       const crowd = Math.max(0, 1 - Math.min(...crowdS.map((c) => Math.abs(c - this.sim.session.s))) / 70);
-      this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: v.skid, gear: v.gear, crowd });
+      const gravel = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
+      this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
     }
 
     this.hudTimer += dt;
@@ -383,12 +390,16 @@ export class Game {
     const track = this.data.track;
     useHud.setState({
       phase: s.phase,
+      x: this.curPos.x,
+      z: this.curPos.z,
       countdown: s.countdown,
       time: s.driveTime,
       penalty: s.penaltyTime,
       speed: Math.abs(v.speed) * 3.6,
       gear: v.gear,
       rpm: v.rpm,
+      boost: this.carSpec.turbo ? v.boost : 0,
+      splitMarks: s.checkpoints.slice(0, -1).map((c) => (c - track.startS) / (track.finishS - track.startS)),
       progress: s.progress,
       remaining: Math.max(0, track.finishS - s.s),
       notes: this.copilot.upcoming(s.s).map((note) => ({ note, distance: Math.max(0, note.s - s.s) })),
@@ -397,29 +408,19 @@ export class Game {
     });
   }
 
-  private updateDust(dt: number, pos: THREE.Vector3) {
-    const v = this.sim.vehicle;
-    const attr = this.dust.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const N = attr.count;
-    const wet = this.settings.condition === 'mojado';
-    if (!this.paused && Math.abs(v.speed) > 4) {
-      for (let w = 2; w < 4; w++) {
-        const wheel = v.wheels[w];
-        if (!wheel.contact || !(wheel.surface !== 'asfalto' || wheel.slip > 0.45 || (wet && Math.abs(v.speed) > 12))) continue;
-        const local = new THREE.Vector3(wheel.local.x, wheel.local.y - 0.25, wheel.local.z - 0.4).applyQuaternion(this.curQuat).add(pos);
-        const i = this.dustNext++ % N;
-        attr.setXYZ(i, local.x + (Math.random() - 0.5) * 0.5, local.y, local.z + (Math.random() - 0.5) * 0.5);
-        this.dustData.set([(Math.random() - 0.5) * 1.5, 0.6 + Math.random(), (Math.random() - 0.5) * 1.5, 0.7], i * 4);
-      }
-    }
-    for (let i = 0; i < N; i++) {
-      const life = this.dustData[i * 4 + 3];
-      if (life <= 0) continue;
-      this.dustData[i * 4 + 3] = life - dt;
-      if (life - dt <= 0) attr.setXYZ(i, 0, -9999, 0);
-      else attr.setXYZ(i, attr.getX(i) + this.dustData[i * 4] * dt, attr.getY(i) + this.dustData[i * 4 + 1] * dt, attr.getZ(i) + this.dustData[i * 4 + 2] * dt);
-    }
-    attr.needsUpdate = true;
+  /** La sombra sigue al coche, ajustada a la rejilla del mapa para que no tiemble. */
+  private placeSun(pos: THREE.Vector3) {
+    const dir = this.stage.atmosphere.sunDir;
+    const texel = (this.quality.shadowRange * 2) / this.quality.shadowSize;
+    const ahead = this.sim.vehicle.forward;
+    const target = this.sun.target.position.set(
+      pos.x + ahead.x * this.quality.shadowRange * 0.55, pos.y, pos.z + ahead.z * this.quality.shadowRange * 0.55,
+    );
+    const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+    const up = dir.clone().cross(right);
+    target.addScaledVector(right, Math.round(target.dot(right) / texel) * texel - target.dot(right));
+    target.addScaledVector(up, Math.round(target.dot(up) / texel) * texel - target.dot(up));
+    this.sun.position.copy(target).addScaledVector(dir, 220);
   }
 
   /** Calidad automática: si no se llega a ~40 FPS, baja la resolución de dibujo. */
@@ -430,9 +431,9 @@ export class Game {
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.frameTimes = [];
     const max = Math.min(window.devicePixelRatio || 1, this.quality.maxPixelRatio);
-    const next = avg > 1 / 40 ? Math.max(0.6, this.pixelRatio - 0.2) : avg < 1 / 55 ? Math.min(max, this.pixelRatio + 0.1) : this.pixelRatio;
-    if (next !== this.pixelRatio) {
-      this.pixelRatio = next;
+    const ratio = this.renderer.pixelRatio;
+    const next = avg > 1 / 40 ? Math.max(0.6, ratio - 0.2) : avg < 1 / 55 ? Math.min(max, ratio + 0.1) : ratio;
+    if (next !== ratio) {
       this.renderer.setPixelRatio(next);
       this.resize();
     }
@@ -447,6 +448,8 @@ export class Game {
     this.voice.stop();
     this.audio.dispose();
     this.stage?.dispose();
+    this.effects?.dispose();
+    this.scene.environment?.dispose();
     this.car?.dispose();
     this.ghost?.mesh.dispose();
     this.sim?.dispose();

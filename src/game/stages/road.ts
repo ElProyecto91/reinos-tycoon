@@ -11,9 +11,11 @@ export function ribbon(
   track: Track,
   from: (half: number) => number,
   to: (half: number) => number,
-  lift: number,
+  liftFrom: number,
+  liftTo: number = liftFrom,
   s0 = 0,
   s1 = Infinity,
+  vScale = 12,
 ): RibbonData {
   const list = track.samples.filter((p) => p.s >= s0 && p.s <= s1);
   const positions = new Float32Array(list.length * 6);
@@ -25,8 +27,8 @@ export function ribbon(
     const half = p.width / 2;
     const a = from(half);
     const b = to(half);
-    positions.set([p.x + rx * a, p.y + lift, p.z + rz * a, p.x + rx * b, p.y + lift, p.z + rz * b], i * 6);
-    uvs.set([0, p.s / 8, 1, p.s / 8], i * 4);
+    positions.set([p.x + rx * a, p.y + liftFrom, p.z + rz * a, p.x + rx * b, p.y + liftTo, p.z + rz * b], i * 6);
+    uvs.set([0, p.s / vScale, 1, p.s / vScale], i * 4);
     if (i > 0) {
       const k = i * 2;
       indices.push(k - 2, k - 1, k, k - 1, k + 1, k);

@@ -16,6 +16,8 @@ export interface DriveInput {
 export const NO_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 export const WHEEL_RADIUS = 0.32;
+/** Posición visual de la rueda respecto a la media vía, para que enrase con la aleta. */
+export const WHEEL_OUT = 0.98;
 const REST = 0.34;
 const G = 9.81;
 
@@ -30,6 +32,9 @@ export interface WheelState {
   surface: Surface;
   spin: number;
   steerAngle: number;
+  /** Velocidad de giro (rad/s) y deslizamiento longitudinal (+ patina, − bloquea). */
+  omega: number;
+  kappa: number;
 }
 
 interface V3 { x: number; y: number; z: number }
@@ -50,14 +55,34 @@ export function rotate(q: { x: number; y: number; z: number; w: number }, p: V3)
   return add(add(p, mul(t, q.w)), cross(u, t));
 }
 
+/** Curva de par (régimen relativo, par relativo): turbo con meseta y clásico atmosférico puntiagudo. */
+const TORQUE: Record<'turbo' | 'atmosferico', [number, number][]> = {
+  turbo: [[0, 0.3], [0.18, 0.42], [0.32, 0.7], [0.45, 0.96], [0.56, 1], [0.7, 0.95], [0.86, 0.82], [1, 0.66]],
+  atmosferico: [[0, 0.4], [0.18, 0.55], [0.4, 0.78], [0.6, 0.95], [0.75, 1], [0.88, 0.95], [1, 0.82]],
+};
+const torqueAt = (kind: keyof typeof TORQUE, x: number) => {
+  const c = TORQUE[kind];
+  for (let i = 1; i < c.length; i++) {
+    if (x <= c[i][0]) return lerp(c[i - 1][1], c[i][1], (x - c[i - 1][0]) / (c[i][0] - c[i - 1][0]));
+  }
+  return c[c.length - 1][1];
+};
+/** Máximo de par × régimen de cada curva: convierte la potencia declarada en par. */
+const PEAK_POWER = { turbo: 0.705, atmosferico: 0.836 };
+const WHEEL_INERTIA = 1.1;
+const ENGINE_INERTIA = 0.07;
+const SUBSTEPS = 6;
+
 export interface VehicleEnv {
   surfaceAt(x: number, z: number): Surface;
   props(surface: Surface): SurfaceProps;
 }
 
 /**
- * Vehículo "simcade": cuerpo rígido de Rapier + suspensión por raycast
- * + modelo de neumático propio (curva de deriva, círculo de fricción).
+ * Vehículo "simcade": cuerpo rígido de Rapier + suspensión por raycast + motor,
+ * embrague, diferenciales y giro propio de cada rueda. El neumático combina
+ * deslizamiento longitudinal y lateral, de modo que acelerar, frenar y girar
+ * compiten por el mismo agarre: hay patinada en la salida, bloqueo y derrape.
  * El eje adelante local es +Z y la derecha local es -X.
  */
 export class Vehicle {
@@ -73,6 +98,11 @@ export class Vehicle {
   speed = 0;
   /** Magnitud media de deslizamiento (0..1) para audio y efectos. */
   skid = 0;
+  /** Ángulo de volante (rad) disponible a la velocidad actual. */
+  steerLimit = 0.5;
+  /** Carga del turbo (0..1). */
+  boost = 0;
+  private clutchOpen = false;
   private prevShiftUp = false;
   private prevShiftDown = false;
 
@@ -81,6 +111,8 @@ export class Vehicle {
     readonly spec: CarSpec,
     private readonly env: VehicleEnv,
     readonly automatic = true,
+    /** Ayudas a la conducción: 0 ninguna … 1 máximas. */
+    readonly assist = 0.6,
   ) {
     const m = spec.mass;
     const desc = RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true).setAngularDamping(0.25);
@@ -111,7 +143,7 @@ export class Vehicle {
     const staticComp = (m * G) / 4 / spec.spring;
     const ay = REST + WHEEL_RADIUS - staticComp - spec.cogHeight;
     const mk = (x: number, z: number, front: boolean): WheelState => ({
-      local: v(x, ay, z), front, contact: false, compression: 0, load: 0, slip: 0, surface: 'asfalto', spin: 0, steerAngle: 0,
+      local: v(x, ay, z), front, contact: false, compression: 0, load: 0, slip: 0, surface: 'asfalto', spin: 0, steerAngle: 0, omega: 0, kappa: 0,
     });
     // Orden: delantera izq, delantera der, trasera izq, trasera der.
     this.wheels = [mk(hx, a, true), mk(-hx, a, true), mk(hx, -b, false), mk(-hx, -b, false)];
@@ -127,7 +159,10 @@ export class Vehicle {
     this.steer = 0;
     this.speed = 0;
     this.skid = 0;
+    this.boost = 0;
     for (const w of this.wheels) {
+      w.omega = 0;
+      w.kappa = 0;
       w.compression = 0;
       w.contact = false;
     }
@@ -167,10 +202,12 @@ export class Vehicle {
     if (this.gear > 0) {
       const top = gears[this.gear - 1];
       if (this.automatic) {
-        if (this.gear < gears.length && speed > top * 0.95 && this.shiftTimer === 0) {
+        // Sube al llegar al corte por velocidad o porque las ruedas patinan arriba de vueltas.
+        const spinning = this.rpm > 0.97 && speed > top * 0.5;
+        if (this.gear < gears.length && (speed > top * 0.95 || spinning) && this.shiftTimer === 0) {
           this.gear++;
           this.shiftTimer = 0.14;
-        } else if (this.gear > 1 && speed < gears[this.gear - 2] * 0.72 && this.shiftTimer === 0) {
+        } else if (this.gear > 1 && speed < gears[this.gear - 2] * (this.rpm > 0.8 ? 0.45 : 0.72) && this.shiftTimer === 0) {
           this.gear--;
           this.shiftTimer = 0.1;
         }
@@ -190,19 +227,34 @@ export class Vehicle {
     return { throttle, brake };
   }
 
-  /** Fuerza total de tracción disponible (N) en la marcha actual. */
-  private engineForce(throttle: number): number {
-    const gears = this.spec.gears;
-    const top = this.gear === -1 ? 9 : gears[this.gear - 1];
+  /** Motor y embrague: par total en las ruedas motrices, retención e inercia reflejada. */
+  private engine(throttle: number, driven: WheelState[], dt: number) {
+    const { spec } = this;
     const dir = this.gear === -1 ? -1 : 1;
-    const along = Math.max(0, this.speed * dir);
-    const x = along / top;
-    this.rpm = clamp(Math.max(x, 0.18 + throttle * (x < 0.3 ? 0.45 : 0)), 0.18, 1.05);
-    if (throttle <= 0 || this.shiftTimer > 0 || x >= 1) return 0;
-    const curve = x < 0.3 ? 0.85 : x < 0.92 ? 1 : lerp(1, 0.7, (x - 0.92) / 0.08);
-    const p = this.spec.power * 0.86;
-    const gearMax = p / (0.48 * top);
-    return dir * throttle * curve * Math.min(gearMax, p / Math.max(along, 3));
+    const top = this.gear === -1 ? 9 : spec.gears[this.gear - 1];
+    const kind = spec.turbo ? 'turbo' : 'atmosferico';
+    const redline = (spec.redline * Math.PI) / 30;
+    const ratio = (redline * WHEEL_RADIUS) / top;
+    const mean = driven.reduce((t, w) => t + w.omega, 0) / driven.length;
+    const x = (mean * dir * WHEEL_RADIUS) / top;
+    // Por debajo del régimen de salida el embrague patina y el motor sube solo.
+    const launch = 0.18 + throttle * 0.36;
+    const slipping = this.clutchOpen || (Math.abs(this.gear) === 1 && x < launch);
+    const rev = slipping ? Math.max(x, launch) : x;
+    this.rpm += (clamp(rev, 0.16, 1.03) - this.rpm) * Math.min(1, dt * 28);
+    if (spec.turbo) {
+      const want = throttle * clamp((this.rpm - 0.22) / 0.28, 0, 1);
+      this.boost += (want - this.boost) * Math.min(1, dt * (want > this.boost ? 4.5 : 9));
+    } else this.boost = throttle;
+    const peak = spec.power / (PEAK_POWER[kind] * redline);
+    if (this.clutchOpen || this.shiftTimer > 0) return { torque: 0, drag: 0, inertia: 0 };
+    const cut = x >= 1 ? 0 : 1;
+    const charge = spec.turbo ? 0.55 + 0.45 * this.boost : 1;
+    return {
+      torque: dir * throttle * cut * charge * peak * torqueAt(kind, clamp(rev, 0, 1)) * ratio * 0.88,
+      drag: throttle < 0.05 && !slipping ? 0.2 * peak * clamp(x, 0, 1.2) * ratio : 0,
+      inertia: slipping ? 0 : ENGINE_INERTIA * ratio * ratio,
+    };
   }
 
   /** Aplica fuerzas para un paso de duración dt. Llamar antes de world.step(). */
@@ -221,14 +273,22 @@ export class Vehicle {
     let brake = clamp(input.brake, 0, 1);
     if (!hold) ({ throttle, brake } = this.gearbox(input, dt));
 
-    // Dirección: menos ángulo cuanto más rápido, con velocidad de giro limitada.
+    // Dirección: el tope de volante es el que aprovecha el neumático a esa velocidad.
     const target = clamp(input.steer, -1, 1);
-    const rate = Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? 3.2 : 6;
+    const rate = Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? 3.6 : 7;
     this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
-    const steerAngle = this.steer * (spec.steerMax / (1 + Math.max(0, planar - 6) / 22));
+    const road = this.env.props(this.wheels[0].surface);
+    const grip = road.mu * spec.grip * G;
+    this.steerLimit = Math.min(spec.steerMax, Math.atan((spec.wheelbase * grip) / Math.max(planar * planar, 1)) + road.peak * 1.2);
+    // Contravolante asistido: en el derrape las ruedas buscan la dirección de la marcha.
+    let counter = 0;
+    if (planar > 5 && this.speed > 2) {
+      const right = cross(fwd, up);
+      const beta = Math.atan2(dot(linvel, right), this.speed);
+      counter = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.06) * this.assist;
+    }
+    const steerAngle = clamp(this.steer * this.steerLimit + counter, -spec.steerMax, spec.steerMax);
 
-    const drive = this.engineForce(throttle);
-    const split = spec.drive === 'fwd' ? [1, 0] : spec.drive === 'rwd' ? [0, 1] : [0.45, 0.55];
     const down = mul(up, -1);
     const maxToi = REST + WHEEL_RADIUS;
 
@@ -253,32 +313,25 @@ export class Vehicle {
       return { origin, contact, normal: hit.normal as V3 };
     });
 
-    // Estabilizadoras.
-    for (const [l, r] of [[0, 1], [2, 3]]) {
+    // Estabilizadoras: más dura detrás, para que el coche rote al entrar en la curva.
+    for (const [l, r, k] of [[0, 1, 0.3], [2, 3, 0.45]]) {
       const a = this.wheels[l];
       const b = this.wheels[r];
-      const f = (a.compression - b.compression) * spec.spring * 0.35;
+      const f = (a.compression - b.compression) * spec.spring * k;
       if (a.contact) a.load += f;
       if (b.contact) b.load -= f;
     }
 
-    let skid = 0;
-    const totalBrake = spec.brakeG * spec.mass * G;
-    this.wheels.forEach((w, i) => {
+    // Segunda pasada: velocidad de cada huella y agarre disponible.
+    const patches = this.wheels.map((w, i) => {
       const h = hits[i];
       w.steerAngle = w.front ? -steerAngle : 0;
-      if (!h) {
-        w.spin += (this.speed / WHEEL_RADIUS) * dt;
-        w.slip = 0;
-        return;
-      }
+      if (!h) return { w, muF: 0, vLong: this.speed, vLat: 0, f: fwd, r: fwd, at: pos, sp: road, load: 0, fx: 0, fy: 0, rho: 0 };
       const load = clamp(w.load, 0, spec.mass * G);
       body.applyImpulseAtPoint(mul(up, load * dt), h.origin, true);
-
       w.surface = this.env.surfaceAt(h.contact.x, h.contact.z);
       const sp = this.env.props(w.surface);
       const n = h.normal;
-      // Ejes de la rueda proyectados sobre el suelo.
       let f = norm(sub(fwd, mul(n, dot(fwd, n))));
       let r = norm(cross(f, n));
       if (w.front) {
@@ -289,51 +342,96 @@ export class Vehicle {
         f = nf;
       }
       const vel = body.velocityAtPoint(h.contact);
-      const vLong = dot(vel, f);
-      const vLat = dot(vel, r);
-      const effMass = Math.max(load / G, 40);
-      const loadSens = 1 - 0.08 * clamp(load / ((spec.mass * G) / 4) - 1, 0, 1.5);
-      const muF = sp.mu * spec.grip * load * loadSens;
-
-      // Longitudinal
-      let fx = (drive * (w.front ? split[0] : split[1])) / 2;
-      const bias = w.front ? spec.brakeBiasFront : 1 - spec.brakeBiasFront;
-      const brakeF = (hold ? 1 : brake) * totalBrake * bias * 0.5;
-      const stopF = (Math.abs(vLong) * effMass) / dt;
-      if (brakeF > 0) fx -= Math.sign(vLong) * Math.min(brakeF, stopF, muF * 0.96);
-      fx -= Math.sign(vLong) * Math.min(sp.rolling * load, stopF) + sp.drag * vLong;
-      if (throttle === 0 && brake === 0 && !w.front === (spec.drive === 'rwd')) {
-        fx -= Math.sign(vLong) * Math.min(spec.mass * 0.25, stopF); // freno motor
-      }
-      const locked = input.handbrake && !w.front && !hold;
-      if (locked) fx = -Math.sign(vLong) * Math.min(muF * 0.55, stopF);
-
-      // Lateral
-      const alpha = Math.atan2(Math.abs(vLat), Math.max(Math.abs(vLong), 2.5));
-      const shape = alpha < sp.peak
-        ? Math.sin((alpha / sp.peak) * (Math.PI / 2))
-        : 1 - (1 - sp.slide) * clamp((alpha - sp.peak) / 0.55, 0, 1);
-      let lat = muF * shape * (w.front ? 1 : 1.07);
-      if (Math.abs(vLong) < 2.5) lat = muF;
-      if (locked) lat *= 0.4;
-
-      // Círculo de fricción: el control de tracción deja algo de agarre lateral.
-      const driveCap = spec.drive === 'rwd' ? 0.93 : 0.88;
-      fx = clamp(fx, -muF, muF * driveCap);
-      const usedX = Math.abs(fx) / Math.max(muF, 1);
-      lat = Math.min(lat, muF * Math.sqrt(Math.max(0.12, 1 - (usedX * 0.82) ** 2)) * 1.07);
-      const fy = -Math.sign(vLat) * Math.min(lat, (Math.abs(vLat) * effMass * 0.55) / dt);
-
-      w.slip = Math.max(clamp((alpha - sp.peak) / 0.3, 0, 1), locked && planar > 4 ? 1 : 0, brake > 0.9 && planar > 8 ? 0.35 : 0);
-      if (planar < 3) w.slip = 0;
-      skid += w.slip / 4;
-      w.spin += (locked ? 0 : vLong / WHEEL_RADIUS) * dt;
-
-      // El punto de aplicación sube hacia el CdG para limitar el balanceo.
-      const arm = dot(sub(pos, h.contact), up);
-      const at = add(h.contact, mul(up, arm * 0.72));
-      body.applyImpulseAtPoint(mul(add(mul(f, fx), mul(r, fy)), dt), at, true);
+      const loadSens = 1 - 0.09 * clamp(load / ((spec.mass * G) / 4) - 1, -0.5, 1.5);
+      // El punto de aplicación sube un poco: geometría antibalanceo de la suspensión.
+      const at = add(h.contact, mul(up, dot(sub(pos, h.contact), up) * 0.3));
+      return { w, muF: sp.mu * spec.grip * load * loadSens * (w.front ? 1 : 1.05), vLong: dot(vel, f), vLat: dot(vel, r), f, r, at, sp, load, fx: 0, fy: 0, rho: 0 };
     });
+
+    const drives = (w: WheelState) => spec.drive === 'awd' || (spec.drive === 'fwd') === w.front;
+    const driven = this.wheels.filter(drives);
+    const handbrake = input.handbrake && !hold;
+    this.clutchOpen = hold || (handbrake && spec.drive !== 'fwd');
+    const eng = this.engine(throttle, driven, dt);
+    const totalBrake = spec.brakeG * spec.mass * G * WHEEL_RADIUS;
+    const h = dt / SUBSTEPS;
+    const share = eng.torque / driven.length;
+    const inertia = eng.inertia / driven.length;
+    const { assist } = this;
+    const W = this.wheels;
+
+    // El giro de las ruedas es muy rígido: se integra en subpasos semiimplícitos.
+    for (let k = 0; k < SUBSTEPS; k++) {
+      const couple = [0, 0, 0, 0];
+      const link = (a: number, b: number, rate: number, max: number) => {
+        const t = clamp((W[a].omega - W[b].omega) * rate, -max, max);
+        couple[a] -= t;
+        couple[b] += t;
+      };
+      const lock = 80 + Math.abs(share) * 0.7;
+      if (spec.drive !== 'rwd') link(0, 1, 30, lock);
+      if (spec.drive !== 'fwd') link(2, 3, 30, lock);
+      if (spec.drive === 'awd' && !handbrake) {
+        const t = clamp(((W[0].omega + W[1].omega - W[2].omega - W[3].omega) / 2) * 40, -700, 700) / 2;
+        couple[0] -= t;
+        couple[1] -= t;
+        couple[2] += t;
+        couple[3] += t;
+      }
+      patches.forEach((p, i) => {
+        const { w } = p;
+        const isDriven = drives(w);
+        const ref = Math.max(Math.abs(p.vLong), 3);
+        const kPeak = p.sp.peak * 0.8;
+        const kappa = (w.omega * WHEEL_RADIUS - p.vLong) / ref;
+        const sx = kappa / kPeak;
+        const sy = p.vLat / Math.max(Math.abs(p.vLong), 2.5) / p.sp.peak;
+        const rho = Math.hypot(sx, sy);
+        const shape = rho < 1 ? Math.sin((rho * Math.PI) / 2) : 1 - (1 - p.sp.slide) * clamp((rho - 1) / 4, 0, 1);
+        const gain = rho < 1e-4 ? Math.PI / 2 : shape / rho;
+        const fx = p.muF * gain * sx;
+        const fy = -p.muF * gain * sy;
+
+        let drive = isDriven ? share : 0;
+        if (drive !== 0) {
+          // Control de tracción: con ayudas altas apenas deja patinar.
+          const over = kappa * Math.sign(drive) - kPeak * (1.1 + (1 - assist) * 6);
+          drive *= clamp(1 - over / (kPeak * 1.6), 0.12, 1);
+        }
+        const bias = w.front ? spec.brakeBiasFront : 1 - spec.brakeBiasFront;
+        let stop = (hold ? 1 : brake) * totalBrake * bias * 0.5;
+        const under = -kappa * Math.sign(p.vLong || 1) - kPeak * (1.1 + (1 - assist) * 5);
+        stop *= clamp(1 - under / kPeak, 0.15, 1);
+        if (isDriven) stop += eng.drag / driven.length;
+        if (handbrake && !w.front) stop += 4200;
+
+        const I = WHEEL_INERTIA + (isDriven ? inertia : 0);
+        const slope = (p.muF * gain * WHEEL_RADIUS * WHEEL_RADIUS) / (kPeak * ref);
+        const den = I + h * slope;
+        const next = w.omega + (h * (drive + couple[i] - fx * WHEEL_RADIUS)) / den;
+        w.omega = Math.sign(next) * Math.max(0, Math.abs(next) - (h * stop) / den);
+        w.kappa = kappa;
+        p.fx += fx / SUBSTEPS;
+        p.fy += fy / SUBSTEPS;
+        p.rho = rho;
+      });
+    }
+
+    let skid = 0;
+    for (const p of patches) {
+      const { w } = p;
+      w.spin += w.omega * dt;
+      if (p.load <= 0) {
+        w.slip = 0;
+        continue;
+      }
+      const stopF = (Math.abs(p.vLong) * p.load) / G / dt;
+      const roll = Math.sign(p.vLong) * Math.min(p.sp.rolling * p.load, stopF) + p.sp.drag * p.vLong;
+      body.applyImpulseAtPoint(mul(add(mul(p.f, p.fx - roll), mul(p.r, p.fy)), dt), p.at, true);
+      const scrub = Math.hypot(p.vLat, w.omega * WHEEL_RADIUS - p.vLong);
+      w.slip = scrub < 1 ? 0 : clamp((p.rho - 1.1) / 1.6, 0, 1);
+      skid += w.slip / 4;
+    }
     this.skid = skid;
 
     this.aeroAndAssists(steerAngle, input.handbrake, dt, planar, up);
@@ -359,7 +457,7 @@ export class Vehicle {
       const yaw = dot(av, up);
       const muMax = this.env.props(this.wheels[0].surface).mu * spec.grip * G;
       const want = clamp((-this.speed * Math.tan(steerAngle)) / spec.wheelbase, -muMax / planar, muMax / planar);
-      const gain = handbrake ? 0 : 2.2;
+      const gain = handbrake ? 0 : 1.9 * this.assist;
       const err = want - yaw;
       body.applyTorqueImpulse(mul(up, clamp(err, -0.8, 0.8) * gain * spec.mass * dt), true);
     }

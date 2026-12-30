@@ -1,0 +1,97 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { Backdrop } from '../world/sky';
+import type { Quality } from './quality';
+
+/** Desenfoque radial de velocidad, contraste, saturación y viñeta. */
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, speed: { value: 0 }, aspect: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float speed, aspect; varying vec2 vUv;
+    void main(){
+      vec2 dir = vUv - vec2(0.5, 0.52);
+      float r = length(dir * vec2(min(aspect, 1.6), 1.0));
+      float amt = speed * smoothstep(0.22, 0.75, r) * 0.028;
+      vec3 col = vec3(0.0);
+      for (int i = 0; i < 6; i++) col += texture2D(tDiffuse, vUv - dir * amt * float(i) / 5.0).rgb;
+      col /= 6.0;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, 1.08);
+      col = max(vec3(0.0), (col - 0.18) * 1.05 + 0.18);
+      col *= 1.0 - smoothstep(0.45, 1.05, r) * 0.34;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+};
+
+export class SceneRenderer {
+  readonly gl: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private grade: ShaderPass | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private ratio: number;
+
+  constructor(canvas: HTMLCanvasElement, private readonly quality: Quality) {
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias && !quality.post, powerPreference: 'high-performance', stencil: false });
+    this.ratio = Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio);
+    this.gl.setPixelRatio(this.ratio);
+    this.gl.toneMapping = THREE.AgXToneMapping;
+    this.gl.shadowMap.enabled = quality.shadows;
+    this.gl.shadowMap.type = THREE.PCFShadowMap;
+  }
+
+  setup(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop) {
+    if (!this.quality.post) return;
+    const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    const composer = new EffectComposer(this.gl, target);
+    const far = new RenderPass(backdrop.scene, backdrop.camera);
+    const main = new RenderPass(scene, camera);
+    main.clear = false;
+    main.clearDepth = true;
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.5, 1.15);
+    this.grade = new ShaderPass(GRADE);
+    for (const pass of [far, main, this.bloom, this.grade, new OutputPass()]) composer.addPass(pass);
+    this.composer = composer;
+  }
+
+  get pixelRatio() {
+    return this.ratio;
+  }
+
+  setPixelRatio(ratio: number) {
+    this.ratio = ratio;
+    this.gl.setPixelRatio(ratio);
+  }
+
+  resize(w: number, h: number) {
+    this.gl.setSize(w, h, false);
+    this.composer?.setPixelRatio(this.ratio);
+    this.composer?.setSize(w, h);
+    if (this.grade) this.grade.uniforms.aspect.value = w / h;
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop, speed: number) {
+    backdrop.update(camera);
+    if (this.composer) {
+      this.grade!.uniforms.speed.value = Math.min(1, Math.max(0, (speed - 14) / 34));
+      this.composer.render();
+      return;
+    }
+    this.gl.autoClear = false;
+    this.gl.clear();
+    this.gl.render(backdrop.scene, backdrop.camera);
+    this.gl.clearDepth();
+    this.gl.render(scene, camera);
+  }
+
+  dispose() {
+    this.bloom?.dispose();
+    this.composer?.dispose();
+    this.gl.dispose();
+  }
+}

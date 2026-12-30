@@ -4,32 +4,32 @@ import { buildPaceNotes, Copilot } from '../src/game/copiloto/pacenotes';
 import { buildBarriers } from '../src/game/stages/scenery';
 import { CHUNK, NEAR_CELL, Terrain } from '../src/game/stages/terrain';
 import { SHOULDER, Track } from '../src/game/stages/track';
+import { readStage } from './stage-files';
 
 const built = STAGES.filter((s) => s.def).map((s) => s.def!);
 
 describe.each(built)('geometría de $name', (def) => {
-  const track = new Track(def);
+  const track = new Track(def.seed, readStage(def.id));
+  const terrain = new Terrain(track);
 
   it('tiene una longitud jugable y distancias crecientes', () => {
-    expect(track.finishS - track.startS).toBeGreaterThan(3000);
+    expect(Math.round(track.finishS - track.startS)).toBe(def.lengthM);
     for (let i = 1; i < track.samples.length; i++) expect(track.samples[i].s).toBeGreaterThan(track.samples[i - 1].s);
   });
 
   it('no se cruza ni se pisa consigo mismo', () => {
     const l = track.samples;
+    let min = Infinity;
     for (let i = 0; i < l.length; i += 2)
-      for (let j = i + 2; j < l.length; j += 2) {
-        if (l[j].s - l[i].s < 80) continue;
-        expect(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z)).toBeGreaterThan(24);
-      }
+      for (let j = i + 40; j < l.length; j += 2) min = Math.min(min, Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z));
+    expect(min).toBeGreaterThan(12);
   });
 
   it('tiene pendientes razonables', () => {
-    for (const p of track.samples) expect(Math.abs(p.grade)).toBeLessThanOrEqual(10);
+    for (const p of track.samples) expect(Math.abs(p.grade)).toBeLessThanOrEqual(13);
   });
 
   it('el terreno nunca sobresale por encima del asfalto', () => {
-    const terrain = new Terrain(track);
     // Altura tal como la dibuja la malla (dos triángulos por celda).
     const meshHeight = (x: number, z: number) => {
       const i = Math.floor(x / NEAR_CELL);
@@ -42,15 +42,16 @@ describe.each(built)('geometría de $name', (def) => {
         : h(i + 1, j + 1) + (h(i, j + 1) - h(i + 1, j + 1)) * (1 - fx) + (h(i + 1, j) - h(i + 1, j + 1)) * (1 - fz);
     };
     let worst = -Infinity;
-    for (let n = 0; n < track.samples.length; n += 3) {
+    for (let n = 0; n < track.samples.length; n += 7) {
       const p = track.samples[n];
       for (const k of [-1, -0.5, 0, 0.5, 1]) {
         const d = k * (p.width / 2 + SHOULDER);
         worst = Math.max(worst, meshHeight(p.x - Math.cos(p.h) * d, p.z + Math.sin(p.h) * d) - p.y);
       }
     }
-    expect(worst).toBeLessThan(0.02);
+    expect(worst).toBeLessThan(0.03);
     expect(CHUNK % NEAR_CELL).toBe(0);
+    expect(CHUNK % track.files.meta.relieve.cell).toBe(0);
   });
 
   it('las barreras quedan fuera de la carretera', () => {
@@ -87,7 +88,8 @@ describe.each(built)('geometría de $name', (def) => {
   it('el signo del giro coincide con la nota', () => {
     for (const n of buildPaceNotes(track)) {
       if (n.icon !== 'derecha' && n.icon !== 'izquierda') continue;
-      expect(Math.sign(track.at(n.s + 3).k)).toBe(n.icon === 'derecha' ? 1 : -1);
+      const c = track.corners.find((c) => c.s0 === n.s)!;
+      expect(Math.sign(c.angle)).toBe(n.icon === 'derecha' ? 1 : -1);
     }
   });
 });

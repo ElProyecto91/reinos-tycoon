@@ -17,7 +17,7 @@ export function autopilot(sim: Simulation, grip = 7.2): DriveInput {
   const right = -dx * f.z + dz * f.x;
   const ahead = dx * f.x + dz * f.z;
   const angle = Math.atan2(right, ahead);
-  const maxSteer = car.spec.steerMax / (1 + Math.max(0, speed - 6) / 22);
+  const maxSteer = car.steerLimit;
   const L = car.spec.wheelbase;
   const delta = Math.atan((2 * L * Math.sin(angle)) / Math.max(4, Math.hypot(dx, dz)));
   const steer = clamp((delta / maxSteer) * 1.15, -1, 1);
@@ -25,7 +25,7 @@ export function autopilot(sim: Simulation, grip = 7.2): DriveInput {
   const wet = sim.config.condition === 'mojado' ? 0.72 : 1;
   const lat = grip * wet * car.spec.grip;
   let allowed = 70;
-  for (let d = 0; d < 130; d += 4) {
+  for (let d = 0; d < 150; d += 2) {
     const p = track.at(Math.min(track.length, s + d));
     if (Math.abs(p.k) > 0.001) {
       const vc = Math.sqrt(lat / Math.abs(p.k));
