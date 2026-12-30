@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Button, Choice, Panel, Screen } from '../components/ui';
 import { getCar } from '../data/cars';
-import { STAGES } from '../data/stages';
+import { RALLIES, STAGES } from '../data/stages';
 import type { Condition } from '../game/physics/surfaces';
 import { FLAG_LABELS } from '../systems/anti-cheat/validate';
+import { useSettings } from '../stores/settings';
 import { storage, type AttemptRecord } from '../systems/persistence/storage';
 import { formatTime } from '../utils/math';
 
@@ -31,8 +32,7 @@ function Row({ a, pos }: { a: AttemptRecord; pos: number | string }) {
 export default function Records() {
   const [tab, setTab] = useState<'ranking' | 'historial'>('ranking');
   const [condition, setCondition] = useState<Condition>('seco');
-  const built = STAGES.filter((s) => s.def);
-  const [stageId, setStage] = useState(built[0].id);
+  const [stageId, setStage] = useState(useSettings.getState().stageId);
   const rows = tab === 'ranking' ? storage.ranking(stageId, condition) : storage.attempts().filter((a) => a.stageId === stageId).reverse();
 
   const exportCsv = () => {
@@ -48,7 +48,14 @@ export default function Records() {
     <Screen title="Tiempos" kicker="Guardados en este dispositivo">
       <Panel>
         <Choice label="Vista" value={tab} options={[['ranking', 'Clasificación'], ['historial', 'Historial']]} onChange={setTab} />
-        <Choice label="Tramo" value={stageId} options={built.map((s) => [s.id, s.name])} onChange={setStage} />
+        <label className="race-label mb-1 block text-sm text-white/60" htmlFor="tramo">Tramo</label>
+        <select id="tramo" value={stageId} onChange={(e) => setStage(e.target.value)} className="race-label mb-3 w-full border border-line bg-panel px-3 py-2 text-lg">
+          {RALLIES.map((r) => (
+            <optgroup key={r.id} label={r.name}>
+              {STAGES.filter((s) => s.rally === r.id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
         {tab === 'ranking' && <Choice label="Carretera" value={condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={setCondition} />}
         {rows.length === 0 ? (
           <p className="py-6 text-center text-white/50">Aún no hay tiempos aquí. Termina un tramo para estrenar la tabla.</p>

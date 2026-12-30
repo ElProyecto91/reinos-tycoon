@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { BUNDLED_STAGE, STAGE_CACHE } from './src/data/stages/cache';
 
 export default defineConfig({
   base: './',
@@ -14,7 +15,7 @@ export default defineConfig({
       manifest: {
         name: 'Rally Canarias',
         short_name: 'Rally Canarias',
-        description: 'Rally 3D privado por turnos en los tramos de Gran Canaria.',
+        description: 'Rally 3D privado por turnos en carreteras reales de las islas.',
         lang: 'es',
         start_url: './',
         scope: './',
@@ -29,8 +30,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Todo el juego se precachea: tras la primera visita se puede correr sin conexión.
+        // El juego y un tramo se precachean; los demás se guardan al correrlos o al pedirlo.
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp}'],
+        globIgnores: [`stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria|tenerife-lejos)*'],
+        runtimeCaching: [{ urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] } } }],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

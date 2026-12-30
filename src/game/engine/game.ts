@@ -85,13 +85,14 @@ export class Game {
     const s = this.settings;
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
     const def = getStage(this.options.stageId);
-    const [files, assets] = await Promise.all([cachedStage(def.id) ? null : fetchStageFiles(def.id), loadStageAssets(def.id, s.condition, this.quality)]);
+    const files = cachedStage(def.id)?.track.files ?? (await fetchStageFiles(def.id));
+    const assets = await loadStageAssets(def.id, files.meta.fondo, s.condition, this.quality);
     if (this.disposed) return;
     this.assets = assets;
     // Deja que se pinte el aviso de carga antes de generar el mundo.
     await new Promise((done) => setTimeout(done, 30));
     if (this.disposed) return;
-    this.data = cachedStage(def.id) ?? buildStageData(def, files!);
+    this.data = cachedStage(def.id) ?? buildStageData(def, files);
     this.renderer = new SceneRenderer(this.canvas, this.quality);
     this.carSpec = getCar(s.carId);
     this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist] });

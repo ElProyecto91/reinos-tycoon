@@ -4,7 +4,7 @@ import { SHOULDER, type Track } from './track';
 import type { TrackSample } from './types';
 
 export type PropKind =
-  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'poste';
+  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'cardon' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'poste';
 
 export interface Prop {
   kind: PropKind;
@@ -54,7 +54,7 @@ export function buildBarriers(track: Track): Barrier[] {
       const type = sgn > 0 ? a.right : a.left;
       // Guardarraíl o pretil donde hay caída; muretes a ratos en los pueblos.
       let kind: Barrier['kind'] | null = null;
-      if (type === 'barranco') kind = a.zone === 'cumbre' || a.zone === 'roca' ? (Math.floor(a.s / 220) % 3 ? 'guardarrail' : 'muro') : 'guardarrail';
+      if (type === 'barranco') kind = a.zone !== 'pueblo' && a.zone !== 'laurisilva' && a.zone !== 'pinar' ? (Math.floor(a.s / 220) % 3 ? 'guardarrail' : 'muro') : 'guardarrail';
       else if (a.zone === 'pueblo' && a.s > track.startS + 40 && Math.floor(a.s / 36) % 2 === 0) kind = 'muro';
       if (!kind) continue;
       const off = (p: TrackSample) => {
@@ -134,8 +134,16 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
         const yaw = rand() * Math.PI * 2;
         const scale = 0.7 + rand() * 0.75;
         let kind: PropKind | null = null;
-        if (veg === 3) {
-          if (roll < 0.62) kind = zone === 'laurisilva' || zone === 'pueblo' ? (rand() < 0.7 ? 'laurel' : 'brezo') : 'pino';
+        if (zone === 'seco' || zone === 'volcan') {
+          // Piso basal: cardones, tabaibas y palmeras donde el satélite ve verde.
+          const dry = zone === 'volcan' ? 0.45 : 1;
+          if (veg >= 2 && roll < 0.2) kind = 'palmera';
+          else if (veg === 1 && roll < 0.03) kind = 'palmera';
+          else if (roll < 0.24 * dry) kind = 'cardon';
+          else if (roll < 0.6 * dry) kind = rand() < 0.7 ? 'arbusto' : 'retama';
+          else if (roll > 0.94) kind = 'roca';
+        } else if (veg === 3) {
+          if (roll < 0.62) kind = zone === 'laurisilva' || zone === 'pueblo' || zone === 'huerta' ? (rand() < 0.7 ? 'laurel' : 'brezo') : 'pino';
           else if (roll < 0.82) kind = 'arbusto';
         } else if (veg === 2) {
           if (roll < 0.1) kind = zone === 'cumbre' ? 'pino' : 'laurel';
@@ -148,7 +156,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
           if (roll < 0.14) kind = rand() < 0.5 ? 'retama' : 'arbusto';
           else if (roll < 0.19) kind = 'roca';
         }
-        if (zone === 'pueblo' && roll < 0.02 && p.s < 1500) kind = 'palmera';
+        if ((zone === 'pueblo' || zone === 'huerta') && roll < 0.02 && p.y < 700) kind = 'palmera';
         if (kind) put(kind, x, z, p.s, yaw, scale, kind === 'pino' || kind === 'laurel' || kind === 'palmera' ? 4.2 : 2);
       }
       const type = sgn > 0 ? p.right : p.left;

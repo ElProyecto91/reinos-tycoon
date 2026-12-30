@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Choice, Panel, Screen } from '../components/ui';
 import { CARS, carStats, getCar, type CarSpec } from '../data/cars';
 import { createCarMesh, type CarLook } from '../game/vehicles/carModel';
+import { atmosphere, environmentMap } from '../game/world/sky';
 import { WHEEL_OUT, WHEEL_RADIUS } from '../game/vehicles/vehicleSim';
 import { useSettings } from '../stores/settings';
 
@@ -22,18 +23,38 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, 2, 0.1, 50);
-    camera.position.set(0, 1.7, 7.2);
-    camera.lookAt(0, -0.05, 0);
-    scene.add(new THREE.HemisphereLight('#dfeaff', '#20242a', 1.8));
-    const key = new THREE.DirectionalLight('#fff4e0', 2.4);
+    const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 50);
+    const atm = atmosphere('seco');
+    renderer.toneMappingExposure = atm.exposure * 1.05;
+    const key = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity * 0.85);
     key.position.set(4, 6, 5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.radius = 5;
+    Object.assign(key.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2 });
     scene.add(key);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(2.9, 48), new THREE.MeshStandardMaterial({ color: '#1b2027', roughness: 0.6, metalness: 0.4 }));
+    // Refleja el mismo cielo fotografiado que se ve en carrera.
+    let env: THREE.Texture | null = null;
+    let gone = false;
+    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}materiales/cielo_seco.webp`, (image) => {
+      image.colorSpace = THREE.SRGBColorSpace;
+      image.wrapS = THREE.RepeatWrapping;
+      if (!gone) {
+        env = environmentMap(renderer, atm, 'seco', image);
+        scene.environment = env;
+        scene.environmentIntensity = atm.skyIntensity * 1.15;
+      }
+      image.dispose();
+    });
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(2.9, 64), new THREE.MeshStandardMaterial({ color: '#23272d', roughness: 0.42, metalness: 0.1 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.48;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(2.9, 2.97, 64), new THREE.MeshBasicMaterial({ color: '#ff3b1f' }));
+    floor.receiveShadow = true;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.9, 2.95, 96), new THREE.MeshBasicMaterial({ color: '#ff3b1f', toneMapped: false }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = -0.475;
     scene.add(floor, ring);
@@ -53,6 +74,10 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
       if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) {
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
+        // En pantallas estrechas se aleja para que el coche quepa entero.
+        const d = Math.max(6.6, 9.4 / camera.aspect);
+        camera.position.set(0, d * 0.24, d);
+        camera.lookAt(0, 0.12, 0);
         camera.updateProjectionMatrix();
       }
       renderer.render(scene, camera);
@@ -60,6 +85,8 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
+      gone = true;
+      env?.dispose();
       floor.geometry.dispose();
       ring.geometry.dispose();
       renderer.dispose();
@@ -82,7 +109,7 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
     };
   }, [spec, look]);
 
-  return <canvas ref={ref} className="h-56 w-full sm:h-72" aria-label={`Vista 3D de ${spec.name}`} />;
+  return <canvas ref={ref} className="h-60 w-full sm:h-80" aria-label={`Vista 3D de ${spec.name}`} />;
 }
 
 function Swatches({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {

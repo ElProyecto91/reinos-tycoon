@@ -102,12 +102,12 @@ function reliefMesh(grid: GridRect, heights: Int16Array, sink: number) {
 }
 
 /**
- * Fondo lejano en una pasada propia: cielo con nubes, resto de Gran Canaria con
- * imagen real, el océano, el mar de nubes de los alisios y Tenerife con el Teide.
+ * Fondo lejano en una pasada propia: cielo con nubes, el resto de la isla con
+ * imagen real, el océano, el mar de nubes de los alisios y, si se ve, la isla vecina (Tenerife con el Teide).
  */
 export function buildBackdrop(
   files: StageFiles,
-  far: { isla: Int16Array; tenerife: Int16Array; islaTexture: THREE.Texture; sky: THREE.Texture },
+  far: { isla: Int16Array; lejos: Int16Array | null; islaTexture: THREE.Texture; sky: THREE.Texture },
   atm: Atmosphere,
   condition: Condition,
 ): Backdrop {
@@ -137,15 +137,16 @@ export function buildBackdrop(
   sea.rotation.x = -Math.PI / 2;
   scene.add(sea);
 
-  const teide = new THREE.Mesh(keep(reliefMesh(meta.tenerife, far.tenerife, 0)), keep(new THREE.MeshLambertMaterial({ color: '#5b5a55', fog: false })));
-  // Tenerife está a ~100 km: se atenúa a mano para que siga siendo visible sobre la calima.
-  const teideMat = teide.material as THREE.MeshLambertMaterial;
-  teideMat.color.lerp(atm.fogColor, 0.55);
-  teideMat.emissive.copy(atm.fogColor).multiplyScalar(0.22);
-  teide.visible = !wet;
-  scene.add(teide);
+  if (meta.lejos && far.lejos && !wet) {
+    // La isla vecina está a ~100 km: se atenúa a mano para que siga siendo visible sobre la calima.
+    const mat = keep(new THREE.MeshLambertMaterial({ color: '#5b5a55', fog: false }));
+    mat.color.lerp(atm.fogColor, 0.55);
+    mat.emissive.copy(atm.fogColor).multiplyScalar(0.22);
+    scene.add(new THREE.Mesh(keep(reliefMesh(meta.lejos, far.lejos, 0)), mat));
+  }
 
-  // Mar de nubes al norte, por debajo del tramo.
+  // Mar de nubes al norte, por debajo del tramo; solo en los tramos de altura.
+  const lowest = Math.min(...meta.road.map((p) => p[2]));
   const rand = rng(77);
   const cloudCanvas = document.createElement('canvas');
   cloudCanvas.width = cloudCanvas.height = 256;
@@ -177,9 +178,8 @@ export function buildBackdrop(
   f.fillRect(0, 0, 128, 128);
   const fadeTex = keep(new THREE.CanvasTexture(fade));
   const clouds: THREE.Mesh[] = [];
-  // Por debajo del punto más bajo del tramo.
-  const level = Math.min(...meta.road.map((p) => p[2])) - 190;
-  for (const [dy, opacity] of [[0, 0.95], [45, 0.6]]) {
+  const level = lowest - 190;
+  for (const [dy, opacity] of lowest > 780 ? [[0, 0.95], [45, 0.6]] : []) {
     const m = new THREE.Mesh(
       keep(new THREE.PlaneGeometry(52_000, 26_000)),
       keep(new THREE.MeshBasicMaterial({ color: wet ? '#b9c0c7' : '#f2f4f7', map: cloudTex, alphaMap: fadeTex, transparent: true, opacity, depthWrite: false })),

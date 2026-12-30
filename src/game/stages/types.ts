@@ -1,13 +1,18 @@
 /** Ambiente paisajístico del sector. */
-export type Zone = 'pueblo' | 'laurisilva' | 'pinar' | 'roca' | 'cumbre';
+export type Zone = 'pueblo' | 'laurisilva' | 'pinar' | 'roca' | 'cumbre' | 'huerta' | 'seco' | 'volcan';
 /** Terreno a un lado de la carretera. */
 export type SideType = 'pared' | 'barranco' | 'llano';
 
 export interface StageDef {
   id: string;
   name: string;
-  subtitle: string;
+  /** Carreteras por las que pasa. */
+  road: string;
   description: string;
+  rally: string;
+  isla: string;
+  /** Qué respalda el recorrido: carreteras publicadas, pueblos y longitud, o nada (tramo propio). */
+  certeza: 'carretera' | 'pueblos' | 'libre';
   /** Longitud cronometrada en metros. */
   lengthM: number;
   seed: number;
@@ -31,13 +36,15 @@ export interface StageMeta {
   length: number;
   /** [x, z, altitud] cada 2 m. */
   road: [number, number, number][];
-  /** Un carácter por muestra: u pueblo, l monteverde, p pinar, r roca, c cumbre. */
+  /** Un carácter por muestra: u pueblo, l monteverde, p pinar, r roca, c cumbre, h huerta, s seco, v volcán. */
   zones: string;
   relieve: { x0: number; z0: number; cell: number; cols: number; rows: number };
   satelite: { x0: number; z0: number; x1: number; z1: number };
   vegetacion: { cols: number; rows: number };
+  /** Relieve lejano: la isla entera y, si se ve, la vecina. Los ficheros se comparten entre tramos. */
   isla: GridRect;
-  tenerife: GridRect;
+  lejos: GridRect | null;
+  fondo: { isla: string; lejos: string | null };
   /** [x, z, ancho, fondo, giro, altura] de cada edificio real cercano. */
   edificios: [number, number, number, number, number, number][];
 }

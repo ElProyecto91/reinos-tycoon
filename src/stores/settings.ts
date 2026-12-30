@@ -13,6 +13,7 @@ export const ASSIST: Record<AssistLevel, number> = { altas: 1, medias: 0.6, ning
 export interface Settings {
   player: string;
   carId: string;
+  stageId: string;
   looks: Record<string, CarLook>;
   tyre: Tyre;
   condition: Condition;
@@ -44,6 +45,7 @@ export const DEFAULT_LOOKS: Record<string, CarLook> = {
 const DEFAULTS: Settings = {
   player: 'Piloto',
   carId: CARS[0].id,
+  stageId: 'valleseco-artenara',
   looks: DEFAULT_LOOKS,
   tyre: 'asfalto',
   condition: 'seco',

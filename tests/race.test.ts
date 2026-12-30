@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getCar } from '../src/data/cars';
-import { vallesecoArtenara } from '../src/data/stages/valleseco-artenara';
+import { getStage } from '../src/data/stages';
 import { autopilot } from '../src/game/engine/autopilot';
 import { COUNTDOWN, PENALTY_RECOVER, RaceSession, STEP } from '../src/game/engine/session';
 import { Simulation } from '../src/game/engine/simulation';
@@ -11,6 +11,8 @@ import { Track } from '../src/game/stages/track';
 import { validateResult } from '../src/systems/anti-cheat/validate';
 import { recordAttempt } from '../src/systems/persistence/record';
 import { GameStorage, memoryStore, type KeyValue } from '../src/systems/persistence/storage';
+
+const vallesecoArtenara = getStage('valleseco-artenara');
 
 beforeAll(initPhysics);
 

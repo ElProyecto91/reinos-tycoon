@@ -6,9 +6,8 @@ import { CHUNK, NEAR_CELL, Terrain } from '../src/game/stages/terrain';
 import { SHOULDER, Track } from '../src/game/stages/track';
 import { readStage } from './stage-files';
 
-const built = STAGES.filter((s) => s.def).map((s) => s.def!);
 
-describe.each(built)('geometría de $name', (def) => {
+describe.each(STAGES)('geometría de $name', (def) => {
   const track = new Track(def.seed, readStage(def.id));
   const terrain = new Terrain(track);
 
@@ -19,10 +18,11 @@ describe.each(built)('geometría de $name', (def) => {
 
   it('no se cruza ni se pisa consigo mismo', () => {
     const l = track.samples;
-    let min = Infinity;
+    // Entre dos ramas de una horquilla caben las dos calzadas con sus arcenes.
+    let gap = Infinity;
     for (let i = 0; i < l.length; i += 2)
-      for (let j = i + 40; j < l.length; j += 2) min = Math.min(min, Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z));
-    expect(min).toBeGreaterThan(12);
+      for (let j = i + 40; j < l.length; j += 2) gap = Math.min(gap, Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z) - (l[i].width + l[j].width) / 2 - SHOULDER * 2);
+    expect(gap).toBeGreaterThan(1);
   });
 
   it('tiene pendientes razonables', () => {
@@ -66,8 +66,9 @@ describe.each(built)('geometría de $name', (def) => {
     expect(notes[0].text).toBe('Salida');
     expect(notes.at(-1)!.text).toBe('Meta');
     expect(notes.every((n, i) => i === 0 || n.s >= notes[i - 1].s)).toBe(true);
-    expect(notes.some((n) => n.text.startsWith('Horquilla'))).toBe(true);
-    expect(notes.some((n) => n.warnings.includes('no cortar'))).toBe(true);
+    // Cada curva cerrada de la carretera tiene su aviso.
+    for (const c of track.corners.filter((x) => x.radius < 32 && x.s0 >= track.startS && x.s0 < track.finishS)) expect(notes.find((n) => n.s === c.s0)?.warnings).toContain('no cortar');
+    expect(notes.length).toBeGreaterThan(def.lengthM / 1000);
   });
 
   it('el copiloto canta cada nota una vez y antes de llegar', () => {

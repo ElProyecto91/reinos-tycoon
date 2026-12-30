@@ -3,6 +3,7 @@ import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
 import type { Condition } from '../physics/surfaces';
 import { fetchBuffer, stageUrl } from '../stages/files';
+import type { StageMeta } from '../stages/types';
 import { buildGround, buildRoad, groundMaterial } from './ground';
 import type { Sector } from './instancing';
 import { loadLibrary, type Library } from './materials';
@@ -14,27 +15,27 @@ export interface StageAssets {
   satellite: THREE.Texture;
   islandTexture: THREE.Texture;
   isla: Int16Array;
-  tenerife: Int16Array;
+  lejos: Int16Array | null;
   lib: Library;
 }
 
 /** Imágenes y relieve lejano: solo hacen falta para dibujar. */
-export async function loadStageAssets(id: string, condition: Condition, quality: Quality): Promise<StageAssets> {
+export async function loadStageAssets(id: string, fondo: StageMeta['fondo'], condition: Condition, quality: Quality): Promise<StageAssets> {
   const loader = new THREE.TextureLoader();
-  const image = async (file: string) => {
-    const t = await loader.loadAsync(stageUrl(id, file));
+  const image = async (url: string) => {
+    const t = await loader.loadAsync(url);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   };
-  const [satellite, islandTexture, isla, tenerife, lib] = await Promise.all([
-    image('satelite.jpg'),
-    image('isla.jpg'),
-    fetchBuffer(stageUrl(id, 'isla.bin')),
-    fetchBuffer(stageUrl(id, 'tenerife.bin')),
+  const [satellite, islandTexture, isla, lejos, lib] = await Promise.all([
+    image(stageUrl(id, 'satelite.jpg')),
+    image(stageUrl('islas', `${fondo.isla}.jpg`)),
+    fetchBuffer(stageUrl('islas', `${fondo.isla}.bin`)),
+    fondo.lejos ? fetchBuffer(stageUrl('islas', `${fondo.lejos}.bin`)) : null,
     loadLibrary(condition === 'mojado' ? 'cielo_mojado' : 'cielo_seco', quality.name === 'bajo' ? 2 : quality.name === 'medio' ? 4 : 8),
   ]);
-  return { satellite, islandTexture, isla: new Int16Array(isla), tenerife: new Int16Array(tenerife), lib };
+  return { satellite, islandTexture, isla: new Int16Array(isla), lejos: lejos && new Int16Array(lejos), lib };
 }
 
 /** La fotografía de cielo que corresponde al estado del día. */
@@ -71,7 +72,7 @@ export function buildStageScene(data: StageData, assets: StageAssets, quality: Q
   group.updateMatrixWorld(true);
   group.matrixWorldAutoUpdate = false;
 
-  const backdrop = buildBackdrop(data.track.files, { isla: assets.isla, tenerife: assets.tenerife, islaTexture: assets.islandTexture, sky: sky(assets.lib, condition) }, atm, condition);
+  const backdrop = buildBackdrop(data.track.files, { isla: assets.isla, lejos: assets.lejos, islaTexture: assets.islandTexture, sky: sky(assets.lib, condition) }, atm, condition);
   const detail = detailDistance(quality);
 
   return {

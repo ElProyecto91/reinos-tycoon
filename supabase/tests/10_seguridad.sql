@@ -46,7 +46,7 @@ grant execute on all functions in schema test to authenticated, anon;
 
 -- Parciales válidos para un tiempo total dado (ms).
 create function test.splits(total int) returns int[] language sql immutable as
-$$ select array_agg((total * i / 9)::int order by i) from generate_series(1, 9) i $$;
+$$ select array_agg((total::bigint * i / 16)::int order by i) from generate_series(1, 16) i $$;
 grant execute on function test.splits(int) to authenticated;
 
 -- 1 = administrador, 2 = Ana, 3 = Bea, 4..60 = resto; 99 = extraño.
@@ -137,7 +137,7 @@ select test.denied(format('select public.start_attempt(%L)', test.get('cs')), 's
 insert into public.championship_entries (championship_id, car_id) values (test.get('c')::uuid, 'peugiot-208-r4');
 select test.denied(format('insert into public.championship_entries (championship_id, user_id, car_id) values (%L, %L, %L)', test.get('c'), test.uid(3), 'peugiot-208-r4'), 'permission denied', 'no inscribe a otro');
 select test.put('a1', public.start_attempt(test.get('cs')::uuid)::text);
-select test.ok(public.submit_attempt(test.get('a1')::uuid, 200000, 0, test.splits(200000)) = 'no_valido', 'tiempo entregado antes de que pueda haber pasado: no válido');
+select test.ok(public.submit_attempt(test.get('a1')::uuid, 600000, 0, test.splits(600000)) = 'no_valido', 'tiempo entregado antes de que pueda haber pasado: no válido');
 select test.put('a2', public.start_attempt(test.get('cs')::uuid)::text);
 select test.denied(format('select public.start_attempt(%L)', test.get('cs')), 'sin_intentos', 'no hay más intentos que los permitidos');
 select test.denied(format('update public.stage_attempts set drive_ms = 1 where id = %L', test.get('a2')), 'permission denied', 'no edita tiempos directamente');
@@ -151,33 +151,33 @@ insert into public.championship_entries (championship_id, car_id) values (test.g
 select test.put('b1', public.start_attempt(test.get('cs')::uuid)::text);
 
 reset role;
-update public.stage_attempts set started_at = now() - interval '10 minutes' where status = 'en_curso';
+update public.stage_attempts set started_at = now() - interval '20 minutes' where status = 'en_curso';
 set role authenticated;
 
 select test.login(2);
-select test.ok(public.submit_attempt(test.get('a2')::uuid, 200000, 0, test.splits(200000)) = 'valido', 'Ana envía un tiempo válido');
-select test.ok(public.submit_attempt(test.get('a2')::uuid, 200000, 0, test.splits(200000)) = 'valido', 'reenviar el mismo resultado no duplica');
+select test.ok(public.submit_attempt(test.get('a2')::uuid, 600000, 0, test.splits(600000)) = 'valido', 'Ana envía un tiempo válido');
+select test.ok(public.submit_attempt(test.get('a2')::uuid, 600000, 0, test.splits(600000)) = 'valido', 'reenviar el mismo resultado no duplica');
 select test.denied(format('select public.submit_attempt(%L, 150000, 0, test.splits(150000))', test.get('a2')), 'intento_ya_enviado', 'no puede mejorar un intento ya enviado');
 select test.login(3);
-select test.ok(public.submit_attempt(test.get('b1')::uuid, 196000, 10000, test.splits(196000), array['pausas']) = 'revision', 'resultado con avisos queda en revisión');
+select test.ok(public.submit_attempt(test.get('b1')::uuid, 596000, 10000, test.splits(596000), array['pausas']) = 'revision', 'resultado con avisos queda en revisión');
 
 select test.ok((select string_agg(display_name || ':' || total_ms || ':' || points || ':' || en_revision, ',' order by pos)
-  from public.stage_ranking(test.get('cs')::uuid)) = 'Ana:200000:25:false,Bea:206000:18:true', 'ordena por tiempo total con penalizaciones');
+  from public.stage_ranking(test.get('cs')::uuid)) = 'Ana:600000:25:false,Bea:606000:18:true', 'ordena por tiempo total con penalizaciones');
 select test.denied(format('insert into public.race_ghosts (attempt_id, data) values (%L, %L)', test.get('a2'), 'x'), 'row-level security', 'no sube fantasma a un intento ajeno');
 select test.denied(format('select public.review_attempt(%L, %L)', test.get('a2'), 'no_valido'), 'sin_permiso', 'un jugador no resuelve incidencias');
 select test.denied(format('select public.finalize_championship(%L)', test.get('c')), 'sin_permiso', 'un jugador no finaliza');
 
 ---------------------------------------------------------------- entrenamiento libre y sincronización
 select test.login(2);
-select test.ok(public.submit_free_attempt(test.uid(777), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 199000, 0, test.splits(199000)) = 'valido', 'sincroniza un tiempo libre');
-select test.ok(public.submit_free_attempt(test.uid(777), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 199000, 0, test.splits(199000)) = 'valido', 'el reenvío se reconoce');
+select test.ok(public.submit_free_attempt(test.uid(777), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 599000, 0, test.splits(599000)) = 'valido', 'sincroniza un tiempo libre');
+select test.ok(public.submit_free_attempt(test.uid(777), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 599000, 0, test.splits(599000)) = 'valido', 'el reenvío se reconoce');
 select test.ok((select count(*) from public.stage_attempts where id = test.uid(777)) = 1, 'sin duplicados');
 select test.ok(public.submit_free_attempt(test.uid(778), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 30000, 0, test.splits(30000)) = 'no_valido', 'tiempo físicamente imposible');
-select test.ok(public.submit_free_attempt(test.uid(779), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 199000, 0, array[1, 2]) = 'no_valido', 'recorrido incompleto');
+select test.ok(public.submit_free_attempt(test.uid(779), test.get('g')::uuid, 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto', 599000, 0, array[1, 2]) = 'no_valido', 'recorrido incompleto');
 select test.login(3);
 select test.denied(format('select public.submit_free_attempt(%L, %L, %L, %L, %L, %L, 100000, 0, test.splits(100000))', test.uid(777), test.get('g'), 'valleseco-artenara', 'peugiot-208-r4', 'seco', 'asfalto'), 'sin_permiso', 'no reutiliza el identificador de otro');
-select test.ok((select total_ms from public.stage_records(test.get('g')::uuid, 'valleseco-artenara') limit 1) = 199000, 'récord histórico del tramo');
-select test.ok((select total_ms from public.stage_ranking(test.get('cs')::uuid) where pos = 1) = 200000, 'el entrenamiento libre no cuenta en el campeonato');
+select test.ok((select total_ms from public.stage_records(test.get('g')::uuid, 'valleseco-artenara') limit 1) = 599000, 'récord histórico del tramo');
+select test.ok((select total_ms from public.stage_ranking(test.get('cs')::uuid) where pos = 1) = 600000, 'el entrenamiento libre no cuenta en el campeonato');
 
 ---------------------------------------------------------------- 50 participantes
 do $$ declare a uuid; n int; begin
@@ -189,12 +189,12 @@ do $$ declare a uuid; n int; begin
   end loop;
 end $$;
 reset role;
-update public.stage_attempts set started_at = now() - interval '10 minutes' where status = 'en_curso';
+update public.stage_attempts set started_at = now() - interval '20 minutes' where status = 'en_curso';
 set role authenticated;
 do $$ declare n int; begin
   for n in select x from generate_series(1, 50) x where x not in (2, 3) loop
     perform test.login(n);
-    perform public.submit_attempt(test.get('p' || n)::uuid, 210000 + n * 100, 0, test.splits(210000 + n * 100));
+    perform public.submit_attempt(test.get('p' || n)::uuid, 610000 + n * 100, 0, test.splits(610000 + n * 100));
   end loop;
 end $$;
 select test.login(1);

@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CARS } from '../src/data/cars';
-import { vallesecoArtenara } from '../src/data/stages/valleseco-artenara';
+import { getStage } from '../src/data/stages';
 import { autopilot } from '../src/game/engine/autopilot';
 import { STEP } from '../src/game/engine/session';
 import { Simulation } from '../src/game/engine/simulation';
 import { buildStageData, initPhysics } from '../src/game/engine/world';
 import { readStage } from './stage-files';
+
+const vallesecoArtenara = getStage('valleseco-artenara');
 
 beforeAll(initPhysics);
 

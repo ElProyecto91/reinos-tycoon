@@ -1,31 +1,60 @@
 import type { StageDef } from '../../game/stages/types';
-import { vallesecoArtenara } from './valleseco-artenara';
+import tramos from './tramos.json';
 
-export interface StageEntry {
+/**
+ * Los tramos se describen en tramos.json, que también lee scripts/geo/build.py.
+ * La geometría (carretera, relieve, edificios) sale de datos abiertos; nombres y
+ * longitudes, de los rallies de 2026. Salidas y metas exactas son aproximaciones.
+ */
+export const STAGES: StageDef[] = tramos.map((t, i) => ({
+  id: t.id,
+  name: t.name,
+  road: t.road,
+  description: t.text,
+  rally: t.rally,
+  isla: t.isla,
+  certeza: t.certeza as StageDef['certeza'],
+  lengthM: t.lengthM,
+  seed: 1101 + i * 37,
+}));
+
+export const CERTEZA: Record<StageDef['certeza'], string> = {
+  carretera: 'Carreteras contrastadas con los cortes de tráfico publicados en 2026. Salida y meta, aproximadas.',
+  pueblos: 'Recorrido deducido de los pueblos y la longitud anunciados. Puede diferir del oficial.',
+  libre: 'Recorrido propio sobre calles reales.',
+};
+
+export interface Rally {
   id: string;
-  order: number;
   name: string;
-  /** Posición aproximada en el mapa esquemático de Gran Canaria (0-100). */
-  map: [number, number];
-  /** Null mientras el tramo no está construido. */
-  def: StageDef | null;
+  date: string;
+  isla: string;
 }
 
-export const STAGES: StageEntry[] = [
-  { id: 'valleseco-artenara', order: 1, name: 'Valleseco – Artenara', map: [47, 34], def: vallesecoArtenara },
-  { id: 'tejeda-san-mateo', order: 2, name: 'Tejeda – San Mateo', map: [53, 45], def: null },
-  { id: 'mogan-la-aldea', order: 3, name: 'Mogán – La Aldea', map: [22, 57], def: null },
-  { id: 'maspalomas', order: 4, name: 'Maspalomas', map: [55, 89], def: null },
-  { id: 'arucas-firgas-teror', order: 5, name: 'Arucas – Firgas – Teror', map: [62, 23], def: null },
-  { id: 'moya-galdar', order: 6, name: 'Moya – Gáldar', map: [40, 17], def: null },
-  { id: 'ingenio-valsequillo', order: 7, name: 'Ingenio – Valsequillo', map: [73, 55], def: null },
-  { id: 'santa-lucia-aguimes', order: 8, name: 'Santa Lucía – Agüimes', map: [68, 70], def: null },
-  { id: 'las-palmas', order: 9, name: 'Las Palmas de Gran Canaria', map: [79, 20], def: null },
-  { id: 'santa-brigida', order: 10, name: 'Santa Brígida – Shakedown', map: [68, 37], def: null },
+/** Pruebas de asfalto de 2026, por fecha. */
+export const RALLIES: Rally[] = [
+  { id: 'lanzarote', name: 'Isla de Lanzarote', date: 'marzo', isla: 'lanzarote' },
+  { id: 'norte', name: 'Norte de Tenerife', date: 'abril', isla: 'tenerife' },
+  { id: 'islas-canarias', name: 'Islas Canarias', date: 'abril · mundial', isla: 'gran-canaria' },
+  { id: 'adeje', name: 'Villa de Adeje', date: 'mayo', isla: 'tenerife' },
+  { id: 'telde', name: 'Ciudad de Telde', date: 'junio', isla: 'gran-canaria' },
+  { id: 'la-laguna', name: 'Ciudad de La Laguna', date: 'julio', isla: 'tenerife' },
+  { id: 'isla-tenerife', name: 'Isla Tenerife', date: 'septiembre', isla: 'tenerife' },
+  { id: 'la-palma', name: 'La Palma Isla Bonita', date: 'septiembre', isla: 'la-palma' },
+  { id: 'maspalomas', name: 'Maspalomas', date: 'octubre', isla: 'gran-canaria' },
+  { id: 'comarca-norte', name: 'Comarca Norte', date: 'noviembre', isla: 'gran-canaria' },
 ];
 
+/** Encuadre de las imágenes de public/stages/islas (oeste, sur, este, norte). */
+export const ISLAS: Record<string, { name: string; box: [number, number, number, number] }> = {
+  'gran-canaria': { name: 'Gran Canaria', box: [-15.85, 27.72, -15.33, 28.2] },
+  tenerife: { name: 'Tenerife', box: [-16.95, 27.98, -16.1, 28.6] },
+  'la-palma': { name: 'La Palma', box: [-18.02, 28.44, -17.71, 28.87] },
+  lanzarote: { name: 'Lanzarote', box: [-13.9, 28.82, -13.4, 29.26] },
+};
+
 export function getStage(id: string): StageDef {
-  const def = STAGES.find((s) => s.id === id)?.def;
+  const def = STAGES.find((s) => s.id === id);
   if (!def) throw new Error(`Tramo no disponible: ${id}`);
   return def;
 }

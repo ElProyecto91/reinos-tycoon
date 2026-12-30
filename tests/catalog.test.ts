@@ -14,9 +14,9 @@ describe('el catálogo de la base de datos coincide con el juego', () => {
   });
 
   it('tramos construidos: longitud y número de parciales', () => {
-    for (const s of STAGES.filter((x) => x.def)) {
-      const track = new Track(s.def!.seed, readStage(s.id));
-      expect(Math.round(track.finishS - track.startS)).toBe(s.def!.lengthM);
+    for (const s of STAGES) {
+      const track = new Track(s.seed, readStage(s.id));
+      expect(Math.round(track.finishS - track.startS)).toBe(s.lengthM);
       const splits = new RaceSession(track).checkpoints.length + 1;
       expect(sql).toContain(`('${s.id}', '${s.name}', ${Math.round(track.finishS - track.startS)}, ${splits})`);
     }

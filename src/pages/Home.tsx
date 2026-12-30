@@ -3,7 +3,7 @@ import { getCar } from '../data/cars';
 import { useSettings } from '../stores/settings';
 
 const ITEMS = [
-  { to: 'mapa', title: 'Correr', text: 'Elige tramo en Gran Canaria', main: true },
+  { to: 'mapa', title: 'Correr', text: 'Diez rallies y treinta tramos sobre carreteras reales', main: true },
   { to: 'garaje', title: 'Garaje', text: 'Coche, colores y dorsal' },
   { to: 'clasificacion', title: 'Tiempos', text: 'Récords e historial' },
   { to: 'ajustes', title: 'Ajustes', text: 'Piloto, gráficos, sonido y controles' },
@@ -15,7 +15,7 @@ export default function Home() {
     <div className="carbon-bg safe flex h-full flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 px-5 py-6">
         <div>
-          <div className="race-label text-sm text-ambar">Gran Canaria · competición privada</div>
+          <div className="race-label text-sm text-ambar">Islas Canarias · competición privada</div>
           <h1 className="race-title text-6xl sm:text-8xl">
             Rally <span className="text-rojo">Canarias</span>
           </h1>

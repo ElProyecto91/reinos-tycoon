@@ -29,7 +29,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 
 export default function App() {
   const { page, arg, query } = useRoute();
-  const playable = STAGES.some((s) => s.id === arg && s.def);
+  const playable = STAGES.some((s) => s.id === arg);
   let view: ReactNode;
   if (page === 'mapa') view = <StageMap />;
   else if (page === 'garaje') view = <Garage />;

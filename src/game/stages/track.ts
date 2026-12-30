@@ -26,8 +26,8 @@ export interface TrackQuery {
   dist: number;
 }
 
-const ZONES: Record<string, Zone> = { u: 'pueblo', l: 'laurisilva', p: 'pinar', r: 'roca', c: 'cumbre' };
-const WIDTHS: Record<Zone, number> = { pueblo: 6.8, laurisilva: 6.4, pinar: 6.4, roca: 6.2, cumbre: 6.6 };
+const ZONES: Record<string, Zone> = { u: 'pueblo', l: 'laurisilva', p: 'pinar', r: 'roca', c: 'cumbre', h: 'huerta', s: 'seco', v: 'volcan' };
+const WIDTHS: Record<Zone, number> = { pueblo: 6.8, laurisilva: 6.4, pinar: 6.4, roca: 6.2, cumbre: 6.6, huerta: 6.3, seco: 6.5, volcan: 6.7 };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

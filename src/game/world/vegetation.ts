@@ -162,6 +162,30 @@ function tuft(cells: Cell[], planes: number, size: number, seed: number, tilt: n
   return mergeGeometries(list)!;
 }
 
+/** Cardón: candelabro de tallos con aristas que arrancan del mismo pie. */
+function cactus(seed: number, stems: number): THREE.BufferGeometry {
+  const r = rng(seed);
+  return mergeGeometries(Array.from({ length: stems }, (_, i) => {
+    const out = Math.sqrt((i + 0.3) / stems);
+    const yaw = i * 2.39996 + r() * 0.4;
+    const h = (1.75 - out * 0.7) * (0.75 + r() * 0.4);
+    const g = new THREE.CylinderGeometry(0.055, 0.075, h, 5, 4, false).toNonIndexed();
+    const pos = g.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let k = 0; k < pos.count; k++) {
+      const t = pos.getY(k) / h + 0.5;
+      // Sale tumbado y se endereza hacia arriba.
+      const reach = out * 0.95 * Math.sqrt(t);
+      pos.setXYZ(k, pos.getX(k) + Math.sin(yaw) * reach, t * h, pos.getZ(k) + Math.cos(yaw) * reach);
+      const v = 0.45 + t * 0.6;
+      col.set([v * (t > 0.92 ? 1.35 : 1), v, v * 0.92], k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  }))!;
+}
+
 /** Rodal de pasto: varias matas repartidas en unos dos metros. */
 function patch(k: number, count: number): THREE.BufferGeometry {
   const r = rng(40 + k);
@@ -234,12 +258,15 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
   const broom = leafMat('matas', '#fff0a0', 1.35, 0.014, 0.33);
   const grass = leafMat('matas', '#ffeab0', 2.1, 0.07, 0.3);
 
+  const cactusMat = keep(new THREE.MeshLambertMaterial({ color: '#7d9160', vertexColors: true }));
+
   const plants: Partial<Record<PropKind, { plants: Plant[]; leaf: THREE.MeshLambertMaterial; far?: [THREE.BufferGeometry, THREE.Material] }>> = {
     pino: { plants: [pine(1, low ? 20 : 46, 11, 2.5, 0.24), pine(2, low ? 18 : 40, 9, 2.7, 0.16)], leaf: needles },
     laurel: { plants: [broadleaf(3, low ? 16 : 34, 1.5, 2.5), broadleaf(4, low ? 14 : 30, 1.9, 2.1)], leaf: laurel },
     brezo: { plants: [{ leaves: tuft(BUSH, low ? 3 : 6, 2.7, 5, 0.7) }, { leaves: tuft(BUSH, low ? 3 : 6, 2.2, 6, 0.8) }], leaf: heath },
     retama: { plants: [{ leaves: tuft(BUSH, low ? 3 : 5, 1.5, 7, 0.9) }], leaf: broom },
     arbusto: { plants: [{ leaves: tuft(BUSH, low ? 3 : 5, 1.15, 9, 1) }, { leaves: tuft(BUSH, low ? 2 : 4, 0.85, 10, 1) }], leaf: heath },
+    cardon: { plants: [cactus(5, low ? 9 : 17), cactus(6, low ? 7 : 12)].map((leaves) => ({ leaves })), leaf: cactusMat },
     hierba: { plants: [0, 1, 2, 3].map((k) => ({ leaves: patch(k, low ? 4 : 9) })), leaf: grass },
   };
   for (const def of Object.values(plants)) {
@@ -315,7 +342,7 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
           far.add(instanced(items, def.far[0], def.far[1], opts));
         }
       }
-      const reach = kind === 'hierba' ? 0.16 : def && !def.far ? (kind === 'brezo' ? 0.7 : 0.38) : 1;
+      const reach = kind === 'hierba' ? 0.16 : def && !def.far ? (kind === 'brezo' ? 0.7 : kind === 'cardon' ? 0.55 : 0.38) : 1;
       sectors.push({ near, far, ...c, reach });
     }
   }
