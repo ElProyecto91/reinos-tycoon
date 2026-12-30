@@ -7,7 +7,7 @@ import { chromium, devices } from 'playwright';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const base = 'http://localhost:4174/';
-const server = spawn('npx', ['vite', 'preview', '--port', '4174', '--strictPort'], { stdio: 'ignore' });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4174', '--strictPort'], { stdio: 'ignore' });
 for (let i = 0; i < 100; i++) {
   if (await fetch(base).then((r) => r.ok).catch(() => false)) break;
   await new Promise((r) => setTimeout(r, 200));
