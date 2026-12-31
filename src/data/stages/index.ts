@@ -5,7 +5,7 @@ import tramos from './tramos.json';
 /**
  * Los tramos se describen en tramos.json, que también lee scripts/geo/build.py.
  * La geometría (carretera, relieve, edificios) sale de datos abiertos; nombres y
- * longitudes, de los rallies de 2026. Salidas y metas exactas son aproximaciones.
+ * longitudes, de las pruebas de 2026. Salidas y metas exactas son aproximaciones.
  */
 export const STAGES: StageDef[] = tramos.map((t, i) => ({
   id: t.id,
@@ -27,9 +27,9 @@ export const SPRINTS: (StageDef & { refS: number })[] = (sprints as Sprint[]).ma
 });
 
 export const CERTEZA: Record<StageDef['certeza'], string> = {
-  carretera: 'Carreteras contrastadas con los cortes de tráfico publicados en 2026. Salida y meta, aproximadas.',
+  carretera: 'Carretera contrastada con lo publicado por la prueba o los cortes de tráfico. Salida y meta, aproximadas.',
   pueblos: 'Recorrido deducido de los pueblos y la longitud anunciados. Puede diferir del oficial.',
-  libre: 'Recorrido propio sobre calles reales.',
+  libre: 'Recorrido propio sobre carreteras reales; no es un tramo oficial.',
 };
 
 export interface Rally {
@@ -47,10 +47,13 @@ export const RALLIES: Rally[] = [
   { id: 'adeje', name: 'Villa de Adeje', date: 'mayo', isla: 'tenerife' },
   { id: 'telde', name: 'Ciudad de Telde', date: 'junio', isla: 'gran-canaria' },
   { id: 'la-laguna', name: 'Ciudad de La Laguna', date: 'julio', isla: 'tenerife' },
+  { id: 'fuerteventura', name: 'Pájara – Cardón', date: 'agosto', isla: 'fuerteventura' },
   { id: 'isla-tenerife', name: 'Isla Tenerife', date: 'septiembre', isla: 'tenerife' },
   { id: 'la-palma', name: 'La Palma Isla Bonita', date: 'septiembre', isla: 'la-palma' },
   { id: 'maspalomas', name: 'Maspalomas', date: 'octubre', isla: 'gran-canaria' },
   { id: 'comarca-norte', name: 'Comarca Norte', date: 'noviembre', isla: 'gran-canaria' },
+  { id: 'la-gomera', name: 'La Gomera', date: 'noviembre', isla: 'la-gomera' },
+  { id: 'el-hierro', name: 'Isla de El Hierro', date: 'noviembre', isla: 'el-hierro' },
 ];
 
 /** Encuadre de las imágenes de public/stages/islas (oeste, sur, este, norte). */
@@ -59,6 +62,9 @@ export const ISLAS: Record<string, { name: string; box: [number, number, number,
   tenerife: { name: 'Tenerife', box: [-16.95, 27.98, -16.1, 28.6] },
   'la-palma': { name: 'La Palma', box: [-18.02, 28.44, -17.71, 28.87] },
   lanzarote: { name: 'Lanzarote', box: [-13.9, 28.82, -13.4, 29.26] },
+  fuerteventura: { name: 'Fuerteventura', box: [-14.53, 28.03, -13.8, 28.77] },
+  'la-gomera': { name: 'La Gomera', box: [-17.37, 27.99, -17.07, 28.24] },
+  'el-hierro': { name: 'El Hierro', box: [-18.18, 27.62, -17.86, 27.87] },
 };
 
 export function getStage(id: string): StageDef {

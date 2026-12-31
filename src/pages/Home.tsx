@@ -42,7 +42,7 @@ export default function Home() {
           <nav className="stagger pointer-events-auto grid grid-cols-2 gap-2 landscape:grid-cols-1 landscape:gap-1.5" aria-label="Menú principal">
             <button type="button" onClick={start} className="cut group col-span-full bg-rojo px-6 py-4 text-left transition duration-200 hover:brightness-110">
               <span className="race-title block text-4xl sm:text-5xl">Correr <span className="inline-block opacity-60 transition-transform duration-200 group-hover:translate-x-2">›</span></span>
-              <span className="text-sm text-white/85">Diez rallies y treinta tramos sobre carreteras reales</span>
+              <span className="text-sm text-white/85">Trece rallies y 61 tramos en las siete islas</span>
             </button>
             {ITEMS.map((item) => (
               <button key={item.to} type="button" onClick={() => go(item.to)} className="home-item group px-5 py-2.5 text-left">

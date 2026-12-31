@@ -65,6 +65,30 @@ const LOOKS: Record<StageMeta['fondo']['isla'], IslandLook> = {
     sky: { image: 'cielo_calima', sunU: 0.6006, gain: 1.2, tint: '#fff6e8' },
     haze: '#c6bfb2', hazeDensity: 0.00034, sun: '#ffeccd', sunIntensity: 5.7,
   },
+  // La isla más vieja: lomas redondas y peladas de tierra rubia y rojiza, casas blancas de azotea.
+  fuerteventura: {
+    walls: ['#ded8ca', '#d8cfbc', '#e0dace', '#d9c39c', '#dcd6c9', '#d2c4a8', '#dfd9cd', '#cfae86'],
+    tiled: 5, joinery: '#6b4a2f', masonry: '#cda883', rock: '#dcb593', soil: '#f0c79c', verge: '#dfbd96',
+    tarmac: { tone: '#e4dcd2', wear: 0.4, dust: 0.85 },
+    sky: { image: 'cielo_calima', sunU: 0.6006, gain: 1.25, tint: '#fffaf0' },
+    haze: '#cbbfa9', hazeDensity: 0.00026, sun: '#ffe9c6', sunIntensity: 5.9,
+  },
+  // Bancales y palmeras abajo, laurisilva con niebla arriba; casas claras de teja.
+  'la-gomera': {
+    walls: ['#f1ead9', '#ecd3a2', '#f4f1e8', '#d99b74', '#e6d8b8', '#c7d2bd', '#f3ede0', '#dfb77f'],
+    tiled: 1, joinery: '#5f7f58', masonry: '#b99f8a', rock: '#cfae98', soil: '#dcb99a', verge: '#c4ab93',
+    tarmac: { tone: '#e6e4e0', wear: 0.6, dust: 0.2 },
+    sky: { image: 'cielo_alisios', sunU: 0.6152, gain: 1.3, tint: '#f8fbf7' },
+    haze: '#9cb0c0', hazeDensity: 0.00027, sun: '#fff0d6', sunIntensity: 4.9,
+  },
+  // Lava joven y picón oscuro, muros de piedra seca y casas blancas con teja.
+  'el-hierro': {
+    walls: ['#eeeade', '#f3f0e7', '#e6ddc8', '#efe9db', '#e8c88f', '#f1ede2', '#dcd5c5', '#cfa883'],
+    tiled: 2, joinery: '#7a5636', masonry: '#8f847d', rock: '#a89a92', soil: '#b89a86', verge: '#8f8078',
+    tarmac: { tone: '#dedcda', wear: 0.5, dust: 0.3 },
+    sky: { image: 'cielo_cumulos', sunU: 0.5928, gain: 1.08, tint: '#f8fbff' },
+    haze: '#9db0c2', hazeDensity: 0.00023, sun: '#ffecd0', sunIntensity: 5.2,
+  },
 };
 
 export const islandLook = (isla: string): IslandLook => LOOKS[isla as keyof typeof LOOKS] ?? LOOKS['gran-canaria'];
@@ -105,7 +129,7 @@ export class Climate {
       }
       return out;
     };
-    const wild = (i: number) => (list[i].zone === 'volcan' ? 1 : isla === 'la-palma' ? 0.42 : isla === 'lanzarote' ? 0.55 : 0);
+    const wild = (i: number) => (list[i].zone === 'volcan' ? 1 : ({ 'la-palma': 0.42, lanzarote: 0.55, 'el-hierro': 0.4 }[isla] ?? 0));
     this.humid = smooth((i) => (raw[i] >= 0 ? raw[i] : Math.max(a[i], b[i])));
     this.lava = smooth(wild);
     const mean = (v: Float32Array) => v.reduce((x, y) => x + y, 0) / n;

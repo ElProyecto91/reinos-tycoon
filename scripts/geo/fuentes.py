@@ -11,7 +11,7 @@ from rasterio.warp import transform as warp
 from shapely import wkb
 
 RELEASE = 'overturemaps-us-west-2/release/2026-12-16.0'
-TCI = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/28/R/{t}/{y}/{m}/{s}/TCI.tif'
+TCI = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/{z}/R/{t}/{y}/{m}/{s}/TCI.tif'
 DEM = 'https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{n}_00_{w}_00_DEM/Copernicus_DSM_COG_10_{n}_00_{w}_00_DEM.tif'
 CA = os.environ.get('SSL_CERT_FILE') or ('/root/.ccr/ca-bundle.crt' if os.path.exists('/root/.ccr/ca-bundle.crt') else None)
 M_LAT = 110_900.0
@@ -26,6 +26,13 @@ ISLAS = {
                      escenas=['S2A_28RBS_20260807_1_L2A'], lejos='tenerife'),
     'lanzarote': dict(caja=(-13.90, 28.82, -13.40, 29.26), lat=29.06, dem=['N28_W014', 'N29_W014'],
                       escenas=['S2A_28RFT_20260403_0_L2A', 'S2A_28RFS_20260403_0_L2A'], lejos=None),
+    'fuerteventura': dict(caja=(-14.53, 28.03, -13.80, 28.77), lat=28.40, dem=['N28_W014', 'N28_W015'],
+                          escenas=['S2A_28RES_20260930_0_L2A', 'S2A_28RFS_20260930_0_L2A'], lejos=None),
+    'la-gomera': dict(caja=(-17.37, 27.99, -17.07, 28.24), lat=28.12, dem=['N28_W018', 'N27_W018'],
+                      escenas=['S2A_28RBS_20260903_0_L2A', 'S2A_28RBR_20260903_0_L2A'], lejos='tenerife'),
+    # Casi toda la isla cae en el huso 27.
+    'el-hierro': dict(caja=(-18.18, 27.62, -17.86, 27.87), lat=27.74, dem=['N27_W018', 'N27_W019'],
+                      escenas=['S2A_27RYL_20260708_1_L2A', 'S2A_27RYL_20250921_0_L2A'], lejos=None, nubes=True),
 }
 
 
@@ -192,19 +199,25 @@ class Dem:
 
 
 class Satelite:
-    """Mosaico de escenas; donde ninguna cubre se rellena con color de mar."""
+    """Mosaico de escenas; donde ninguna cubre se rellena con color de mar. Con `nubes`, donde dos se pisan manda la más oscura: la que no tiene nube."""
 
-    def __init__(self, scenes):
+    def __init__(self, scenes, nubes=False):
+        self.nubes = nubes
         self.env = rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', **({'CURL_CA_BUNDLE': CA} if CA else {}))
         self.env.__enter__()
         self.src = []
         for s in scenes:
             _, t, d, *_ = s.split('_')
-            self.src.append(rasterio.open('/vsicurl/' + TCI.format(t=t[3:], y=d[:4], m=int(d[4:6]), s=s)))
+            self.src.append(rasterio.open('/vsicurl/' + TCI.format(z=t[:2], t=t[3:], y=d[:4], m=int(d[4:6]), s=s)))
 
     def __call__(self, lon, lat):
         out = np.zeros((*lon.shape, 3), np.float32)
         for src in self.src:
+            if self.nubes:
+                img = self.sample(src, lon, lat)
+                a, b = out.sum(-1), img.sum(-1)
+                out = np.where(((a < 3) | ((b >= 3) & (b < a)))[..., None], img, out)
+                continue
             hole = out.sum(-1) < 3
             if hole.any():
                 out = np.where(hole[..., None], self.sample(src, lon, lat), out)

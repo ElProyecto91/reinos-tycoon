@@ -132,7 +132,10 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
   const out: Prop[] = [];
   const rand = rng(track.seed * 31 + 5);
   const dem = terrain.dem;
-  const palmera = track.files.meta.fondo.isla === 'la-palma';
+  const { isla } = track.files.meta.fondo;
+  // En La Palma y El Hierro el pinar crece sobre la propia lava; La Gomera es la isla de las palmeras.
+  const pinar = isla === 'la-palma' || isla === 'el-hierro';
+  const palmar = isla === 'la-gomera' ? 0.055 : 0.02;
   const taken = new Set<string>();
   for (const h of houses) {
     const r = Math.ceil(Math.max(h.w, h.d) / 8);
@@ -185,7 +188,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
         if (zone === 'seco' || zone === 'volcan') {
           // Piso basal: cardones, tabaibas y palmeras donde el satélite ve verde.
           const dry = zone === 'volcan' ? 0.45 : 1;
-          if (zone === 'volcan' && palmera && veg && p.y > 380 && roll < 0.3) kind = 'pino';
+          if (zone === 'volcan' && pinar && veg && p.y > 380 && roll < 0.3) kind = 'pino';
           else if (veg >= 2 && roll < 0.13 * dry) kind = 'palmera';
           else if (veg === 1 && roll < 0.02) kind = 'palmera';
           else if (roll < 0.24 * dry) kind = 'cardon';
@@ -205,7 +208,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
           if (roll < 0.14) kind = rand() < 0.5 ? 'retama' : 'arbusto';
           else if (roll < 0.19) kind = 'roca';
         }
-        if ((zone === 'pueblo' || zone === 'huerta') && roll < 0.02 && p.y < 700) kind = 'palmera';
+        if ((zone === 'pueblo' || zone === 'huerta') && roll < palmar && p.y < (palmar > 0.02 ? 1050 : 700)) kind = 'palmera';
         if (kind) put(kind, x, z, p.s, yaw, scale, kind === 'pino' || kind === 'laurel' || kind === 'palmera' ? 4.2 : 2);
       }
       const type = sgn > 0 ? p.right : p.left;

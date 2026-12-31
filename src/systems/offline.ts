@@ -2,7 +2,7 @@ import { BUNDLED_STAGE, STAGE_CACHE, STAGE_FILES } from '../data/stages/cache';
 import { stageUrl } from '../game/stages/files';
 import type { StageDef } from '../game/stages/types';
 
-const LEJOS: Record<string, string | null> = { 'gran-canaria': 'tenerife-lejos', 'la-palma': 'tenerife-lejos', tenerife: null, lanzarote: null };
+const LEJOS: Record<string, string | undefined> = { 'gran-canaria': 'tenerife-lejos', 'la-palma': 'tenerife-lejos', 'la-gomera': 'tenerife-lejos' };
 
 const filesOf = (s: StageDef) => [
   ...STAGE_FILES.map((f) => stageUrl(s.id, f)),

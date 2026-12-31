@@ -68,6 +68,10 @@ export default function StageMap() {
     void downloadedStages(STAGES).then(setOffline).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    document.querySelector('nav [aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [rally.id]);
+
   const pending = list.filter((s) => !offline.has(s.id));
   const download = async () => {
     try {

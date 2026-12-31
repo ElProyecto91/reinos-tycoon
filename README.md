@@ -12,7 +12,7 @@ npm run dev        # desarrollo
 npm run build      # producción en dist/
 npm run preview    # servir dist/
 npm run check      # tipos + lint + pruebas + build
-npm run test:tramos # el piloto automático termina los 30 tramos (unos 16 min; en tres procesos con PARTE=0/3, 1/3 y 2/3, unos 6)
+npm run test:tramos # el piloto automático termina los 61 tramos (en tres procesos con PARTE=0/3, 1/3 y 2/3)
 npm run e2e        # prueba de humo en Chromium (requiere build y Playwright); en dos procesos con PARTE=movil y PARTE=escritorio
 npm run test:db    # seguridad de la base de datos (requiere PostgreSQL 15+ instalado)
 ```
@@ -27,7 +27,7 @@ Requiere Node 22.
 | 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma, daños mecánicos | Hecha |
 | 3 | Supabase, acceso privado, invitaciones, salas | Hecha |
 | 4 | Campeonatos, clasificaciones online, récords compartidos | Hecha, con fantasmas de rivales, sectores, duelos, charla, estadísticas, asistencia y podio |
-| 5 | Más tramos, más personalización | 30 tramos de 10 rallies y 16 coches con garaje |
+| 5 | Más tramos, más personalización | 61 tramos de 13 rallies en las siete islas y 16 coches con garaje |
 | 6 | Visor de repeticiones | Hecho |
 | 7 | Medir y optimizar en móviles reales | Pendiente: hace falta un teléfono |
 

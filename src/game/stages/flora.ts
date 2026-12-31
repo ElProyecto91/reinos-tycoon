@@ -21,9 +21,10 @@ type Mix = [kind: PropKind, weight: number, scale?: number][];
 
 /** Matas de ladera según la isla y lo húmedo que sea el sitio. */
 function slopeMix(isla: string, humid: number, y: number): Mix {
+  if (isla === 'fuerteventura') return [['aulaga', 5.5], ['tabaiba', 1, 0.7], ['tunera', 0.35], ['hierba', 4.5], ['pitera', 0.4]];
   if (isla === 'lanzarote') return [['aulaga', 5], ['tunera', 0.7], ['tabaiba', 1.4, 0.75], ['hierba', 3], ['pitera', 0.25]];
   if (humid > 0.7) {
-    return isla === 'la-palma'
+    return isla === 'la-palma' || isla === 'el-hierro'
       ? [['helecho', 5], ['laurel_mata', 2.4], ['brezo', 2], ['tunera', 0.5], ['arbusto', 2], ['hierba', 3]]
       : [['helecho', 3.2], ['laurel_mata', 2], ['brezo', 2.6], ['pitera', 0.35], ['tunera', 0.6], ['arbusto', 2.5], ['hierba', 4]];
   }
@@ -34,6 +35,8 @@ function slopeMix(isla: string, humid: number, y: number): Mix {
   if (y > 900) return isla === 'tenerife' ? [['retama', 4], ['tabaiba', 1.5], ['tajinaste', 0.12], ['hierba', 3]] : [['retama', 3.5], ['tabaiba', 2], ['pitera', 0.4], ['hierba', 4]];
   if (isla === 'tenerife') return [['tabaiba', 5], ['cardon', 0.7], ['tunera', 1], ['aulaga', 1.6], ['pitera', 0.35], ['hierba', 2.4]];
   if (isla === 'la-palma') return [['tabaiba', 3], ['tunera', 1.2], ['aulaga', 0.6], ['arbusto', 1.5], ['hierba', 2.5]];
+  if (isla === 'la-gomera') return [['tabaiba', 4.6], ['cardon', 0.9], ['tunera', 1.6], ['pitera', 0.9], ['aulaga', 0.8], ['hierba', 3.2]];
+  if (isla === 'el-hierro') return [['tabaiba', 3.8], ['tunera', 0.9], ['aulaga', 1.2], ['arbusto', 1.2], ['hierba', 2.2]];
   return [['tabaiba', 4.4], ['cardon', 1.1], ['tunera', 0.9], ['aulaga', 1.5], ['pitera', 0.45], ['hierba', 3.4]];
 }
 
@@ -45,6 +48,7 @@ function pick(mix: Mix, roll: number): Mix[number] {
 
 export function buildFlora(track: Track, terrain: Terrain, houses: House[], humid: Float32Array): Flora {
   const { isla } = track.files.meta.fondo;
+  const arid = isla === 'lanzarote' || isla === 'fuerteventura';
   const rand = rng(track.seed * 53 + 11);
   const plants: Prop[] = [];
   const pits: Prop[] = [];
@@ -78,10 +82,10 @@ export function buildFlora(track: Track, terrain: Terrain, houses: House[], humi
       const plot = valueNoise(p.s / 95, sgn * 3.7, track.seed + 5);
       const flat = side === 'llano' || side === 'barranco';
       const farm = flat && (p.zone === 'huerta' || p.zone === 'pueblo' || p.zone === 'volcan') && plot > 0.02;
-      const bananas = farm && p.y < 400 && (isla === 'la-palma' ? p.zone !== 'volcan' : isla !== 'lanzarote' && wet > 0.5);
+      const bananas = farm && p.y < 400 && (isla === 'la-palma' ? p.zone !== 'volcan' : !arid && wet > 0.5);
       const geria = isla === 'lanzarote' && flat && p.zone === 'volcan' && plot > 0.16;
       const cactus = isla === 'lanzarote' && flat && p.zone === 'volcan' && plot < -0.2 && p.y < 420;
-      const vines = !bananas && ((isla === 'la-palma' && farm && p.y < 750) || (farm && isla !== 'lanzarote' && plot > 0.24 && p.y < 1000));
+      const vines = !bananas && ((isla === 'la-palma' && farm && p.y < 750) || (farm && !arid && plot > 0.24 && p.y < 1000));
       if (bananas) {
         for (let d = 7.5; d < 42; d += 3.1) {
           const [x, z] = at(p, sgn * (edge + d + (rand() - 0.5)));
@@ -108,7 +112,7 @@ export function buildFlora(track: Track, terrain: Terrain, houses: House[], humi
         }
       }
       // Ladera: tupida junto a la cuneta y más abierta al alejarse.
-      const cover = isla === 'lanzarote' ? 9 : wet > 0.7 ? 26 : wet > 0.26 ? 20 : 17;
+      const cover = arid ? 9 : wet > 0.7 ? 26 : wet > 0.26 ? 20 : 17;
       for (let n = 0; n < cover; n++) {
         const d = 1.3 + rand() ** 1.7 * 62;
         if (d > 5 && (bananas || geria || cactus || vines) && d < 44) continue;
@@ -123,13 +127,13 @@ export function buildFlora(track: Track, terrain: Terrain, houses: House[], humi
       }
       // Solitarios que se recuerdan: el pitón seco de la pitera y algún drago junto a las casas.
       if (rand() < 0.02 && wet < 0.6) put(plants, 'piton', ...at(p, sgn * (edge + 4 + rand() * 30)), p.s, 0.8 + rand() * 0.45, 3.5);
-      const dragons = { 'la-palma': 0.035, tenerife: 0.02, 'gran-canaria': 0.006 }[isla] ?? 0;
+      const dragons = { 'la-palma': 0.035, tenerife: 0.02, 'gran-canaria': 0.006, 'la-gomera': 0.012, 'el-hierro': 0.01 }[isla] ?? 0;
       if (rand() < dragons && p.y < 700 && (p.zone === 'pueblo' || p.zone === 'huerta')) put(plants, 'drago', ...at(p, sgn * (edge + 12 + rand() * 22)), p.s, 0.8 + rand() * 0.5, 10);
     }
   }
 
   // Bancales: tres o cuatro muros seguidos ladera arriba o abajo, en las medianías cultivadas.
-  if (isla !== 'lanzarote') {
+  if (!arid) {
     for (const sgn of [-1, 1]) {
       for (const d of [10.5, 17, 24, 32, 41]) {
         for (let i = 0; i + 2 < list.length; i += 2) {

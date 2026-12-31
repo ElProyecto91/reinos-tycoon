@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../src/data/cars';
 import { UPGRADES } from '../src/data/cars/upgrades';
-import { SPRINTS, STAGES } from '../src/data/stages';
+import { ISLAS, RALLIES, SPRINTS, STAGES } from '../src/data/stages';
+import trazados from '../src/data/stages/trazados.json';
 import { cutFiles } from '../src/game/stages/cut';
 import { PARTS, RETIRE, VITAL } from '../src/game/vehicles/damage';
 import { RaceSession } from '../src/game/engine/session';
@@ -10,6 +11,8 @@ import { Track } from '../src/game/stages/track';
 import { readStage } from './stage-files';
 
 const sql = readFileSync('supabase/migrations/20261230000300_catalogo.sql', 'utf8');
+// Los tramos añadidos después del catálogo inicial.
+const added = readFileSync('supabase/migrations/20261231001000_tramos_nuevos.sql', 'utf8');
 
 describe('el catálogo de la base de datos coincide con el juego', () => {
   it('coches', () => {
@@ -19,17 +22,28 @@ describe('el catálogo de la base de datos coincide con el juego', () => {
     for (const c of CARS.slice(7)) expect(later).toContain(`('${c.id}', '${c.name}', '${c.category}', ${c.gears.at(-1)}, ${c.turbo})`);
   });
 
+  it('cada tramo tiene rally, isla y trazado dibujado dentro de su isla', () => {
+    for (const s of STAGES) {
+      expect(RALLIES.find((r) => r.id === s.rally)?.isla, s.id).toBe(s.isla);
+      const route = (trazados as unknown as Record<string, [number, number][]>)[s.id];
+      expect(route?.length, s.id).toBeGreaterThan(10);
+      const [w, so, e, n] = ISLAS[s.isla].box;
+      expect(route.every(([lon, lat]) => lon > w && lon < e && lat > so && lat < n), s.id).toBe(true);
+    }
+    for (const r of RALLIES) expect(STAGES.some((s) => s.rally === r.id), r.id).toBe(true);
+  });
+
   it('tramos construidos: longitud y número de parciales', () => {
     for (const s of STAGES) {
       const track = new Track(s.seed, readStage(s.id));
       expect(Math.round(track.finishS - track.startS)).toBe(s.lengthM);
       const splits = new RaceSession(track).checkpoints.length + 1;
-      expect(sql).toContain(`('${s.id}', '${s.name}', ${Math.round(track.finishS - track.startS)}, ${splits})`);
+      expect(sql + added).toContain(`('${s.id}', '${s.name}', ${Math.round(track.finishS - track.startS)}, ${splits})`);
     }
   });
 
   it('tramos cortos: recorte, tres sectores y tiempo de referencia entre 45 y 60 s', () => {
-    const own = readFileSync('supabase/migrations/20261231000400_tramos_cortos.sql', 'utf8');
+    const own = readFileSync('supabase/migrations/20261231000400_tramos_cortos.sql', 'utf8') + added.slice(added.indexOf('insert into public.sprints'));
     expect(SPRINTS.length).toBeGreaterThanOrEqual(30);
     expect(own.match(/^ {2}\('/gm)).toHaveLength(SPRINTS.length);
     for (const s of SPRINTS) {

@@ -1,4 +1,5 @@
 // Elige y mide los tramos cortos de las ligas: `node scripts/sprints.mjs`. Escribe src/data/stages/sprints.json.
+// Los que ya están en sprints.json no se tocan: solo mide los tramos que aún no tienen ninguno.
 // Conduce el piloto automático cada tramo entero, busca los trozos con más curvas de la duración buscada
 // y los vuelve a correr recortados, con salida parada, hasta que duran lo que deben.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -77,21 +78,21 @@ async function measure(ids) {
 }
 
 if (isMainThread) {
-  const ids = JSON.parse(readFileSync('src/data/stages/tramos.json', 'utf8')).map((t) => [t.id, t.lengthM]).sort((a, b) => b[1] - a[1]);
+  const out = 'src/data/stages/sprints.json';
+  const [stages, before] = ['src/data/stages/tramos.json', out].map((f) => JSON.parse(readFileSync(f, 'utf8')));
+  const ids = stages.filter((t) => !before.some((p) => p.base === t.id)).sort((a, b) => b.lengthM - a.lengthM);
   const groups = [[], [], [], []];
-  ids.forEach(([id], i) => groups[i % 8 < 4 ? i % 4 : 3 - (i % 4)].push(id));
-  const all = (await Promise.all(groups.map((g) => new Promise((ok, no) => {
+  ids.forEach(({ id }, i) => groups[i % 8 < 4 ? i % 4 : 3 - (i % 4)].push(id));
+  const fresh = (await Promise.all(groups.filter((g) => g.length).map((g) => new Promise((ok, no) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: g });
     w.on('message', ok);
     w.on('error', no);
   })))).flat();
-  const order = JSON.parse(readFileSync('src/data/stages/tramos.json', 'utf8')).map((t) => t.id);
-  all.sort((a, b) => order.indexOf(a.base) - order.indexOf(b.base) || a.from - b.from);
-  writeFileSync('src/data/stages/sprints.json', `[\n${all.map((p) => `  ${JSON.stringify(p)}`).join(',\n')}\n]\n`);
-  // Mientras no esté aplicada en ningún servidor se puede regenerar; después, los cambios van en otra migración.
-  writeFileSync('supabase/migrations/20261231000400_tramos_cortos.sql', `-- Tramos cortos de las ligas. Los genera scripts/sprints.mjs; tests/catalog.test.ts comprueba que coinciden con el juego.
-insert into public.sprints (id, stage_id, length_m, splits, ref_ms) values\n${all.map((p) => `  ('${p.id}', '${p.base}', ${p.lengthM}, 3, ${Math.round(p.refS * 1000)})`).join(',\n')};\n`);
-  console.log(all.length, 'tramos cortos', Math.min(...all.map((p) => p.refS)), '-', Math.max(...all.map((p) => p.refS)), 's');
+  const order = stages.map((t) => t.id);
+  const sorted = (l) => l.sort((a, b) => order.indexOf(a.base) - order.indexOf(b.base) || a.from - b.from);
+  writeFileSync(out, `[\n${sorted([...before, ...fresh]).map((p) => `  ${JSON.stringify(p)}`).join(',\n')}\n]\n`);
+  // Lo que hay que llevar a una migración nueva; tests/catalog.test.ts comprueba que coincide con el juego.
+  console.log(`insert into public.sprints (id, stage_id, length_m, splits, ref_ms) values\n${sorted(fresh).map((p) => `  ('${p.id}', '${p.base}', ${p.lengthM}, 3, ${Math.round(p.refS * 1000)})`).join(',\n')};`);
 } else {
   parentPort.postMessage(await measure(workerData));
 }

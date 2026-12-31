@@ -24,7 +24,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = f'{ROOT}/public/stages'
 RUN_IN, RUN_OUT = 30.0, 110.0
 # Relieve lejano: separación de la malla en metros y lado de la imagen.
-FONDO = {'gran-canaria': (220.0, 1024), 'tenerife': (330.0, 1024), 'la-palma': (200.0, 896), 'lanzarote': (220.0, 896)}
+FONDO = {'gran-canaria': (220.0, 1024), 'tenerife': (330.0, 1024), 'la-palma': (200.0, 896), 'lanzarote': (220.0, 896),
+         'fuerteventura': (330.0, 1024), 'la-gomera': (180.0, 896), 'el-hierro': (180.0, 896)}
 LEJOS = {'tenerife': 650.0}
 
 
@@ -62,7 +63,7 @@ class Isla:
         log('isla', name)
         self.dem = Dem(work, self.cfg['dem'])
         self.red = Red(work, name, self.dem)
-        self.sat = Satelite(self.cfg['escenas'])
+        self.sat = Satelite(self.cfg['escenas'], self.cfg.get('nubes', False))
         self.buildings = overture(work, name, 'buildings', 'building', ['geometry', 'height', 'num_floors'])
         self.fondo(work)
 

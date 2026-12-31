@@ -51,11 +51,11 @@ export function native(props: Prop[], isla: string, humidAt: (s: number) => numb
   const swap = (p: Prop): PropKind => {
     const odd = p.variant % 2 === 1;
     if (p.kind === 'laurel') return humidAt(p.s) > 0.45 ? 'laurel' : 'arbol';
-    if (isla === 'lanzarote') {
+    if (isla === 'lanzarote' || isla === 'fuerteventura') {
       if (p.kind === 'cardon') return odd ? 'tunera' : 'aulaga';
       if (p.kind === 'brezo' || p.kind === 'retama' || p.kind === 'arbusto') return p.variant ? 'aulaga' : 'tabaiba';
     }
-    if (isla === 'la-palma' && p.kind === 'cardon') return odd ? 'tabaiba' : 'tunera';
+    if ((isla === 'la-palma' || isla === 'el-hierro') && p.kind === 'cardon') return odd ? 'tabaiba' : 'tunera';
     if (p.kind === 'arbusto' && odd && humidAt(p.s) < 0.2) return 'tabaiba';
     if (p.kind === 'brezo' && humidAt(p.s) < 0.2) return 'tabaiba';
     return p.kind;
