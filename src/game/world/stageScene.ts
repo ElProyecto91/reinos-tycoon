@@ -92,8 +92,10 @@ export function buildStageScene(data: StageData, assets: StageAssets, quality: Q
       const d = quality.drawDistance;
       for (const s of sectors) {
         const dist = Math.hypot(s.x - camera.x, s.z - camera.z) - s.r;
-        const visible = dist < d * s.reach * (s.scenery ? reach : 1);
-        const close = dist < (s.detail ?? detail * reach);
+        // Margen del 4 % para el que ya se ve: en el límite no aparece y desaparece.
+        const shown = s.near.visible || !!s.far?.visible;
+        const visible = dist < d * s.reach * (s.scenery ? reach : 1) * (shown ? 1.04 : 1);
+        const close = dist < (s.detail ?? detail * reach) * (s.far && s.near.visible ? 1.06 : 1);
         s.near.visible = visible && (!s.far || close);
         if (s.far) s.far.visible = visible && !close;
       }

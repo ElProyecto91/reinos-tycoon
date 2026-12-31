@@ -1,23 +1,56 @@
 // Prueba de humo en Chromium real: táctil, teclado, pausa, meta y modo sin conexión.
 // Uso: npm run build && npm run e2e   (capturas en screenshots/tmp/)
+// Para ir más rápido, en dos procesos: PARTE=movil npm run e2e y PARTE=escritorio npm run e2e
 import { mkdirSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, normalize } from 'node:path';
 import { chromium, devices } from 'playwright';
 
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
-const base = 'http://localhost:4174/';
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4174', '--strictPort'], { stdio: 'ignore' });
-for (let i = 0; i < 100; i++) {
-  if (await fetch(base).then((r) => r.ok).catch(() => false)) break;
-  await new Promise((r) => setTimeout(r, 200));
+const part = process.env.PARTE;
+const port = part === 'movil' ? '4175' : '4174';
+const base = `http://localhost:${port}/`;
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', wasm: 'application/wasm' };
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, base).pathname));
+  const file = await readFile(join('dist', path === '/' ? 'index.html' : path)).catch(() => null);
+  res.writeHead(file ? 200 : 404, { 'content-type': TYPES[path.split('.').pop()] ?? (path === '/' ? 'text/html' : 'application/octet-stream') }).end(file);
+}).listen(Number(port));
+/** Mira cada fotograma justo antes de que se pinte, mientras cambia el tamaño de la pantalla, y cuenta los vacíos. */
+async function blankFrames(page) {
+  await page.evaluate(() => {
+    const tiny = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true });
+    const tick = document.body.appendChild(document.createElement('div'));
+    tick.style.cssText = 'position:fixed;height:1px;width:1px;opacity:0';
+    window.__seen = [];
+    new ResizeObserver(() => {
+      const game = document.querySelector('canvas');
+      tiny.clearRect(0, 0, 8, 8);
+      tiny.drawImage(game, 0, 0, 8, 8);
+      window.__seen.push(tiny.getImageData(0, 0, 8, 8).data.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0));
+    }).observe(tick);
+    let n = 0;
+    const loop = () => { tick.style.width = `${1 + (n++ % 2)}px`; requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
+  const { width, height } = page.viewportSize();
+  for (const less of [30, 0]) {
+    await page.setViewportSize({ width, height: height - less });
+    await page.evaluate(() => { window.__from = window.__seen.length; });
+    await page.waitForFunction(() => window.__seen.length > window.__from + 4, null, { timeout: 30000 });
+  }
+  const seen = await page.evaluate(() => window.__seen);
+  // Un fotograma vacío antes del primero dibujado no cuenta: el lienzo aún no se ha pintado tras empezar a mirar.
+  return seen.slice(1).filter((v) => v === 0).length;
 }
 const assert = (c, m) => { if (!c) throw new Error('FALLO: ' + m); console.log('OK', m); };
 
 await (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
-  for (const [name, dev] of [['movil-horizontal', 'Pixel 7 landscape'], ['movil-vertical', 'Pixel 7']]) {
+  if (part !== 'escritorio') for (const [name, dev] of [['movil-horizontal', 'Pixel 7 landscape'], ['movil-vertical', 'Pixel 7']]) {
     const ctx = await browser.newContext({ ...devices[dev] });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
@@ -40,7 +73,12 @@ await (async () => {
     assert(speed > 20, `${name}: el botón táctil acelera (${speed} km/h)`);
     await page.screenshot({ path: out + name + '-carrera.png' });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert(await blankFrames(page) === 0, `${name}: cambiar el tamaño de la pantalla no deja ningún fotograma en negro`);
     await ctx.close();
+  }
+  if (part === 'movil') {
+    assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
+    return browser.close();
   }
   // Escritorio: teclado, pausa, meta y funcionamiento sin conexión.
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -119,5 +157,5 @@ await (async () => {
   assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
   await browser.close();
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });
-server.kill();
+server.close();
 process.exit();

@@ -21,6 +21,7 @@ const GRADE = {
       vec3 col = vec3(0.0);
       for (int i = 0; i < 6; i++) col += texture2D(tDiffuse, vUv - dir * amt * float(i) / 5.0).rgb;
       col /= 6.0;
+      if (!(dot(col, vec3(1.0)) < 1e4)) col = vec3(1.0);
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, 1.08);
       col = 0.18 * pow(max(col, vec3(0.0)) / 0.18, vec3(1.05)); // contraste sin perder detalle en lo oscuro
@@ -68,12 +69,13 @@ export class SceneRenderer {
   }
 
   setPixelRatio(ratio: number) {
-    this.ratio = ratio;
-    this.gl.setPixelRatio(ratio);
+    this.ratio = ratio; // se aplica en `resize`, para no reservar el lienzo dos veces
   }
 
   resize(w: number, h: number) {
-    this.gl.setSize(w, h, false);
+    if (this.gl.getPixelRatio() !== this.ratio) this.gl.setPixelRatio(this.ratio);
+    const size = this.gl.getSize(new THREE.Vector2());
+    if (size.x !== w || size.y !== h) this.gl.setSize(w, h, false);
     this.composer?.setPixelRatio(this.ratio);
     this.composer?.setSize(w, h);
     if (this.grade) this.grade.uniforms.aspect.value = w / h;
@@ -89,10 +91,12 @@ export class SceneRenderer {
     // Primero lo cercano y después el cielo y las montañas, en una franja de profundidad propia:
     // así solo se pintan los píxeles del fondo que se van a ver.
     const ctx = this.gl.getContext();
-    this.gl.autoClear = false;
-    this.gl.clear();
+    // El borrado lo hace el primer dibujado, después de las sombras: cambiar de destino con la pantalla
+    // a medias obliga a los móviles a guardarla y recuperarla.
+    this.gl.autoClear = true;
     ctx.depthRange(0, 0.98);
     this.gl.render(scene, camera);
+    this.gl.autoClear = false;
     ctx.depthRange(0.98, 1);
     this.gl.render(backdrop.scene, backdrop.camera);
     ctx.depthRange(0, 0.98);

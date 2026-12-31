@@ -111,6 +111,10 @@ export class Game {
   private readonly curPos = new THREE.Vector3();
   private readonly curQuat = new THREE.Quaternion();
   private resizeObserver?: ResizeObserver;
+  /** Cambiar el tamaño borra el lienzo: solo se hace justo antes de dibujar (si no, un fotograma sale en negro). */
+  private stale = false;
+  /** Alcance del decorado que se ve; sigue poco a poco al que pide el ajuste automático. */
+  private reach = 1;
   private governor!: Governor;
   private readonly cleanups: (() => void)[] = [];
 
@@ -180,7 +184,7 @@ export class Game {
       this.lost = false;
       useHud.setState({ contextLost: false });
     });
-    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver = new ResizeObserver(() => (this.stale = true));
     this.resizeObserver.observe(this.canvas);
     this.resize();
 
@@ -328,6 +332,7 @@ export class Game {
   }
 
   private resize() {
+    this.stale = false;
     const w = this.canvas.clientWidth || 1;
     const h = this.canvas.clientHeight || 1;
     this.chase.resize(w / h);
@@ -499,8 +504,9 @@ export class Game {
       if (steps === MAX_STEPS) this.accumulator = 0;
       this.replayTime = this.sim.session.phase === 'countdown' ? 0 : this.replayTime + steps * STEP;
     }
-    this.render(dt, now, input);
     this.adapt(real);
+    if (this.stale) this.resize();
+    this.render(dt, now, input);
   };
 
   /** Avanza el plano de meta y, cuando termina, enseña los resultados. */
@@ -574,7 +580,8 @@ export class Game {
         const local = v.wheels[n].local;
         w.position.set(local.x * WHEEL_OUT, local.y - 0.22, local.z);
       });
-      g.group.visible = g.group.position.distanceTo(pos) > 3.5;
+      // Con margen entre aparecer y desaparecer: a la misma altura no parpadea.
+      g.group.visible = g.group.position.distanceTo(pos) > (g.group.visible ? 3.2 : 5);
     }
 
     const lv = v.body.linvel();
@@ -584,7 +591,9 @@ export class Game {
     crowdFocus.value.copy(pos);
     const frozen = this.paused || this.replay?.playing === false;
     if (!frozen) this.clock += dt * (this.replay?.speed ?? 1);
-    this.stage.update(this.chase.camera.position, this.clock, this.governor.detail.reach);
+    const reach = this.governor.detail.reach;
+    this.reach += Math.min(dt * 0.08, Math.max(-dt * 0.08, reach - this.reach));
+    this.stage.update(this.chase.camera.position, this.clock, this.reach);
     this.rain?.update(this.clock, this.chase.camera.position, new THREE.Vector3(lv.x, lv.y, lv.z), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat));
     this.effects.update(frozen ? 0 : dt * (this.replay?.speed ?? 1), v, pos, quat, !frozen);
     this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene, Math.abs(v.speed));
@@ -673,7 +682,7 @@ export class Game {
     const { ratio } = this.governor.detail;
     if (ratio === this.renderer.pixelRatio) return;
     this.renderer.setPixelRatio(ratio);
-    this.resize();
+    this.stale = true;
   }
 
   dispose() {
