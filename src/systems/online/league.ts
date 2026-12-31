@@ -67,6 +67,14 @@ export const cancelLeague = (league: string) => rpc('cancel_league', { p_league:
 export const setActive = (league: string, user: string, active: boolean) => rpc('league_set_active', { p_league: league, p_user: user, p_active: active });
 export const leagueState = (league: string) => rpc<LeagueState>('league_state', { p_league: league });
 export const leagueDay = (day: string) => rpc<DayResult>('league_day', { p_day: day });
+export interface DayReplay {
+  day: { n: number; sprint_id: string; condition: Condition; hour: Hour; closed: boolean };
+  runs: { user_id: string; name: string; car_id: string; total_ms: number | null; data: string; look: unknown }[];
+  /** Quien aún no tiene ningún recorrido guardado. */
+  missing: string[];
+}
+/** Todos los recorridos de una jornada. El servidor solo los da a quien ya ha gastado sus intentos, o con el día cerrado. */
+export const leagueReplay = (day: string) => rpc<DayReplay>('league_replay', { p_day: day });
 export const leagueStart = (day: string, car: string, tyre: Tyre) => rpc<Grant>('league_start', { p_day: day, p_car: car, p_tyre: tyre });
 export const leagueDrop = (day: string) => rpc('league_drop', { p_day: day });
 export const leagueRepair = (league: string, car: string, parts: Part[]) => rpc<string>('league_repair', { p_league: league, p_car: car, p_parts: parts });

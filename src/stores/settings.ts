@@ -62,6 +62,15 @@ export const DEFAULT_LOOKS: Record<string, CarLook> = {
   'citroem-saxo-n2': { body: '#f2c21b', accent: '#14233f', rims: '#f1f1ee', livery: 'diagonal', number: 34 },
   'subaro-impresa-n4': { body: '#173f96', accent: '#f0c419', rims: '#c9a227', livery: 'diagonal', number: 15 },
   'mitsubichi-evo-n4': { body: '#e6e7e6', accent: '#d2231a', rims: '#eceff1', livery: 'bicolor', number: 9 },
+  'peugiot-106-a': { body: '#efefec', accent: '#c8261b', rims: '#eceff1', livery: 'diagonal', number: 28 },
+  'susuki-zwift-n2': { body: '#f2c21b', accent: '#c8261b', rims: '#eceff1', livery: 'olas', number: 41 },
+  'renolt-klio-r3': { body: '#f0c419', accent: '#14171b', rims: '#1f2328', livery: 'bicolor', number: 18 },
+  'fort-fiexta-r2': { body: '#f3f3ef', accent: '#1657a8', rims: '#eceff1', livery: 'diagonal', number: 5 },
+  'fort-fokus-wrc': { body: '#1d4fa3', accent: '#e9ecef', rims: '#eceff1', livery: 'volcan', number: 4 },
+  'folkswagen-golz-gti': { body: '#b3201b', accent: '#f1f1ee', rims: '#d9dde2', livery: 'franjas', number: 52 },
+  'fort-siera-cosword': { body: '#eceeee', accent: '#1f4f9a', rims: '#d9dde2', livery: 'franjas', number: 12 },
+  'opol-manda-400': { body: '#f1f0ea', accent: '#e8b417', rims: '#c9a227', livery: 'bicolor', number: 16 },
+  'bmv-m3-e36': { body: '#d9dde2', accent: '#7a1f8c', rims: '#1f2328', livery: 'diagonal', number: 24 },
 };
 
 export const DEFAULT_PLAYER = 'Piloto';

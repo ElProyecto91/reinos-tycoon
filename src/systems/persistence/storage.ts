@@ -58,6 +58,8 @@ export interface PendingReplay {
   userId: string;
   data: string;
   look: Look;
+  /** De una jornada de liga: se ve con las de los demás. */
+  league?: boolean;
 }
 
 /** Piloto contra el que se corre: su fantasma sustituye al propio. */
@@ -71,7 +73,7 @@ export interface Rival {
 
 const PREFIX = 'rc:v1:';
 const MAX_RECORDS = 400;
-const MAX_REPLAYS = 3;
+const MAX_REPLAYS = 5;
 
 export function memoryStore(): KeyValue {
   const m = new Map<string, string>();

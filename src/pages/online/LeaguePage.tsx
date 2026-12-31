@@ -137,6 +137,16 @@ function Vote({ state, today, reload }: { state: api.LeagueState; today: api.Lea
   );
 }
 
+/** Repetición con todos los participantes. Solo aparece cuando ya no se puede sacar ventaja de ella. */
+function Together({ day, waiting }: { day: string; waiting: number }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <Button className="!py-2" onClick={() => { enterFullscreen(); go(`jornada/${day}`); }}>Ver a todos a la vez</Button>
+      {waiting > 0 && <p className="text-xs text-white/55">{waiting === 1 ? 'Falta 1 piloto por acabar' : `Faltan ${waiting} pilotos por acabar`}: saldrá con lo que lleve corrido. No cuentes por dónde pasan los demás.</p>}
+    </div>
+  );
+}
+
 function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueState; today: api.LeagueDay; now: number; reload: () => void; openWorkshop: () => void }) {
   const { userId } = useOnline();
   const { league } = state;
@@ -219,6 +229,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
               </>
             )}
             {entry && left <= 0 && !open && <p className="text-sm text-emerald-400">Has completado tus tres intentos. {best !== null && `Tu mejor tiempo es ${time(best)}.`}</p>}
+            {entry?.done && <Together day={today.id} waiting={state.today!.players.filter((p) => !p.done).length} />}
           </div>
         </Panel>
         <Sectors runs={runs} me={userId} />
@@ -338,7 +349,7 @@ function Calendar({ state }: { state: api.LeagueState }) {
         </ol>
       </Panel>
       <div className="grid gap-4">
-        {chosen && <Panel><h2 className="race-title mb-2 text-2xl">Final · jornada {chosen.n}</h2><Problem text={error} retry={reload} />{!data && !error ? <Loading /> : <Ranking rows={data?.ranking ?? []} final me={userId} />}</Panel>}
+        {chosen && <Panel><h2 className="race-title mb-2 text-2xl">Final · jornada {chosen.n}</h2><Problem text={error} retry={reload} />{!data && !error ? <Loading /> : <Ranking rows={data?.ranking ?? []} final me={userId} />}{!!data?.attempts.length && <Together day={chosen.id} waiting={0} />}</Panel>}
         <Panel>
           <h2 className="race-title mb-2 text-2xl">Reglas</h2>
           <ul className="grid list-disc gap-1.5 pl-5 text-sm text-white/75">

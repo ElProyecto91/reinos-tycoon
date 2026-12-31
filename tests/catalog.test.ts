@@ -13,7 +13,10 @@ const sql = readFileSync('supabase/migrations/20261230000300_catalogo.sql', 'utf
 
 describe('el catálogo de la base de datos coincide con el juego', () => {
   it('coches', () => {
-    for (const c of CARS) expect(sql).toContain(`('${c.id}', '${c.name}', '${c.category}', ${c.gears.at(-1)})`);
+    const later = readFileSync('supabase/migrations/20261231000800_repeticion_conjunta.sql', 'utf8');
+    // Los siete primeros van en el catálogo; los demás llegaron después, ya con su columna de turbo.
+    for (const c of CARS.slice(0, 7)) expect(sql).toContain(`('${c.id}', '${c.name}', '${c.category}', ${c.gears.at(-1)})`);
+    for (const c of CARS.slice(7)) expect(later).toContain(`('${c.id}', '${c.name}', '${c.category}', ${c.gears.at(-1)}, ${c.turbo})`);
   });
 
   it('tramos construidos: longitud y número de parciales', () => {
@@ -47,7 +50,7 @@ describe('el catálogo de la base de datos coincide con el juego', () => {
     for (const u of UPGRADES) expect(own).toContain(`'${u.id}'`);
     expect(own).toContain(`array[${VITAL.map((p) => `'${p}'`).join(',')}]`);
     expect(own).toContain(`'roto' then ${RETIRE.roto!.limit} when c ->> 'retire' = 'critico' then ${RETIRE.critico!.limit} end`);
-    const free = CARS.filter((c) => !c.turbo).map((c) => `'${c.id}'`).join(', ');
+    const free = CARS.slice(0, 7).filter((c) => !c.turbo).map((c) => `'${c.id}'`).join(', ');
     expect(own).toContain(`set turbo = false where id in (${free})`);
   });
 });

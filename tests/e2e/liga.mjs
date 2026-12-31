@@ -333,6 +333,28 @@ try {
     await button(b, 'Volver a la liga').click();
     await b.getByText(/Has completado tus tres intentos/).waitFor();
     ok(!(await button(b, /Correr intento/).count()), 'el tercero termina sin red, se envía al volver y no hay cuarto');
+
+    const day = db.sql(`select id from public.league_days where n = 1`).trim();
+    await until(() => db.sql(`select count(*) from public.league_replays`).trim() === '1', 30);
+    ok(true, 'la mejor de sus vueltas queda guardada para la repetición de todos');
+    for (const ms of [51890, 52110, 54020]) quick(3, 1, 'skoba-favia-r2', ms);
+    db.sql(`insert into public.league_replays (attempt_id, data, look) select x.id, r.data, r.look from public.league_replays r,
+      (select id from public.league_attempts where car_id = 'skoba-favia-r2' order by total_ms limit 1) x`);
+    await reopen(a, `jornada/${day}`);
+    await a.getByText(/se abre cuando gastes tus tres intentos/).waitFor();
+    ok(true, 'quien aún no ha gastado los suyos no puede verla');
+    await reopen(b, league);
+    await button(b, 'Ver a todos a la vez').click();
+    const board = b.getByRole('list', { name: 'Seguir a' });
+    await board.getByRole('button').nth(1).waitFor({ timeout: 90000 });
+    ok((await board.getByRole('button').count()) === 2 && (await board.getByRole('button', { pressed: true }).textContent()).includes('Nira'), 'salen los dos a la vez y empieza siguiendo a quien la mira');
+    await board.getByText('Sin repetición: Dácil').waitFor();
+    await board.getByRole('button', { pressed: false }).dispatchEvent('click');
+    await b.waitForFunction(() => document.querySelector('ol [aria-pressed=true]')?.textContent.includes('Yeray'));
+    await button(b, 'Helicóptero').dispatchEvent('click');
+    await b.waitForTimeout(3000);
+    await b.screenshot({ path: `${out}liga-todos.png`, timeout: 90000 });
+    ok(true, 'tocar un nombre lleva la cámara a su coche');
   } else {
     for (const ms of [54210, 53050, 55500]) quick(2, 1, 'peugiot-208-r4', ms, '{"frenos_del":35}');
     quick(1, 1, 'toyoda-yariz-r2', 51240, '{"motor":44,"suspension_del":81,"direccion":28,"radiador":57,"carroceria":63}');

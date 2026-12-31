@@ -22,6 +22,7 @@ import { CopilotVoice } from '../copiloto/voice';
 import { Director, REPLAY_CAMERAS, type ReplayCamera } from '../cameras/director';
 import { pack, unpack } from '../replay/pack';
 import { ReplayPath } from '../replay/path';
+import { Field, standings, type Entrant } from '../replay/field';
 import { loadStage } from '../stages/files';
 import type { Condition } from '../physics/surfaces';
 import type { Hour } from '../world/hours';
@@ -55,7 +56,7 @@ export interface GameOptions {
   /** Intento de campeonato: fija coche, carretera y neumáticos, y no se puede repetir. */
   official?: OfficialAttempt | null;
   /** Solo ver una carrera grabada, propia o de otro piloto. */
-  replay?: { data: string; carId: string; look: CarLook; condition: Condition; hour: Hour } | null;
+  replay?: { data: string; carId: string; look: CarLook; condition: Condition; hour: Hour; /** Una jornada de liga entera: todos a la vez, y a quién se sigue al empezar. */ field?: Entrant[]; follow?: string } | null;
 }
 
 /** Segundos de plano de meta antes de enseñar los resultados. */
@@ -86,7 +87,10 @@ export class Game {
   private dented = false;
   private ghost: { data: Ghost; path: ReplayPath; mesh: CarMesh; name: string | null } | null = null;
   private director!: Director;
-  private replay: { path: ReplayPath; time: number; speed: number; playing: boolean; camera: ReplayCamera } | null = null;
+  private replay: { path: ReplayPath; duration: number; time: number; speed: number; playing: boolean; camera: ReplayCamera; /** Velocidad del coche en ese momento (m/s), también en pausa. */ pace: number } | null = null;
+  /** Los demás coches de una repetición conjunta, y a quién sigue la cámara. */
+  private field: Field | null = null;
+  private followed = '';
   /** Llegada: segundos desde que cruzó la meta y resultado que falta por enseñar. */
   private arrival: { time: number; result: NonNullable<ReturnType<typeof useHud.getState>['result']> | null } | null = null;
   /** El plano de presentación solo se ve la primera vez: al reiniciar se quiere correr ya. */
@@ -164,6 +168,7 @@ export class Game {
     const ghost = rival?.ghost ?? (s.ghost && !replay && !this.options.demo ? storage.ghost(def.id, s.condition) : null);
     const run = ghost && (await unpack(ghost.replay).catch(() => ''));
     const film = replay && (await unpack(replay.data).catch(() => ''));
+    const mates = await Promise.all((replay?.field ?? []).map(async (e) => ({ ...e, data: await unpack(e.data).catch(() => '') })));
     if (this.disposed) return;
     this.buildScene();
     this.director = new Director(this.chase.camera, this.data);
@@ -206,6 +211,10 @@ export class Game {
       if (!film) throw new Error('repetición vacía');
       this.sim.step(); // deja listas las consultas de suelo
       this.film = film;
+      if (mates.length) {
+        this.field = new Field(mates, this.data.track, this.scene, this.effectScene, this.quality.name === 'bajo' ? 0.5 : 1);
+        this.followed = this.field.get(replay.follow ?? '')?.id ?? this.field.runs[0]?.id ?? '';
+      }
       this.playReplay();
     }
     this.syncTransforms(true);
@@ -233,9 +242,9 @@ export class Game {
 
   /** Empieza la repetición de la carrera que se acaba de correr (o de la que se ha pedido ver). */
   playReplay() {
-    const path = new ReplayPath((this.film ||= this.sim.recorder.encode()), this.data.track);
+    const path = this.field?.get(this.followed)?.path ?? new ReplayPath((this.film ||= this.sim.recorder.encode()), this.data.track);
     if (path.frames.length < 2) return;
-    this.replay = { path, time: 0, speed: 1, playing: true, camera: 'tv' };
+    this.replay = { path, duration: this.field?.duration ?? path.duration, time: 0, speed: 1, playing: true, camera: 'tv', pace: 0 };
     this.arrival = null;
     this.message = null;
     this.voice.stop();
@@ -245,22 +254,46 @@ export class Game {
     this.last = performance.now();
   }
 
-  replayControl(patch: { time?: number; speed?: number; playing?: boolean; camera?: ReplayCamera }) {
+  replayControl(patch: { time?: number; speed?: number; playing?: boolean; camera?: ReplayCamera; follow?: string }) {
     const r = this.replay;
     if (!r) return;
+    if (patch.follow !== undefined) return this.follow(patch.follow);
     if (patch.time !== undefined) {
       this.effects.reset();
       this.director.cut();
       this.chase.reset();
-    } else if (patch.playing && r.time >= r.path.duration) r.time = 0;
+    } else if (patch.playing && r.time >= r.duration) r.time = 0;
     Object.assign(r, patch);
-    r.time = Math.min(r.path.duration, Math.max(0, r.time));
+    r.time = Math.min(r.duration, Math.max(0, r.time));
+  }
+
+  /** La cámara, el sonido y el polvo pasan a otro coche, como un corte de realización. */
+  private follow(id: string) {
+    const to = this.field?.get(id);
+    if (!to || !this.replay || id === this.followed) return;
+    this.followed = id;
+    this.replay.path = to.path;
+    this.carSpec = getCar(to.carId);
+    const { config } = this.sim;
+    this.sim.dispose();
+    this.sim = new Simulation({ ...config, car: this.carSpec });
+    this.sim.step();
+    this.scene.remove(this.car.group);
+    const old = this.car;
+    this.newCar();
+    this.headlights?.attach(this.car.group);
+    old.dispose();
+    this.audio.car = this.carSpec;
+    this.effects.reset();
+    this.director.cut();
+    this.chase.reset();
+    this.last = performance.now();
   }
 
   /** Vuelve de la repetición a los resultados. */
   endReplay() {
     if (!this.replay || this.options.replay) return;
-    this.replayControl({ time: this.replay.path.duration, playing: false });
+    this.replayControl({ time: this.replay.duration, playing: false });
     this.stepReplay(0); // el coche vuelve a donde se paró
     this.replay = null;
     this.arrival = { time: FINISH_SHOT, result: null };
@@ -278,7 +311,7 @@ export class Game {
   private look() {
     const { replay, official } = this.options;
     // En una liga mandan los detalles comprados en ella; fuera, los ganados jugando.
-    return replay?.look ?? { ...crewLook(this.settings, this.carSpec.id), ...(official?.league && { extras: official.extras }) };
+    return this.field?.get(this.followed)?.look ?? replay?.look ?? { ...crewLook(this.settings, this.carSpec.id), ...(official?.league && { extras: official.extras }) };
   }
 
   private newCar() {
@@ -490,7 +523,7 @@ export class Game {
     const { record } = outcome;
     void pack(recorded).then((data) => {
       storage.shrinkGhost(stageId, s.condition, record.id, data);
-      if (online && !official?.league && record.status !== 'no_valido') storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look() });
+      if (online && (record.status !== 'no_valido' || retired)) storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look(), ...(official?.league && { league: true }) });
       if (online) void syncPending(record);
     });
   }
@@ -551,13 +584,14 @@ export class Game {
   private stepReplay(dt: number): { throttle: number; brake: number } {
     const r = this.replay!;
     const step = r.playing ? dt * r.speed : 0;
-    r.time = Math.min(r.path.duration, r.time + step);
-    if (r.time >= r.path.duration) r.playing = false;
+    r.time = Math.min(r.duration, r.time + step);
+    if (r.time >= r.duration) r.playing = false;
     const vel = new THREE.Vector3();
     const next = new THREE.Vector3();
     const later = new THREE.Quaternion();
     r.path.sample(r.time + 0.05, next, later);
     r.path.sample(r.time, this.curPos, this.curQuat, vel);
+    r.pace = vel.length();
     this.sim.follow(r.path.distanceAt(r.time));
     // Giro en el mundo: lo que falta para la orientación de dentro de 50 ms.
     const turn = later.multiply(this.curQuat.clone().invert());
@@ -618,6 +652,7 @@ export class Game {
     const lv = v.body.linvel();
     this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(x, z));
     this.direct(dt, pos, quat, new THREE.Vector3(lv.x, lv.y, lv.z));
+    if (this.replay) this.field?.update(this.replay.time, this.followed, this.chase.camera);
     this.placeSun(pos);
     if (this.stage.atmosphere.mist) {
       const fog = this.scene.fog as THREE.FogExp2;
@@ -717,7 +752,8 @@ export class Game {
     const race = s.phase === 'running' && this.ghost ? this.ghost.path.timeAt(at) : null;
     if (race !== null) this.delta = s.driveTime - race;
     useHud.setState({
-      replay: r && { time: r.time, duration: r.path.duration, playing: r.playing, speed: r.speed, camera: r.camera },
+      replay: r && { time: r.time, duration: r.duration, playing: r.playing, speed: r.speed, camera: r.camera },
+      field: r && this.field && { rows: standings(this.field.runs, r.time), followed: this.followed },
       rival: this.ghost?.name ?? null,
       phase: r ? 'running' : s.phase,
       x: this.curPos.x,
@@ -725,7 +761,7 @@ export class Game {
       countdown: s.countdown,
       time: r ? r.time : s.driveTime,
       penalty: r ? 0 : s.penaltyTime,
-      speed: Math.abs(v.speed) * 3.6,
+      speed: (r ? r.pace : Math.abs(v.speed)) * 3.6,
       gear: v.gear,
       rpm: v.rpm,
       boost: this.carSpec.turbo ? v.boost : 0,
@@ -780,6 +816,7 @@ export class Game {
     this.scene.environment?.dispose();
     this.car?.dispose();
     this.ghost?.mesh.dispose();
+    this.field?.dispose();
     this.sim?.dispose();
     this.renderer?.dispose();
   }

@@ -54,10 +54,10 @@ describe('envío de tiempos', () => {
   it('las repeticiones pendientes se limitan y el rival solo sale en su tramo', () => {
     const s = new GameStorage(memoryStore());
     const look = safeLook({}, 'peugiot-208-r4');
-    for (const id of ['1', '2', '3', '4']) s.keepReplay({ id, remoteId: id, userId: 'u', data: 'x', look });
-    expect(s.replays().map((r) => r.id)).toEqual(['2', '3', '4']);
+    for (const id of ['0', '1', '2', '3', '4', '5']) s.keepReplay({ id, remoteId: id, userId: 'u', data: 'x', look });
+    expect(s.replays().map((r) => r.id)).toEqual(['1', '2', '3', '4', '5']);
     s.dropReplay('3');
-    expect(s.replays().map((r) => r.id)).toEqual(['2', '4']);
+    expect(s.replays().map((r) => r.id)).toEqual(['1', '2', '4', '5']);
     s.setRival({ stageId: 'moya-galdar', condition: 'seco', name: 'Nira', look, ghost: { attemptId: 'a', carId: 'peugiot-208-r4', total: 1, splits: [1], replay: '' } });
     expect(s.rival('moya-galdar', 'seco')?.name).toBe('Nira');
     expect(s.rival('moya-galdar', 'mojado')).toBeNull();

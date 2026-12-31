@@ -26,6 +26,8 @@ export interface CarMesh {
   setDirt(amount: number, color?: THREE.Color): void;
   /** Hunde la chapa en un punto (ejes del coche, origen en el centro de gravedad). */
   dent(x: number, z: number, dx: number, dz: number, depth: number): void;
+  /** Deja ver a través del coche con una trama (1 = entero). Solo en los que acompañan en una repetición. */
+  fade(amount: number): void;
   dispose(): void;
 }
 
@@ -135,8 +137,8 @@ function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone:
   }, () => undefined);
 }
 
-/** Modelo 3D procedural, con origen en el centro de gravedad. */
-export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detail = 1): CarMesh {
+/** Modelo 3D procedural, con origen en el centro de gravedad. `mate`: acompaña en una repetición conjunta, sin habitáculo. */
+export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detail = 1, mate = false): CarMesh {
   const def = BODIES[spec.body];
   const l = loft(def.shape);
   const group = new THREE.Group();
@@ -147,8 +149,12 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const see = ghost ? { transparent: true, opacity: 0.28, depthWrite: false } : {};
-  const std = (color: THREE.ColorRepresentation, opts: THREE.MeshPhysicalMaterialParameters = {}) =>
-    track(new THREE.MeshPhysicalMaterial({ color, roughness: 0.45, metalness: 0.2, ...see, ...opts }));
+  const veils: { m: THREE.Material; full: number }[] = [];
+  const std = (color: THREE.ColorRepresentation, opts: THREE.MeshPhysicalMaterialParameters = {}) => {
+    const m = track(new THREE.MeshPhysicalMaterial({ color, roughness: 0.45, metalness: 0.2, ...see, ...(mate && { alphaHash: true }), ...opts }));
+    veils.push({ m, full: m.opacity });
+    return m;
+  };
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = shell) => {
     const mesh = new THREE.Mesh(track(geo), m);
     mesh.position.set(x, y, z);
@@ -172,7 +178,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     lamps = atlas.lamps;
     const [map, surface, relief, glow] = atlas.textures().map(track);
     Object.assign(paint, {
-      map, alphaTest: 0.5, roughnessMap: surface, metalnessMap: surface, clearcoatMap: surface, roughness: 1, metalness: 1,
+      map, alphaTest: mate ? 0 : 0.5, roughnessMap: surface, metalnessMap: surface, clearcoatMap: surface, roughness: 1, metalness: 1,
       bumpMap: relief, bumpScale: 5, emissiveMap: glow, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1,
     });
     // Oclusión ambiental horneada en Blender para esta carrocería; hasta que llega, blanco.
@@ -182,7 +188,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
       if (disposed) return t.dispose();
       shade.value = track(t);
     }, () => undefined);
-    glass = std('#0b1013', { map, roughnessMap: surface, metalnessMap: surface, metalness: 0, roughness: 0.04, clearcoat: 0, transparent: true, opacity: 0.4, depthWrite: false, envMapIntensity: 1.5 });
+    glass = std('#0b1013', { map, roughnessMap: surface, metalnessMap: surface, metalness: 0, roughness: 0.04, clearcoat: 0, transparent: true, opacity: mate ? 0.88 : 0.4, depthWrite: false, envMapIntensity: 1.5, alphaHash: false });
     glass.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, grime);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;');
@@ -252,7 +258,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     const panes = new THREE.Mesh(skin.geometry, glass);
     panes.renderOrder = 2;
     shell.add(panes);
-    furnish(shell, def, l, look, () => disposed, track, (c) => { crew = c; });
+    if (!mate) furnish(shell, def, l, look, () => disposed, track, (c) => { crew = c; });
   }
   if (lamps.length) {
     const yellow = look.extras?.includes('faros');
@@ -397,9 +403,11 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     g.beginPath();
     g.roundRect(22, 22, 84, 212, 34);
     g.fill();
+    const blot = track(new THREE.MeshBasicMaterial({ map: track(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+    veils.push({ m: blot, full: 1 });
     const shadow = add(
       new THREE.PlaneGeometry(2.4, l.z1 - l.z0 + 0.55),
-      track(new THREE.MeshBasicMaterial({ map: track(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })),
+      blot,
       0, 0.05, (l.z0 + l.z1) / 2,
     );
     shadow.rotation.x = -Math.PI / 2;
@@ -441,7 +449,15 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   };
   for (const v of Object.values(mounts) as THREE.Vector3[]) v.add(shell.position);
 
-  return { group, wheels, mounts, setDirt, get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
+  let veil = 1;
+  const fade: CarMesh['fade'] = (amount) => {
+    if (Math.abs(amount - veil) < 0.004) return;
+    // Un coche a medio ver no debe dejar en el suelo una sombra entera.
+    if ((amount > 0.6) !== (veil > 0.6)) group.traverse((o) => { if (o !== group) o.castShadow = amount > 0.6 && !(o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial); });
+    veil = amount;
+    for (const { m, full } of veils) m.opacity = full * amount;
+  };
+  return { group, wheels, mounts, setDirt, fade, get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
     disposed = true;
     disposables.forEach((d) => d.dispose());
   } };

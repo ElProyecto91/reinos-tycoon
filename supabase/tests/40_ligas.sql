@@ -288,3 +288,46 @@ reset role;
 select test.ok(count(distinct hour) = 6, 'las ligas sortean las seis luces') from public.league_days d join public.leagues l on l.id = d.league_id where l.name like 'Cielos %';
 select test.ok(avg((hour = 'niebla')::int) between 0.03 and 0.18 and avg((hour = 'dia')::int) between 0.3 and 0.5, 'la niebla es la excepción y el día lo habitual') from public.league_days d join public.leagues l on l.id = d.league_id where l.name like 'Cielos %';
 select test.ok(count(distinct hour) >= 3, 'la primera jornada no sale siempre con la misma luz') from public.league_days d join public.leagues l on l.id = d.league_id where l.name like 'Cielos %' and d.n = 1;
+
+---------------------------------------------------------------- repetición conjunta
+insert into public.group_members (group_id, user_id) values (test.get('g5')::uuid, test.uid(504)) on conflict do nothing;
+set role authenticated;
+select test.login(501);
+select test.at('2027-05-10 10:00:00+02');
+select test.put('l', public.create_league(test.get('g5')::uuid, 'Liga en vídeo', 3, '2027-05-10', '{"garage":1,"retire":"critico"}')::text);
+select test.login(502); select public.join_league(test.get('l')::uuid, '{renolt-klio-r3}') \g /dev/null
+select test.login(503); select public.join_league(test.get('l')::uuid, '{fort-fokus-wrc}') \g /dev/null
+select test.login(504); select public.join_league(test.get('l')::uuid, '{opol-manda-400}') \g /dev/null
+select test.login(502);
+select test.lap(1, 'renolt-klio-r3', 56000) \g /dev/null
+select test.ok(public.save_league_replay(test.get('ultimo')::uuid, 'gz:AAAA', '{"body":"#ffffff"}'), 'la repetición de una vuelta de liga se guarda');
+select test.denied(format('select public.save_league_replay(%L, %L)', test.get('ultimo'), '<script>'), 'repeticion_no_valida', 'pero solo si es una repetición');
+select test.denied(format('select public.league_replay(%L)', test.day(1)), 'quedan_intentos', 'con intentos por delante no se ve la conjunta');
+select test.lap(1, 'renolt-klio-r3', 55000) \g /dev/null
+select test.ok(public.save_league_replay(test.get('ultimo')::uuid, 'gz:BBBB'), 'si mejora, sustituye a la anterior');
+select test.lap(1, 'renolt-klio-r3', 55500) \g /dev/null
+select test.ok(not public.save_league_replay(test.get('ultimo')::uuid, 'gz:CCCC'), 'y si no mejora, no');
+select test.login(503);
+select test.denied(format('select public.save_league_replay(%L, %L)', test.get('ultimo'), 'gz:AAAA'), 'sin_permiso', 'nadie guarda la repetición de otro');
+select test.denied(format('select public.league_replay(%L)', test.day(1)), 'quedan_intentos', 'que otro haya acabado no la abre');
+select test.retire(1, 'fort-fokus-wrc', '{"motor":90}') \g /dev/null
+select test.ok(public.save_league_replay(test.get('ultimo')::uuid, 'gz:DDDD'), 'quien abandona también sale');
+select test.denied('select count(*) from public.league_replays', 'permission denied', 'la tabla no se puede leer por su cuenta');
+select test.login(502);
+select test.ok((select jsonb_array_length(r -> 'runs') = 2 and r #>> '{runs,0,data}' = 'gz:BBBB' and (r #>> '{runs,0,total_ms}')::int = 55000
+  and r #>> '{runs,1,name}' = 'Yeray' and r #> '{runs,1,total_ms}' = 'null' and r -> 'missing' = '["Airam"]' and not (r #>> '{day,closed}')::boolean
+  from public.league_replay(test.day(1)) r), 'gastados los tres, se ven todos juntos: el mejor de cada uno y quién falta');
+select test.login(505);
+select test.denied(format('select public.league_replay(%L)', test.day(1)), 'sin_permiso', 'quien no es de la sala no la ve');
+select test.at('2027-05-11 00:10:00+02');
+select test.login(504);
+select test.ok(jsonb_array_length(public.league_replay(test.day(1)) -> 'runs') = 2, 'cerrado el día la ve toda la sala, haya corrido o no');
+select test.denied(format('select public.league_replay(%L)', test.day(3)), 'quedan_intentos', 'las jornadas por venir no tienen');
+select test.at('2027-06-20 10:00:00+02');
+select test.login(501);
+select test.put('l', public.create_league(test.get('g5')::uuid, 'Un mes después', 3, '2027-06-20', '{"garage":1}')::text);
+select test.login(502); select public.join_league(test.get('l')::uuid, '{renolt-klio-r3}') \g /dev/null
+select test.lap(1, 'renolt-klio-r3', 56000) \g /dev/null
+select public.save_league_replay(test.get('ultimo')::uuid, 'gz:AAAA') \g /dev/null
+reset role;
+select test.ok(count(*) = 1, 'al mes se borran las repeticiones viejas') from public.league_replays;

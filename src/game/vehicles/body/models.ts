@@ -1,15 +1,6 @@
 import { circle, line, poly, type Ink, type Pt } from './sheet';
-import { BLACK, CARBON, CHROME, SEAM, grille, lens, pane, type BodyDef } from './types';
-
-/** Sección habitual de un compacto moderno: hombro marcado y costado algo entrante. */
-const MODERN: [number, number][] = [[0, 0.93], [0.08, 0.965], [0.25, 0.975], [0.5, 0.985], [0.72, 1], [0.88, 0.99], [1, 0.945]];
-/** Sección de berlina clásica: costado casi plano. */
-const CLASSIC: [number, number][] = [[0, 0.95], [0.1, 0.985], [0.4, 1], [0.75, 0.995], [0.92, 0.975], [1, 0.94]];
-
-const RED: Ink = { c: '#8f0f0f', r: 0.08, m: 0.25, cc: 1, h: 0.56 };
-const RED_ON: Ink = { c: '#d81a14', r: 0.08, m: 0.2, cc: 1, h: 0.6, e: '#ff0000' };
-const LAMP: Ink = { c: '#23292e', r: 0.06, m: 0.7, cc: 1, h: 0.44 };
-const DRL: Ink = { c: '#ffffff', r: 0.1, m: 0, cc: 1, h: 0.62, e: '#f4f8ff' };
+import { MORE } from './more';
+import { BLACK, CARBON, CHROME, CLASSIC, DRL, LAMP, MODERN, RED, RED_ON, SEAM, grille, lens, pane, type BodyDef } from './types';
 
 /** Yaris de homologación: tres puertas, aletas muy marcadas y boca enorme. */
 const yaris: BodyDef = {
@@ -490,5 +481,5 @@ const evo: BodyDef = {
   },
 };
 
-export const BODIES = { p208, favia, yaris, m3, saxo, impreza, evo } satisfies Record<string, BodyDef>;
+export const BODIES = { p208, favia, yaris, m3, saxo, impreza, evo, ...MORE } satisfies Record<string, BodyDef>;
 export type BodyId = keyof typeof BODIES;

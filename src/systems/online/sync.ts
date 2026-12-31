@@ -59,15 +59,15 @@ async function run(extra?: AttemptRecord) {
   await uploadReplays(db, user);
 }
 
-/** Sube las repeticiones de los tiempos ya aceptados: con ellas los demás pueden correr contra su fantasma. */
+/** Sube las repeticiones de los tiempos ya aceptados: con ellas los demás corren contra su fantasma, o ven la jornada de liga con todos a la vez. */
 async function uploadReplays(db: Awaited<ReturnType<typeof supabase>>, user: string) {
   for (const r of storage.replays()) {
     if (r.userId !== user) continue;
     const attempt = storage.attempts().find((a) => a.id === r.id);
     if (attempt?.pendingSync) continue; // su tiempo aún no ha llegado
-    const accepted = attempt?.serverStatus === 'valido' || attempt?.serverStatus === 'revision';
+    const accepted = attempt?.serverStatus === 'valido' || attempt?.serverStatus === 'revision' || attempt?.serverStatus === 'abandono';
     if (accepted) {
-      const { error } = await db.rpc('save_ghost', { p_attempt: r.remoteId, p_data: r.data, p_look: r.look });
+      const { error } = await db.rpc(r.league ? 'save_league_replay' : 'save_ghost', { p_attempt: r.remoteId, p_data: r.data, p_look: r.look });
       if (error && !isFinalError(error)) return;
     }
     storage.dropReplay(r.id);

@@ -42,6 +42,7 @@ export default function App() {
   else if (page === 'preparacion' && playable) view = <Prep stageId={arg} />;
   else if (page === 'carrera' && (playable || (query.has('oficial') && SPRINTS.some((s) => s.id === arg)))) view = <Race stageId={arg} official={query.has('oficial')} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
   else if (page === 'repeticion' && arg) view = <Replay key={arg} attempt={arg} />;
+  else if (page === 'jornada' && arg) view = <Replay key={arg} day={arg} />;
   else if (page === 'clasificacion') view = <Records />;
   else if (ONLINE.includes(page)) view = <OnlinePages page={page} arg={arg} />;
   else if (page === 'logros') view = <Achievements />;

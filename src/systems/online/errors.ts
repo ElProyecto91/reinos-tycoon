@@ -41,6 +41,8 @@ const TEXTS: Record<string, string> = {
   nivel_maximo: 'Ya lo tienes al máximo.',
   limite_de_mejoras: 'Has llegado al límite de mejoras de esta fase de la liga. Subirá con las jornadas.',
   sin_creditos: 'No tienes créditos suficientes.',
+  sin_repeticiones: 'De esta jornada no hay ninguna repetición guardada. Se conservan durante un mes.',
+  quedan_intentos: 'La repetición con todos se abre cuando gastes tus tres intentos o cuando cierre la jornada.',
   faltan_intentos: 'Se podrá votar cuando todo el mundo haya completado sus tres intentos.',
 };
 

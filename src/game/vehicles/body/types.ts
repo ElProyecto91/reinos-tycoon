@@ -53,6 +53,16 @@ export const CARBON: Ink = { c: '#17191c', r: 0.38, m: 0.2, cc: 0.6, h: 0.5 };
 export const CHROME: Ink = { c: '#c9ced4', r: 0.14, m: 1, cc: 1, h: 0.56 };
 export const SEAM: Ink = { c: 'rgba(6,7,9,0.85)', h: 0.2 };
 
+/** Sección habitual de un compacto moderno: hombro marcado y costado algo entrante. */
+export const MODERN: [number, number][] = [[0, 0.93], [0.08, 0.965], [0.25, 0.975], [0.5, 0.985], [0.72, 1], [0.88, 0.99], [1, 0.945]];
+/** Sección de berlina clásica: costado casi plano. */
+export const CLASSIC: [number, number][] = [[0, 0.95], [0.1, 0.985], [0.4, 1], [0.75, 0.995], [0.92, 0.975], [1, 0.94]];
+
+export const RED: Ink = { c: '#8f0f0f', r: 0.08, m: 0.25, cc: 1, h: 0.56 };
+export const RED_ON: Ink = { c: '#d81a14', r: 0.08, m: 0.2, cc: 1, h: 0.6, e: '#ff0000' };
+export const LAMP: Ink = { c: '#23292e', r: 0.06, m: 0.7, cc: 1, h: 0.44 };
+export const DRL: Ink = { c: '#ffffff', r: 0.1, m: 0, cc: 1, h: 0.62, e: '#f4f8ff' };
+
 /** Ventana lateral: aristas inferiores dadas; la superior sigue la línea del techo. */
 export function pane(l: Loft, frontBase: number, frontTop: number, rearTop: number, rearBase: number, inset = 0.045, sill = 0.025): Pt[] {
   const pts: Pt[] = [[rearBase, l.belt(rearBase) + sill, 0.02], [frontBase, l.belt(frontBase) + sill, 0.012]];
