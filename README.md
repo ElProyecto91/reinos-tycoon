@@ -13,7 +13,7 @@ npm run build      # producción en dist/
 npm run preview    # servir dist/
 npm run check      # tipos + lint + pruebas + build
 npm run test:tramos # el piloto automático termina los 61 tramos (en tres procesos con PARTE=0/3, 1/3 y 2/3)
-npm run e2e        # prueba de humo en Chromium (requiere build y Playwright); en dos procesos con PARTE=movil y PARTE=escritorio
+npm run e2e        # prueba de humo en Chromium (requiere build y Playwright); en cuatro procesos con PARTE=movil, escritorio, subida y version
 npm run test:db    # seguridad de la base de datos (requiere PostgreSQL 15+ instalado)
 ```
 
@@ -65,6 +65,8 @@ En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coc
 **Repetición.** Al acabar, «Ver repetición» reproduce la carrera con cámaras de televisión, helicóptero o coche. En una sala se guarda la mejor de cada piloto en cada prueba, que sirve para verla o para correr contra su fantasma.
 
 **Salida.** La primera de cada sesión enseña a la tripulación entrar al coche, cerrar la puerta, ponerse casco y cinturón y repasar las notas. Se salta con cualquier tecla o toque y se quita en Ajustes.
+
+**Versiones nuevas.** Se instalan solas al abrir el juego o al volver a él desde segundo plano, nunca en mitad de una carrera ni mientras se escribe.
 
 **Idioma.** Español. En Ajustes se puede pasar a inglés: textos, fechas, notas y voz del copiloto y avisos. El público y los carteles siguen en español, porque estamos en Canarias.
 

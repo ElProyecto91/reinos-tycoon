@@ -1,6 +1,6 @@
 // Prueba de humo en Chromium real: táctil, teclado, pausa, meta y modo sin conexión.
 // Uso: npm run build && npm run e2e   (capturas en screenshots/tmp/)
-// Para ir más rápido, en varios procesos: PARTE=movil, PARTE=escritorio y PARTE=subida npm run e2e
+// Para ir más rápido, en varios procesos: PARTE=movil, PARTE=escritorio, PARTE=subida y PARTE=version npm run e2e
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -10,12 +10,19 @@ import { chromium, devices } from 'playwright';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const part = process.env.PARTE;
-const port = { movil: '4175', subida: '4176' }[part] ?? '4174';
+const port = { movil: '4175', subida: '4176', version: '4177' }[part] ?? '4174';
 const base = `http://localhost:${port}/`;
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', wasm: 'application/wasm' };
+/** Al subirlo, el servidor ofrece una versión nueva del juego. */
+let release = 0;
+let lookups = 0;
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, base).pathname));
-  const file = await readFile(join('dist', path === '/' ? 'index.html' : path)).catch(() => null);
+  let file = await readFile(join('dist', path === '/' ? 'index.html' : path)).catch(() => null);
+  if (path === '/sw.js') {
+    lookups++;
+    file = `${file}\n// ${release}`;
+  }
   res.writeHead(file ? 200 : 404, { 'content-type': TYPES[path.split('.').pop()] ?? (path === '/' ? 'text/html' : 'application/octet-stream') }).end(file);
 }).listen(Number(port));
 /** Mira cada fotograma justo antes de que se pinte, mientras cambia el tamaño de la pantalla, y cuenta los vacíos. */
@@ -50,6 +57,47 @@ const assert = (c, m) => { if (!c) throw new Error('FALLO: ' + m); console.log('
 await (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
+  if (part === 'version') {
+    // Una aplicación instalada que nunca se cierra: al volver a ella tiene que encontrar la versión nueva.
+    const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const mark = () => page.evaluate(() => { window.__same = true; });
+    const same = () => page.evaluate(() => !!window.__same);
+    const renewed = () => page.waitForFunction(() => !window.__same && navigator.serviceWorker.controller, null, { timeout: 120000 });
+    await page.goto(base);
+    await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true, boarding: false })));
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 });
+    await mark();
+    await back();
+    await page.waitForTimeout(3000);
+    assert(await same(), 'volver al juego sin versión nueva no recarga nada');
+    release++;
+    await back();
+    await renewed();
+    assert(true, 'volver al juego con versión nueva la instala y recarga solo');
+    await page.evaluate(() => { location.hash = 'carrera/valleseco-artenara'; });
+    await page.getByTestId('reloj').waitFor({ timeout: 120000 });
+    await mark();
+    release++;
+    const before = lookups;
+    await back();
+    await page.waitForTimeout(6000);
+    assert((await same()) && lookups === before, 'en carrera ni la busca ni recarga');
+    await page.evaluate(() => { location.hash = 'inicio'; });
+    await renewed();
+    assert(true, 'al salir de la carrera la busca, la instala y recarga');
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => { location.hash = 'ajustes'; });
+    await page.locator('input').first().focus();
+    await mark();
+    release++;
+    await back();
+    await page.waitForTimeout(4000);
+    assert(await same(), 'mientras se escribe tampoco recarga');
+    assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
+    return browser.close();
+  }
   if (part === 'subida') {
     // La primera salida de la sesión enseña a la tripulación subiendo; se puede saltar y no se repite.
     const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();
