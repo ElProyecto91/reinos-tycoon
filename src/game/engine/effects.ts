@@ -25,7 +25,8 @@ export class Effects {
   private readonly tmp = new THREE.Vector3();
   private static readonly SEGMENTS = 900;
 
-  constructor(private readonly wet: boolean, count: number) {
+  /** `light`: claridad del ambiente (el polvo de noche no brilla solo). */
+  constructor(private readonly wet: boolean, count: number, private readonly light = 1) {
     for (let i = 0; i < count; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, depthWrite: false, transparent: true }));
       s.visible = false;
@@ -59,7 +60,7 @@ export class Effects {
     const s = this.sprites[i];
     const p = this.parts[i];
     s.position.set(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.15, at.z + (Math.random() - 0.5) * 0.5);
-    (s.material as THREE.SpriteMaterial).color.set(color);
+    (s.material as THREE.SpriteMaterial).color.set(color).multiplyScalar(this.light);
     s.visible = true;
     p.life = p.max = life * (0.7 + Math.random() * 0.6);
     p.vx = (Math.random() - 0.5) * spread;

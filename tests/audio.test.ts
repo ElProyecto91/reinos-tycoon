@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../src/data/stages';
 import { blend } from '../src/game/audio/audioEngine';
+import { recordedName } from '../src/game/audio/crowdVoices';
+import { PEOPLE } from '../src/game/world/crowd';
 import { buildPaceNotes } from '../src/game/copiloto/pacenotes';
 import { notePhrases, PHRASES } from '../src/game/copiloto/phrases';
 import { Track } from '../src/game/stages/track';
@@ -23,6 +25,34 @@ describe('sonido', () => {
     const clips = Object.values(bank).flat().filter((c): c is { file: string } => typeof c === 'object');
     expect(clips.length).toBeGreaterThan(15);
     for (const c of clips) expect(existsSync(`public/sonidos/${c.file}.mp3`), c.file).toBe(true);
+  });
+
+  it('cada persona del público tiene su propia voz para cada momento', () => {
+    const voices = read('publico.json');
+    expect(Object.keys(voices)).toEqual([...PEOPLE]);
+    const spans: [number, number][] = [];
+    for (const who of PEOPLE) {
+      for (const kind of ['pase', 'derrape', 'golpe', 'parado', 'salida', 'meta', 'llamada']) {
+        expect(voices[who][kind].length, `${who} ${kind}`).toBeGreaterThan(0);
+        for (const [from, length] of voices[who][kind]) spans.push([from, from + length]);
+      }
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    spans.forEach(([, end], i) => i + 1 < spans.length && expect(end).toBeLessThanOrEqual(spans[i + 1][0]));
+  });
+
+  it('el público reconoce el nombre del piloto', () => {
+    const names = read('nombres.json') as string[];
+    expect(names.length).toBeGreaterThan(300);
+    for (const n of names) expect(existsSync(`public/sonidos/nombres/${n}.mp3`), n).toBe(true);
+    const known = new Set(names);
+    expect(recordedName('Yeray', known)).toBe('yeray');
+    expect(recordedName('José Luis', known)).toBe('jose-luis');
+    expect(recordedName('  MARÍA Suárez ', known)).toBe('maria');
+    expect(recordedName('Dani_91', known)).toBe('dani');
+    expect(recordedName('PepeRally', known)).toBe('pepe');
+    expect(recordedName('Xyzzy', known)).toBeNull();
+    expect(recordedName('', known)).toBeNull();
   });
 
   it('la mezcla de regímenes no tiene saltos ni huecos', () => {

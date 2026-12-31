@@ -15,6 +15,12 @@ export interface AudioState {
   wet: boolean;
 }
 
+interface Point {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface EngineSpec {
   turbo: boolean;
   redline: number;
@@ -37,6 +43,7 @@ interface Bank {
   derrape: Clip;
   grava: Clip;
   cambio: Clip;
+  publico: Clip;
 }
 interface Layer {
   rpm: number;
@@ -91,7 +98,9 @@ export class AudioEngine {
   private wind!: GainNode;
   private road!: GainNode;
   private rain!: GainNode;
-  private crowd!: GainNode;
+  private crowd: Layer | null = null;
+  private crowdBus!: GainNode;
+  private shouting: number[] = [];
   private noise!: AudioBuffer;
   private volume = 0.7;
   private voiceVolume = 1;
@@ -142,6 +151,10 @@ export class AudioEngine {
     low.connect(presence).connect(compressor(-20, 4, 0.004, 0.12)).connect(this.voiceBus).connect(limiter);
     this.voiceIn = low;
 
+    this.crowdBus = ctx.createGain();
+    this.crowdBus.gain.value = 1.15;
+    this.crowdBus.connect(this.world);
+
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -166,9 +179,8 @@ export class AudioEngine {
     this.wind = hiss('lowpass', 600, 0.3).gain;
     this.road = hiss('lowpass', 240, 0.7).gain;
     this.rain = hiss('highpass', 3500, 0.2).gain;
-    this.crowd = hiss('bandpass', 850, 0.8).gain;
 
-    await Promise.all([this.loadVoice(ctx), this.loadSounds(ctx)].map((p) => p.catch((e: unknown) => console.warn('Sonido no disponible', e))));
+    await Promise.all([this.loadVoice(), this.loadSounds(ctx)].map((p) => p.catch((e: unknown) => console.warn('Sonido no disponible', e))));
   }
 
   private voiceIn!: AudioNode;
@@ -185,8 +197,14 @@ export class AudioEngine {
     return ctx.decodeAudioData(await (await get(`${file}.mp3`)).arrayBuffer());
   }
 
-  private async loadVoice(ctx: BaseAudioContext) {
-    const [index, buffer] = await Promise.all([get('copiloto.json').then((r) => r.json() as Promise<CopilotClips>), this.sound(ctx, 'copiloto')]);
+  /** Voces: se descomprimen a 22 kHz, que es como están grabadas, y ocupan la mitad de memoria. */
+  async decode(file: string): Promise<AudioBuffer> {
+    const data = await (await get(`${file}.mp3`)).arrayBuffer();
+    return new OfflineAudioContext(1, 1, 22050).decodeAudioData(data);
+  }
+
+  private async loadVoice() {
+    const [index, buffer] = await Promise.all([get('copiloto.json').then((r) => r.json() as Promise<CopilotClips>), this.decode('copiloto')]);
     this.voiceClips = { index, buffer };
   }
 
@@ -194,7 +212,7 @@ export class AudioEngine {
     const bank = (await (await get('motor.json')).json()) as Bank;
     const pull = [...bank.ralenti, ...(this.car.turbo ? bank.turbo : bank.atmosferico)];
     const coast = [...bank.ralenti, ...bank.retencion.filter((c) => c.rpm > 2000)];
-    const all: Clip[] = [...pull, ...coast, bank.derrape, bank.grava, bank.cambio];
+    const all: Clip[] = [...pull, ...coast, bank.derrape, bank.grava, bank.publico, bank.cambio];
     const buffers = await Promise.all(all.map((c) => this.sound(ctx, c.file)));
     if (this.ctx !== ctx) return;
     // Todos arrancan a la vez y contienen vueltas completas de motor: se mantienen en fase al mezclarlos.
@@ -213,8 +231,9 @@ export class AudioEngine {
     };
     this.pull = pull.map((c, i) => layer(c, buffers[i], this.tone));
     this.coast = coast.map((c, i) => layer(c, buffers[pull.length + i], this.tone));
-    this.skid = layer(bank.derrape, buffers[all.length - 3], this.world);
-    this.gravel = layer(bank.grava, buffers[all.length - 2], this.world);
+    this.skid = layer(bank.derrape, buffers[all.length - 4], this.world);
+    this.gravel = layer(bank.grava, buffers[all.length - 3], this.world);
+    this.crowd = layer(bank.publico, buffers[all.length - 2], this.crowdBus);
     this.shift = buffers[all.length - 1];
   }
 
@@ -279,7 +298,57 @@ export class AudioEngine {
     this.wind.gain.setTargetAtTime(roll ** 2 * 0.2, t, 0.1);
     this.road.gain.setTargetAtTime(roll * 0.34, t, 0.1);
     this.rain.gain.setTargetAtTime(s.wet ? 0.035 + roll * 0.09 : 0, t, 0.2);
-    this.crowd.gain.setTargetAtTime(s.crowd * 0.16 * (1 + 0.5 * Math.sin(t * 7)), t, 0.1);
+    this.crowd?.gain.gain.setTargetAtTime(s.crowd ** 1.5 * 0.5, t, 0.15);
+  }
+
+  /** Volumen al que se oye el público (0-1). */
+  get crowdLevel() {
+    return this.volume;
+  }
+
+  /** Dónde está el oído (la cámara) y hacia dónde mira. */
+  listen(at: Point, ahead: Point) {
+    const l = this.ctx?.listener;
+    if (!l) return;
+    if (l.positionX) {
+      const t = this.ctx!.currentTime;
+      const put = (p: AudioParam, v: number) => p.setTargetAtTime(v, t, 0.02);
+      put(l.positionX, at.x);
+      put(l.positionY, at.y);
+      put(l.positionZ, at.z);
+      put(l.forwardX, ahead.x);
+      put(l.forwardY, ahead.y);
+      put(l.forwardZ, ahead.z);
+    } else {
+      // Firefox todavía usa la forma antigua.
+      l.setPosition(at.x, at.y, at.z);
+      l.setOrientation(ahead.x, ahead.y, ahead.z, 0, 1, 0);
+    }
+  }
+
+  /** Alguien grita desde un punto del mundo. Devuelve false si ya hay demasiadas voces a la vez. */
+  shout(buffer: AudioBuffer, from: number, length: number, at: Point, pitch: number, pitchEnd: number, delay: number): boolean {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return false;
+    const now = ctx.currentTime;
+    this.shouting = this.shouting.filter((end) => end > now);
+    if (!delay && this.shouting.length >= 6) return false;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.setValueAtTime(pitch, now + delay);
+    source.playbackRate.linearRampToValueAtTime(pitchEnd, now + delay + length);
+    const place = ctx.createPanner();
+    place.panningModel = 'equalpower';
+    place.distanceModel = 'inverse';
+    place.refDistance = 6;
+    place.rolloffFactor = 1.1;
+    place.positionX.value = at.x;
+    place.positionY.value = at.y;
+    place.positionZ.value = at.z;
+    source.connect(place).connect(this.crowdBus);
+    source.start(now + delay, from, length);
+    this.shouting.push(now + delay + length);
+    return true;
   }
 
   /** Dice una nota con la voz grabada. Devuelve false si falta algún trozo y hay que usar la voz del dispositivo. */
@@ -387,6 +456,7 @@ export class AudioEngine {
     this.ctx = null;
     this.pull = [];
     this.coast = [];
+    this.crowd = null;
     this.talking = [];
     this.voiceClips = null;
   }

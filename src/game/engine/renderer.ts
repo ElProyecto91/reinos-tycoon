@@ -23,7 +23,7 @@ const GRADE = {
       col /= 6.0;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, 1.08);
-      col = max(vec3(0.0), (col - 0.18) * 1.05 + 0.18);
+      col = 0.18 * pow(max(col, vec3(0.0)) / 0.18, vec3(1.05)); // contraste sin perder detalle en lo oscuro
       col *= 1.0 - smoothstep(0.45, 1.05, r) * 0.34;
       gl_FragColor = vec4(col, 1.0);
     }`,

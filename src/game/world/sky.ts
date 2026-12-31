@@ -2,46 +2,68 @@ import * as THREE from 'three';
 import { rng } from '../../utils/math';
 import type { GridRect, StageFiles } from '../stages/types';
 import type { Condition } from '../physics/surfaces';
+import type { Hour } from './hours';
+
+export type SkyImage = 'cielo_seco' | 'cielo_mojado' | 'cielo_tarde' | 'cielo_noche';
 
 export interface Atmosphere {
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
   sunIntensity: number;
+  /** Intensidad de los reflejos y de la luz que llega del cielo. */
   skyIntensity: number;
+  ambient: number;
+  ambientColor: THREE.Color;
   fogColor: THREE.Color;
   fogDensity: number;
   exposure: number;
+  /** Fotografía del cielo, dónde está en ella el astro (fracción horizontal) y cuánto se aclara o tiñe. */
+  sky: { image: SkyImage; sunU: number; gain: number; tint: THREE.Color };
+  cloud: THREE.Color;
+  night: boolean;
 }
 
-/** Luz de una mañana de rally (seco) o de un día de alisios cerrado (mojado). */
-export function atmosphere(condition: Condition): Atmosphere {
+/** Luz de cada hora con el cielo despejado (seco) o cerrado por los alisios (mojado). */
+export function atmosphere(condition: Condition, hour: Hour = 'dia'): Atmosphere {
   const wet = condition === 'mojado';
-  // Sol bajo-medio del este-sureste (x = este, z = sur).
-  const sunDir = new THREE.Vector3(0.66, 0.6, 0.45).normalize();
+  const c = (hex: string) => new THREE.Color(hex);
+  // x = este, z = sur.
+  const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
+  const cloudy = { image: 'cielo_mojado', sunU: 0.4639 } as const;
+  if (hour === 'tarde') {
+    const sunDir = dir(-0.86, 0.27, 0.34);
+    return wet
+      ? { sunDir, sunColor: c('#e0b9a0'), sunIntensity: 0.4, skyIntensity: 0.9, ambient: 0.5, ambientColor: c('#b7b3c6'), fogColor: c('#5f5c69'), fogDensity: 0.0011, exposure: 1.2, sky: { ...cloudy, gain: 0.42, tint: c('#e8d6e6') }, cloud: c('#77737f'), night: false }
+      : { sunDir, sunColor: c('#ff9d52'), sunIntensity: 4.6, skyIntensity: 0.75, ambient: 0.5, ambientColor: c('#b9b4d6'), fogColor: c('#a08a92'), fogDensity: 0.00026, exposure: 1.3, sky: { image: 'cielo_tarde', sunU: 0.62, gain: 0.95, tint: c('#ffffff') }, cloud: c('#e2b9ad'), night: false };
+  }
+  if (hour === 'noche') {
+    const sunDir = dir(0.5, 0.62, 0.6);
+    return wet
+      ? { sunDir, sunColor: c('#9fb4d2'), sunIntensity: 0.3, skyIntensity: 0.9, ambient: 0.3, ambientColor: c('#8ea2c4'), fogColor: c('#0c1016'), fogDensity: 0.003, exposure: 1.35, sky: { ...cloudy, gain: 0.11, tint: c('#8fa4c8') }, cloud: c('#10141a'), night: true }
+      : { sunDir, sunColor: c('#a9c1ea'), sunIntensity: 0.42, skyIntensity: 0.9, ambient: 0.13, ambientColor: c('#7f9ac8'), fogColor: c('#101a2a'), fogDensity: 0.0003, exposure: 1.35, sky: { image: 'cielo_noche', sunU: 0.5985, gain: 0.15, tint: c('#ffffff') }, cloud: c('#2a3446'), night: true };
+  }
+  // Sol bajo-medio del este-sureste.
+  const sunDir = dir(0.66, 0.6, 0.45);
   return wet
-    ? { sunDir, sunColor: new THREE.Color('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, fogColor: new THREE.Color('#8e979d'), fogDensity: 0.0009, exposure: 1.15 }
-    : { sunDir, sunColor: new THREE.Color('#ffe2bd'), sunIntensity: 5.6, skyIntensity: 0.72, fogColor: new THREE.Color('#a3b8cc'), fogDensity: 0.00019, exposure: 1.32 };
+    ? { sunDir, sunColor: c('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, ambient: 1.25, ambientColor: c('#c9d3dd'), fogColor: c('#8e979d'), fogDensity: 0.0009, exposure: 1.15, sky: { ...cloudy, gain: 0.85, tint: c('#ffffff') }, cloud: c('#b9c0c7'), night: false }
+    : { sunDir, sunColor: c('#ffe2bd'), sunIntensity: 5.6, skyIntensity: 0.72, ambient: 0.72, ambientColor: c('#cfd9e4'), fogColor: c('#a3b8cc'), fogDensity: 0.00019, exposure: 1.32, sky: { image: 'cielo_seco', sunU: 0.6016, gain: 1.15, tint: c('#ffffff') }, cloud: c('#f2f4f7'), night: false };
 }
-
-/** Dónde está el sol en cada fotografía (fracción horizontal) para alinearlo con la luz. */
-const SUN_U = { seco: 0.6016, mojado: 0.4639 };
 
 /** Cielo fotográfico: panorama equirectangular desde el cenit hasta justo bajo el horizonte. */
-function skyDome(atm: Atmosphere, condition: Condition, image: THREE.Texture): THREE.Mesh {
-  const wet = condition === 'mojado';
+function skyDome(atm: Atmosphere, image: THREE.Texture): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
       image: { value: image },
-      yaw: { value: SUN_U[condition] - Math.atan2(atm.sunDir.z, atm.sunDir.x) / (Math.PI * 2) },
+      yaw: { value: atm.sky.sunU - Math.atan2(atm.sunDir.z, atm.sunDir.x) / (Math.PI * 2) },
       horizon: { value: atm.fogColor },
-      gain: { value: wet ? 0.85 : 1.15 },
+      gain: { value: atm.sky.tint.clone().multiplyScalar(atm.sky.gain) },
     },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D image; uniform float yaw, gain; uniform vec3 horizon; varying vec3 vDir;
+      uniform sampler2D image; uniform float yaw; uniform vec3 horizon, gain; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
         // La imagen cubre 1088 de las 2048 filas del panorama completo.
@@ -67,10 +89,10 @@ function skyDome(atm: Atmosphere, condition: Condition, image: THREE.Texture): T
 export function environmentMap(renderer: THREE.WebGLRenderer, atm: Atmosphere, condition: Condition, image: THREE.Texture): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const scene = new THREE.Scene();
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: condition === 'mojado' ? '#33352f' : '#5b4d36' }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: atm.night ? '#030303' : condition === 'mojado' ? '#33352f' : '#5b4d36' }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -2;
-  scene.add(skyDome(atm, condition, image), ground);
+  scene.add(skyDome(atm, image), ground);
   const rt = pmrem.fromScene(scene, 0.02, 0.1, 2000);
   pmrem.dispose();
   return rt.texture;
@@ -139,14 +161,14 @@ export function buildBackdrop(
   const keep = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const wet = condition === 'mojado';
 
-  const sky = skyDome(atm, condition, far.sky);
+  const sky = skyDome(atm, far.sky);
   keep(sky.geometry);
   keep(sky.material as THREE.Material);
   scene.add(sky);
   scene.fog = new THREE.FogExp2(atm.fogColor, atm.fogDensity); // la misma calima que el tramo: si no, se nota la costura
   const sun = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity * 0.8);
   sun.position.copy(atm.sunDir);
-  scene.add(sun, new THREE.HemisphereLight('#bcd4f0', '#6a5a44', atm.skyIntensity * 1.3));
+  scene.add(sun, new THREE.HemisphereLight(atm.night ? atm.ambientColor : '#bcd4f0', '#6a5a44', atm.ambient * 1.3));
 
   const { meta } = files;
   const land = keep(new THREE.MeshLambertMaterial({ map: far.islaTexture }));
@@ -212,7 +234,7 @@ export function buildBackdrop(
   for (const [dy, opacity] of lowest > 780 ? [[0, 0.95], [45, 0.6]] : []) {
     const m = new THREE.Mesh(
       keep(new THREE.PlaneGeometry(52_000, 26_000)),
-      keep(new THREE.MeshBasicMaterial({ color: wet ? '#b9c0c7' : '#f2f4f7', map: cloudTex, alphaMap: fadeTex, transparent: true, opacity, depthWrite: false })),
+      keep(new THREE.MeshBasicMaterial({ color: atm.cloud, map: cloudTex, alphaMap: fadeTex, transparent: true, opacity, depthWrite: false })),
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(2000, level + dy, -17_500);

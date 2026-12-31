@@ -4,7 +4,7 @@ import { SHOULDER, type Track } from './track';
 import type { TrackSample } from './types';
 
 export type PropKind =
-  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'cardon' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'poste';
+  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'cardon' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'poste' | 'pancarta' | 'valla' | 'bandera';
 
 export interface Prop {
   kind: PropKind;
@@ -137,7 +137,16 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
   const put = (kind: PropKind, x: number, z: number, s: number, rot: number, scale: number, clearance: number, variant = Math.floor(rand() * 4)) => {
     const near = track.nearest(x, z, 40);
     if (near && near.dist < track.samples[near.index].width / 2 + clearance) return;
-    if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) return;
+    if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) {
+      // El público y sus pancartas caben pegados a las fachadas; árboles y vallas necesitan más sitio.
+      if (kind !== 'persona' && kind !== 'pancarta' && kind !== 'bandera') return;
+      if (houses.some((h) => {
+        const c = Math.cos(h.rot);
+        const n = Math.sin(h.rot);
+        const [dx, dz] = [x - h.x, z - h.z];
+        return Math.abs(dx * c - dz * n) < h.w / 2 + 0.45 && Math.abs(dx * n + dz * c) < h.d / 2 + 0.45;
+      })) return;
+    }
     let y = terrain.height(x, z);
     // En un talud, el peñasco se asienta en su apoyo más bajo: si no, queda flotando.
     if (kind === 'roca') {
@@ -202,12 +211,27 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
     if (i % 21 === 0 && (zone === 'pueblo' || zone === 'laurisilva')) place('poste', p, -(edge + 2.6), p.h, 1, 1.8, 0.2);
   }
 
-  // Público: salida, meta y horquillas.
+  // Público: salida, meta y horquillas. Se reparte como una baraja para que no haya dos iguales juntos.
+  let deck: number[] = [];
+  const draw = () => {
+    if (!deck.length) deck = Array.from({ length: 13 }, (_, i) => i + 1).sort(() => rand() - 0.5);
+    return deck.pop()!;
+  };
+  const stands: [s: number, side: number, panels: number][] = [];
   const crowd = (s: number, count: number, sgn: number, spread = 22) => {
-    const p = track.at(s);
+    stands.push([s, sgn, Math.round(spread / 4.4)]);
+    const here: { x: number; z: number }[] = [];
     for (let n = 0; n < count; n++) {
       const q = track.at(s + (rand() - 0.5) * spread);
-      place('persona', q, sgn * (q.width / 2 + SHOULDER + 1.7 + rand() * 3), p.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2), 0.92 + rand() * 0.16, 2.2, 0.8);
+      const lateral = sgn * (q.width / 2 + SHOULDER + 1.7 + rand() * 3);
+      const x = q.x - Math.cos(q.h) * lateral + (rand() - 0.5) * 0.8;
+      const z = q.z + Math.sin(q.h) * lateral + (rand() - 0.5) * 0.8;
+      const rot = q.h + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2) + (rand() - 0.5) * 0.7;
+      // La primera persona de cada grupo es quien vigila el tramo; nadie se sube encima de nadie.
+      const variant = n ? draw() : 0;
+      if (here.some((h) => Math.hypot(h.x - x, h.z - z) < 0.75)) continue;
+      here.push({ x, z });
+      put('persona', x, z, q.s, rot, 0.95 + rand() * 0.1, 2.2, variant);
     }
   };
   crowd(track.startS + 8, 30, 1);
@@ -229,6 +253,27 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
   for (let s = track.startS + 1000; s < track.finishS; s += 1000) {
     const p = track.at(s);
     place('hito', p, p.width / 2 + SHOULDER + 0.6, p.h, 1, 0.8, 0);
+  }
+  // Banderas y publicidad. Va lo último para no mover árboles ni piedras de sitio.
+  const inside = (side: number, p: TrackSample) => p.h + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+  let brand = Math.floor(rand() * 8);
+  for (const [s, side, panels] of stands) {
+    for (let n = 0; n < panels; n++) {
+      const p = track.at(s + (n - (panels - 1) / 2) * 4.15);
+      put('pancarta', p.x - Math.cos(p.h) * side * (p.width / 2 + SHOULDER + 1), p.z + Math.sin(p.h) * side * (p.width / 2 + SHOULDER + 1), p.s, inside(side, p), 1, 0.8, brand++ % 8);
+    }
+    for (const d of [-1, 1]) {
+      const p = track.at(s + d * (panels * 2.1 + 1));
+      place('bandera', p, side * (p.width / 2 + SHOULDER + 2.4), p.h + rand() * 0.8, 1, 1.6, 0);
+    }
+  }
+  for (let s = track.startS + 700; s < track.finishS - 200; s += 1300 + rand() * 900) {
+    const side = rand() < 0.5 ? 1 : -1;
+    const p = track.at(s);
+    if ((side > 0 ? p.right : p.left) === 'pared') continue;
+    // Un poco vuelta hacia quien llega.
+    const lateral = side * (p.width / 2 + SHOULDER + 7);
+    put('valla', p.x - Math.cos(p.h) * lateral, p.z + Math.sin(p.h) * lateral, p.s, inside(side, p) + side * 0.95, 1, 6, brand++ % 8);
   }
   return out;
 }

@@ -3,6 +3,7 @@ import { CARS } from '../data/cars';
 import type { CameraMode } from '../game/cameras/chaseCamera';
 import type { QualityName } from '../game/engine/quality';
 import type { Condition, Tyre } from '../game/physics/surfaces';
+import type { Hour } from '../game/world/hours';
 import type { CarLook } from '../game/vehicles/carModel';
 import { storage } from '../systems/persistence/storage';
 
@@ -17,6 +18,7 @@ export interface Settings {
   looks: Record<string, CarLook>;
   tyre: Tyre;
   condition: Condition;
+  hour: Hour;
   automatic: boolean;
   assist: AssistLevel;
   quality: QualityName | 'auto';
@@ -27,6 +29,8 @@ export interface Settings {
   voiceVolume: number;
   muted: boolean;
   voice: boolean;
+  /** El público grita y llama al piloto por su nombre. */
+  crowd: boolean;
   ghost: boolean;
   touch: 'auto' | 'si' | 'no';
   touchSwap: boolean;
@@ -51,6 +55,7 @@ const DEFAULTS: Settings = {
   looks: DEFAULT_LOOKS,
   tyre: 'asfalto',
   condition: 'seco',
+  hour: 'dia',
   automatic: true,
   assist: 'medias',
   quality: 'auto',
@@ -60,6 +65,7 @@ const DEFAULTS: Settings = {
   voiceVolume: 1,
   muted: false,
   voice: true,
+  crowd: true,
   ghost: true,
   touch: 'auto',
   touchSwap: false,

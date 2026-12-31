@@ -14,10 +14,22 @@ Todo es gratuito. No hay modelos de coches ni logotipos descargados: carrocería
 
 Poly Haven (https://polyhaven.com), CC0 1.0:
 
-- **Reducidos y combinados en `public/materiales/`:** tarred_gravel, asphalt_04, rock_face_03, rocks_ground_02, forrest_ground_01, brown_mud_rocks_01, rock_wall_13, clay_roof_tiles_02, sunflowers_puresky, overcast_soil_puresky.
+- **Reducidos y combinados en `public/materiales/`:** tarred_gravel, asphalt_04, rock_face_03, rocks_ground_02, forrest_ground_01, brown_mud_rocks_01, rock_wall_13, clay_roof_tiles_02, sunflowers_puresky, overcast_soil_puresky, belfast_sunset_puresky, qwantani_moonrise_puresky.
 - **Plantas escaneadas, fotografiadas con Blender en `public/plantas/`:** pine_tree_01, island_tree_02, tree_small_02, searsia_burchellii, searsia_lucida, wild_rooibos_bush, leipoldtia_schultzei, othonna_cerarioides, grass_medium_01, grass_medium_02. Los cardones y la palmera canaria son modelos propios (`tools/blender/canarias.py`).
 - **Roca escaneada, simplificada con Blender (`risco_*`, `pena_*`):** namaqualand_cliff_01, namaqualand_cliff_02, namaqualand_boulder_02, namaqualand_boulder_03.
 - **Fachadas modeladas en Blender (`fachada*`), con revoco y madera de** white_plaster_02 y brown_planks_03.
+
+## Personas
+
+Público y comisarios: Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), modelos y animaciones, reducidos con `tools/blender/gente.py` → `public/gente/`. Licencia MIT:
+
+> Copyright (c) 2020 Microsoft
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Sonido y voz
 
@@ -30,8 +42,11 @@ Grabaciones de Freesound (https://freesound.org), todas CC0 1.0, cortadas y conv
 | 71739 | audible-edge | Derrape sobre asfalto |
 | 521272 | leo153 | Rodar sobre grava |
 | 697837 | conicity | Golpe del cambio (Lotus Elise) |
+| 757379 | SoundsLikeYukon | Bullicio del público (salida de la Yukon River Quest) |
 
 Voz del copiloto: modelo `es_ES-davefx-medium` de Piper (https://huggingface.co/rhasspy/piper-voices), datos CC0; frases generadas con `tools/sonido/voz.py`. Piper no se distribuye con el juego.
+
+Voces del público (`tools/sonido/publico.py`): generadas con Piper a partir de `es_ES-davefx` (CC0), `es_MX-ald` (Unlicense), `es_MX-claude` (Apache 2.0) y `es_ES-sharvard` ([Sharvard Corpus](https://datashare.ed.ac.uk/handle/10283/574), CC BY 3.0), y modificadas en altura, timbre y duración. No imitan a ninguna persona real.
 
 ## Programas
 
@@ -49,5 +64,7 @@ Voz del copiloto: modelo `es_ES-davefx-medium` de Piper (https://huggingface.co/
 Los textos completos están en la carpeta `node_modules/<paquete>/` de cada dependencia.
 
 ## Marcas
+
+Las marcas de las pancartas y vallas (Gofio El Alisio, Neumáticos Malpaís, etc.) son inventadas para el juego.
 
 Los coches recuerdan a modelos reales con el nombre alterado y sin logotipos. No hay relación con ningún fabricante ni organizador. Alterar el nombre reduce el riesgo legal, no lo elimina: conviene revisarlo antes de una publicación abierta o comercial.

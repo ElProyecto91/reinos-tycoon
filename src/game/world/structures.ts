@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rng } from '../../utils/math';
 import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
 import type { Barrier, House, Prop } from '../stages/scenery';
@@ -38,7 +36,7 @@ class Mesher {
 }
 
 /** Módulos modelados en Blender (tools/blender/fachadas.py): solo la pared toma el color de cada casa. */
-function facadeMaterial(lib: Library) {
+function facadeMaterial(lib: Library, night: boolean) {
   const mat = new THREE.MeshStandardMaterial({ map: lib.tex.fachada, vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.reliefMap = { value: lib.tex.fachada_n };
@@ -54,7 +52,27 @@ function facadeMaterial(lib: Library) {
         normal = normalize(side * t.x + up * t.y + normal * sqrt(max(0.05, 1.0 - dot(t, t))));
       }`);
   };
-  mat.customProgramCacheKey = () => 'fachada';
+  if (night) {
+    const day = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, gl) => {
+      day.call(mat, shader, gl);
+      // Ventanas encendidas: una de cada tres, con luz cálida tras los visillos.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `{
+        vec2 cell = floor(vMapUv * vec2(4.0, 2.0));
+        vec2 spot = vMapUv * vec2(4.0, 2.0) - cell;
+        vec3 raw = pow(texture2D(map, vMapUv).rgb, vec3(0.4545));
+        float light = dot(raw, vec3(0.333));
+        float grey = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
+        // El hueco del cristal; el ventanuco (último módulo de arriba) es más pequeño.
+        vec4 hole = mod(cell.x, 4.0) > 2.5 && mod(cell.y, 2.0) > 0.5 ? vec4(0.42, 0.4, 0.59, 0.64) : vec4(0.355, 0.05, 0.65, 0.745);
+        float pane = (1.0 - relief.b) * step(hole.x, spot.x) * step(spot.x, hole.z) * step(hole.y, spot.y) * step(spot.y, hole.w)
+          * (1.0 - smoothstep(0.04, 0.06, grey)) * (1.0 - smoothstep(0.55, 0.68, light));
+        float who = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        totalEmissiveRadiance += pane * step(who, 0.34) * mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.55, 0.2), fract(who * 31.0)) * (0.12 + light * 0.9);
+      }`);
+    };
+  }
+  mat.customProgramCacheKey = () => (night ? 'fachada-noche' : 'fachada');
   return mat;
 }
 
@@ -73,7 +91,8 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
     const [a1, b1] = corners[(i + 1) % 4];
     const len = Math.hypot(a1 - a0, b1 - b0);
     const u = Math.max(1, Math.round(len / 3)) / 4;
-    const u0 = ((h.variant * 3 + i * 5) % 4) / 4;
+    // El entero no cambia el dibujo (se repite); de noche distingue unas casas de otras.
+    const u0 = ((h.variant * 3 + i * 5) % 4) / 4 + ((Math.abs(Math.round(h.x * 7 + h.z * 13)) + i) % 23) * 4;
     flat.quad([at(a0, -1.2, b0), at(a1, -1.2, b1), at(a1, 0, b1), at(a0, 0, b0)], [[0, 0], [1, 0], [1, 1], [0, 1]], plinth);
     const floors = Math.max(1, Math.round(h.h / 3));
     for (let f = 0; f < floors; f++) {
@@ -166,37 +185,13 @@ function stoneWalls(list: Barrier[]): THREE.BufferGeometry {
   return g;
 }
 
-function personGeometry(shirt: string, trousers: string, raised: boolean): THREE.BufferGeometry {
-  const paint = (g: THREE.BufferGeometry, color: string) => {
-    const c = new THREE.Color(color);
-    const src = g.index ? g.toNonIndexed() : g;
-    const n = src.getAttribute('position').count;
-    const colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-    src.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    src.deleteAttribute('uv');
-    return src;
-  };
-  const limb = (r: number, len: number, x: number, y: number, z: number, roll = 0) =>
-    new THREE.CapsuleGeometry(r, len, 2, 6).rotateZ(roll).translate(x, y, z);
-  return mergeGeometries([
-    paint(limb(0.085, 0.68, -0.11, 0.43, 0), trousers),
-    paint(limb(0.085, 0.68, 0.11, 0.43, 0), trousers),
-    paint(new THREE.CapsuleGeometry(0.2, 0.36, 3, 9).scale(1.1, 1, 0.75).translate(0, 1.18, 0), shirt),
-    paint(limb(0.058, 0.48, -0.29, 1.15, 0, -0.14), shirt),
-    paint(raised ? limb(0.058, 0.48, 0.36, 1.58, 0, -0.75) : limb(0.058, 0.48, 0.29, 1.15, 0, 0.14), shirt),
-    paint(new THREE.SphereGeometry(0.13, 10, 8).translate(0, 1.66, 0), '#c68e6c'),
-    paint(new THREE.SphereGeometry(0.135, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.69, -0.01), '#2b2019'),
-  ])!;
-}
-
-export function buildStructures(data: StageData, lib: Library, quality: Quality, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
+export function buildStructures(data: StageData, lib: Library, quality: Quality, night: boolean, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
   const { track, barriers, houses, props } = data;
   const sectors: Sector[] = [];
   const fixed = new THREE.Group();
 
   // Edificios
-  const wallMat = keep(facadeMaterial(lib));
+  const wallMat = keep(facadeMaterial(lib, night));
   const tileMat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.teja, normalMap: lib.tex.teja_n, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
   const flatMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
   for (const items of bySector(houses, 250).values()) {
@@ -252,11 +247,7 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
     sectors.push({ near: group, ...centre(items), reach: 0.8 });
   }
 
-  // Público, señales y postes
-  const solid = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const rand = rng(17);
-  const shirts = ['#c8342a', '#2a5fb8', '#e8b72f', '#e9e9e9', '#2f8a58', '#20242b'];
-  const people = shirts.map((s, i) => keep(personGeometry(s, i % 2 ? '#283247' : '#55524c', i % 3 === 0)));
+  // Señales y postes
   const chevronTex = (() => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -290,15 +281,10 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
   const red = keep(new THREE.MeshLambertMaterial({ color: '#c0170f' }));
 
   const rot = (p: Prop): [number, number] => [p.rot, 0];
-  const furniture = props.filter((p) => p.kind === 'persona' || p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito');
+  const furniture = props.filter((p) => p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito');
   for (const items of bySector(furniture, 200).values()) {
     const group = new THREE.Group();
     const of = (kind: Prop['kind']) => items.filter((p) => p.kind === kind);
-    const crowd = of('persona');
-    people.forEach((geo, v) => {
-      const list = crowd.filter((_, i) => i % people.length === v);
-      if (list.length) group.add(instanced(list, geo, solid, { rot, scale: () => { const k = 0.93 + rand() * 0.14; return [k, k, k]; }, cast: quality.shadows }));
-    });
     const chevrons = of('chevron');
     if (chevrons.length) group.add(instanced(chevrons, sign, signMat, { rot }), instanced(chevrons, signPost, dark, { rot }));
     const poles = of('poste');
@@ -308,7 +294,7 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
     sectors.push({ near: group, ...centre(items), reach: 0.7 });
   }
 
-  // Arcos de salida y meta con vallas publicitarias propias.
+  // Arcos de salida y meta.
   const arch = (s: number, label: string, color: string) => {
     const p = track.at(s);
     const g = new THREE.Group();
@@ -340,14 +326,6 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
     line.position.y = 0.035;
     line.receiveShadow = quality.shadows;
     g.add(line);
-    const fence = keep(texture(textBanner('RALLY CANARIAS  ·  ALISIO  ·  CUMBRE  ·  CALIMA', '#10131a', 1024, 128)));
-    const board = keep(new THREE.MeshLambertMaterial({ map: fence, side: THREE.DoubleSide }));
-    for (const x of [-half - 0.2, half + 0.2]) {
-      const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(16, 0.85)), board);
-      m.position.set(x, 0.45, 0);
-      m.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
-      g.add(m);
-    }
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = p.h;
     fixed.add(g);

@@ -24,6 +24,7 @@ export default function SettingsPage() {
           <input id="vol-voz" type="range" min={0} max={1} step={0.05} value={s.voiceVolume} onChange={(e) => s.set({ voiceVolume: Number(e.target.value) })} className="mb-3 w-full accent-(--color-rojo)" />
           <Toggle label="Silenciar todo" value={s.muted} onChange={(muted) => s.set({ muted })} />
           <Toggle label="Voz del copiloto" value={s.voice} onChange={(voice) => s.set({ voice })} />
+          <Toggle label="El público grita y te llama por tu nombre" value={s.crowd} onChange={(crowd) => s.set({ crowd })} />
           <Choice label="Botones táctiles" value={s.touch} options={[['auto', 'Auto'], ['si', 'Siempre'], ['no', 'Nunca']]} onChange={(touch) => s.set({ touch })} />
           <Choice label="Lado del volante" value={s.touchSwap ? 1 : 0} options={[[0, 'Izquierda'], [1, 'Derecha']]} onChange={(v) => s.set({ touchSwap: v === 1 })} />
           <Choice label="Tamaño de botones" value={s.touchScale} options={[[0.85, 'Pequeño'], [1, 'Normal'], [1.2, 'Grande']]} onChange={(touchScale) => s.set({ touchScale })} />

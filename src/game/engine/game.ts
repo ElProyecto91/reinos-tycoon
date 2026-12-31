@@ -10,6 +10,7 @@ import { markOfficialStarted, setOfficial, type OfficialAttempt } from '../../sy
 import { useOnline } from '../../systems/online/session';
 import { syncPending } from '../../systems/online/sync';
 import { AudioEngine } from '../audio/audioEngine';
+import { CrowdVoices } from '../audio/crowdVoices';
 import { ChaseCamera, CAMERA_MODES } from '../cameras/chaseCamera';
 import { InputManager, type Action } from '../controls/input';
 import { buildPaceNotes, Copilot } from '../copiloto/pacenotes';
@@ -19,12 +20,15 @@ import { decodeReplay, REPLAY_HZ, type Frame } from '../replay/recorder';
 import { fetchStageFiles } from '../stages/files';
 import { environmentMap } from '../world/sky';
 import { loadPlants } from '../world/billboard';
+import { crowdFocus } from '../world/crowd';
 import { plantsIn } from '../world/vegetation';
-import { buildStageScene, loadStageAssets, sky, type StageAssets, type StageScene } from '../world/stageScene';
+import { buildStageScene, loadStageAssets, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
+import { Headlights } from '../vehicles/headlights';
 import { createCarMesh, type CarMesh } from '../vehicles/carModel';
 import { autopilot } from './autopilot';
 import { Effects } from './effects';
+import { Rain } from './rain';
 import { SceneRenderer } from './renderer';
 import { Governor } from './governor';
 import { detectQuality, QUALITY, type Quality } from './quality';
@@ -55,6 +59,7 @@ export class Game {
   private readonly input = new InputManager();
   private readonly audio = new AudioEngine();
   private readonly voice = new CopilotVoice(this.audio);
+  private crowd!: CrowdVoices;
   private sim!: Simulation;
   private data!: StageData;
   private stage!: StageScene;
@@ -65,9 +70,12 @@ export class Game {
   private copilot!: Copilot;
   private ghost: { data: Ghost; frames: Frame[]; mesh: CarMesh } | null = null;
   private sun!: THREE.DirectionalLight;
+  private headlights: Headlights | null = null;
+  private rain: Rain | null = null;
   private effects!: Effects;
   private assets!: StageAssets;
   private clock = 0;
+  private spectators: { x: number; z: number }[] = [];
   private raf = 0;
   private last = 0;
   private accumulator = 0;
@@ -92,7 +100,7 @@ export class Game {
   async start() {
     useHud.setState(initialHud, true);
     const { official } = this.options;
-    this.settings = { ...useSettings.getState(), ...(official && { carId: official.carId, condition: official.condition, tyre: official.tyre }) };
+    this.settings = { ...useSettings.getState(), ...(official && { carId: official.carId, condition: official.condition, tyre: official.tyre, hour: 'dia' as const }) };
     await initPhysics();
     await document.fonts?.load('italic 800 80px "Barlow Condensed"').catch(() => {});
     if (this.disposed) return;
@@ -100,7 +108,7 @@ export class Game {
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
     const def = getStage(this.options.stageId);
     const files = cachedStage(def.id)?.track.files ?? (await fetchStageFiles(def.id));
-    const assets = await loadStageAssets(def.id, files.meta.fondo, s.condition, this.quality);
+    const assets = await loadStageAssets(def.id, files.meta.fondo, s.condition, s.hour, this.quality);
     if (this.disposed) return;
     this.assets = assets;
     // Deja que se pinte el aviso de carga antes de generar el mundo.
@@ -109,6 +117,7 @@ export class Game {
     this.data = cachedStage(def.id) ?? buildStageData(def, files);
     assets.plants = await loadPlants(plantsIn(this.data.props), this.quality);
     if (this.disposed) return;
+    this.spectators = this.data.props.filter((p) => p.kind === 'persona');
     this.renderer = new SceneRenderer(this.canvas, this.quality);
     const max = this.renderer.pixelRatio;
     this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
@@ -119,6 +128,9 @@ export class Game {
     this.audio.car = this.carSpec;
     this.voice.enabled = s.voice && !s.muted;
     this.voice.volume = s.voiceVolume;
+    this.crowd = new CrowdVoices(this.audio, this.data.props, assets.people.length, s.player);
+    this.crowd.enabled = s.crowd && !s.muted && s.volume > 0;
+    if (this.crowd.enabled) this.crowd.load().catch((e: unknown) => console.warn('Voces del público no disponibles', e));
     this.audio.start();
     this.audio.setVolume(s.muted ? 0 : s.volume, s.muted ? 0 : s.voiceVolume);
     this.chase.mode = s.camera;
@@ -158,16 +170,17 @@ export class Game {
 
   private buildScene() {
     const s = this.settings;
-    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition);
+    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition, s.hour);
     const atm = this.stage.atmosphere;
     this.renderer.gl.toneMappingExposure = atm.exposure;
     this.scene.add(this.stage.group, this.chase.camera);
     this.scene.fog = new THREE.FogExp2(atm.fogColor, atm.fogDensity);
-    this.scene.environment = environmentMap(this.renderer.gl, atm, s.condition, sky(this.assets.lib, s.condition));
+    this.scene.environment = environmentMap(this.renderer.gl, atm, s.condition, this.assets.lib.tex[atm.sky.image]);
     this.scene.environmentIntensity = atm.skyIntensity;
-    this.scene.add(new THREE.HemisphereLight(s.condition === 'mojado' ? '#c9d3dd' : '#cfd9e4', '#6d5a42', atm.skyIntensity * 0.7));
+    this.scene.add(new THREE.HemisphereLight(atm.ambientColor, '#6d5a42', atm.ambient * 0.7));
     this.sun = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity);
-    if (this.quality.shadows) {
+    // De noche las sombras que cuentan son las de los faros.
+    if (this.quality.shadows && !atm.night) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.setScalar(this.quality.shadowSize);
       const c = this.sun.shadow.camera;
@@ -184,6 +197,10 @@ export class Game {
 
     this.car = createCarMesh(this.carSpec, s.looks[this.carSpec.id], false, this.quality.name === 'bajo' ? 0.5 : 1);
     this.scene.add(this.car.group);
+    if (atm.night) {
+      this.headlights = new Headlights(this.quality, 2.15);
+      this.headlights.attach(this.car.group);
+    }
 
     const ghost = s.ghost && !this.options.demo ? storage.ghost(this.options.stageId, s.condition) : null;
     if (ghost) {
@@ -195,9 +212,13 @@ export class Game {
       }
     }
 
-    this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140);
+    this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140, atm.night ? 0.07 : s.hour === 'tarde' ? 0.7 : 1);
     this.effectScene.add(this.effects.group);
     this.effectScene.fog = this.scene.fog;
+    if (s.condition === 'mojado') {
+      this.rain = new Rain({ bajo: 1200, medio: 2600, alto: 4500 }[this.quality.name], atm.night, new THREE.Color('#c3ccd6').multiplyScalar(s.hour === 'tarde' ? 0.55 : 1));
+      this.effectScene.add(this.rain.mesh);
+    }
   }
 
   private fastForward(meters: number) {
@@ -279,6 +300,7 @@ export class Game {
       } else if (e.type === 'impact') {
         this.audio.impact(e.strength);
         this.chase.bump(0.25 + e.strength);
+        if (e.strength > 0.15) this.crowd.impact(this.clock);
       } else if (e.type === 'penalty') {
         this.say(e.reason === 'recuperacion' ? `Recuperado · +${e.seconds} s` : `Recorte · +${e.seconds} s`);
         if (e.reason === 'recuperacion') this.chase.reset();
@@ -386,8 +408,10 @@ export class Game {
     const lv = v.body.linvel();
     this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(x, z));
     this.placeSun(pos);
+    crowdFocus.value.copy(pos);
     if (!this.paused) this.clock += dt;
     this.stage.update(this.chase.camera.position, this.clock, this.governor.detail.reach);
+    this.rain?.update(this.clock, this.chase.camera.position, new THREE.Vector3(lv.x, lv.y, lv.z), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat));
     this.effects.update(this.paused ? 0 : dt, v, pos, quat, !this.paused);
     this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene, Math.abs(v.speed));
 
@@ -402,8 +426,10 @@ export class Game {
       }
       const note = this.copilot.update(this.sim.session.s, v.speed);
       if (note && phase !== 'finished') this.voice.say(notePhrases(note));
-      const crowdS = [this.data.track.startS, this.data.track.finishS];
-      const crowd = Math.max(0, 1 - Math.min(...crowdS.map((c) => Math.abs(c - this.sim.session.s))) / 70);
+      const crowd = this.crowdNear(pos);
+      const { position } = this.chase.camera;
+      this.audio.listen(position, this.chase.camera.getWorldDirection(new THREE.Vector3()));
+      this.crowd.update(this.clock, { phase, position: pos, velocity: new THREE.Vector3(lv.x, lv.y, lv.z), speed: Math.abs(v.speed), skid: v.skid });
       const gravel = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
       this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
     }
@@ -413,6 +439,13 @@ export class Game {
       this.hudTimer = 0;
       this.publishHud(now);
     }
+  }
+
+  /** Bullicio del público según la gente que haya cerca (0-1). */
+  private crowdNear(pos: THREE.Vector3) {
+    let sum = 0;
+    for (const p of this.spectators) sum += Math.max(0, 1 - Math.hypot(p.x - pos.x, p.z - pos.z) / 75);
+    return Math.min(1, sum / 12);
   }
 
   private publishHud(now: number) {
@@ -472,6 +505,8 @@ export class Game {
     this.audio.dispose();
     this.stage?.dispose();
     this.effects?.dispose();
+    this.rain?.dispose();
+    this.headlights?.dispose();
     this.scene.environment?.dispose();
     this.car?.dispose();
     this.ghost?.mesh.dispose();

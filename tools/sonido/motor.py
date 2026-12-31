@@ -146,6 +146,8 @@ bank = {
     # Derrape sobre asfalto (audible-edge, 71739) y rodar sobre grava (leo153, 521272).
     'derrape': texture('derrape', '71739', 4.6, 9.9, 0.16, (550, 9000)),
     'grava': texture('grava', '521272', 18, 24.3, 0.16, (160, 10000)),
+    # Público animando al borde del agua en la salida de una carrera (SoundsLikeYukon, 757379).
+    'publico': texture('animo', '757379', 37.2, 45.8, 0.15, (180, 8000)),
     # Golpe de la palanca de un Lotus Elise (conicity, 697837).
     'cambio': shot('cambio', '697837', 3.74, 4.16),
     'ralenti': engine('escort-ralenti', '141459', None, [(7.4, 13.4, 55, 52)], [52], 2.0),

@@ -4,6 +4,7 @@ import { DrivingOptions } from '../components/DrivingOptions';
 import { Button, Choice, Panel, Screen } from '../components/ui';
 import { CARS, getCar } from '../data/cars';
 import { getStage } from '../data/stages';
+import { HOURS } from '../game/world/hours';
 import { useSettings } from '../stores/settings';
 
 export default function Prep({ stageId }: { stageId: string }) {
@@ -26,6 +27,7 @@ export default function Prep({ stageId }: { stageId: string }) {
         </Panel>
         <Panel>
           <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition })} />
+          <Choice label="Hora" value={s.hour} options={HOURS} onChange={(hour) => s.set({ hour })} />
           <DrivingOptions />
         </Panel>
       </div>
