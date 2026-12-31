@@ -132,12 +132,24 @@ export class Director {
 
   /** El mejor sitio junto a la carretera desde el que se ve pasar al coche entre `a` y `b`. */
   private spotNear(a: number, b: number): THREE.Vector3 | null {
-    const { track, terrain, houses, props } = this.data;
+    const { track, terrain, houses, props, barriers } = this.data;
     const mid = track.at((a + b) / 2);
     // Solo estorba lo que tapa: casas (con su planta girada), árboles, carteles y personas.
     const near = (o: { x: number; z: number }, r: number) => Math.hypot(o.x - mid.x, o.z - mid.z) < WINDOW + r;
     const boxes = houses.filter((h) => near(h, Math.hypot(h.w, h.d) / 2));
     const posts = props.filter((p) => TALL[p.kind] && near(p, 0));
+    const walls = barriers.filter((b) => b.kind === 'muro' && near(b, b.len));
+    /** ¿Pasa la línea de `p` a `q` por debajo del borde de algún muro? */
+    const walled = (p: THREE.Vector3, q: THREE.Vector3) => walls.some((b) => {
+      const [fx, fz] = [Math.sin(b.rot), Math.cos(b.rot)];
+      const [dx, dz] = [q.x - p.x, q.z - p.z];
+      const cross = dx * fz - dz * fx;
+      if (Math.abs(cross) < 1e-6) return false;
+      const [ox, oz] = [b.x - p.x, b.z - p.z];
+      const k = (ox * fz - oz * fx) / cross;
+      const along = (ox * dz - oz * dx) / cross;
+      return k > 0 && k < 1 && Math.abs(along) <= b.len / 2 + 0.1 && p.y + (q.y - p.y) * k < b.y - Math.sin(b.pitch) * along + 1.05;
+    });
     const blocked = (x: number, y: number, z: number, gap: number) =>
       boxes.some((h) => {
         if (y > h.y + h.h + gap) return false;
@@ -153,6 +165,7 @@ export class Director {
       targets.push(new THREE.Vector3(p.x, p.y + 0.8, p.z));
     }
     const sees = (from: THREE.Vector3, to: THREE.Vector3) => {
+      if (walled(from, to)) return false;
       const len = from.distanceTo(to);
       for (let d = 1.5; d < len - 1.5; d += 2.5) {
         const k = d / len;

@@ -1,3 +1,4 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getCar } from '../src/data/cars';
@@ -5,7 +6,7 @@ import { getStage } from '../src/data/stages';
 import { Director } from '../src/game/cameras/director';
 import { autopilot } from '../src/game/engine/autopilot';
 import { Simulation } from '../src/game/engine/simulation';
-import { buildStageData, initPhysics, type StageData } from '../src/game/engine/world';
+import { buildPhysicsWorld, buildStageData, initPhysics, type StageData } from '../src/game/engine/world';
 import { pack, unpack } from '../src/game/replay/pack';
 import { ReplayPath } from '../src/game/replay/path';
 import { decodeReplay } from '../src/game/replay/recorder';
@@ -85,6 +86,30 @@ describe('repeticiones', () => {
     expect(ground / n).toBeGreaterThan(0.95);
     expect(top).toBeGreaterThanOrEqual(3);
     sim.dispose();
+  });
+
+  it('en las tomas de televisión casi nunca hay un muro o una casa delante del coche', () => {
+    // Comprobación aparte: rayos contra los mismos sólidos con los que choca el coche.
+    const world = buildPhysicsWorld(data);
+    world.step();
+    const camera = new THREE.PerspectiveCamera(50, 1.8);
+    const director = new Director(camera, data);
+    let hidden = 0;
+    let n = 0;
+    for (let s = data.track.startS; s < data.track.finishS; s += 5) {
+      const at = data.track.at(s);
+      const car = new THREE.Vector3(at.x, at.y + 0.9, at.z);
+      if (!director.tv(car, s, 0.016)) continue;
+      const to = car.clone().sub(camera.position);
+      const far = to.length();
+      to.normalize();
+      const hit = world.castRay(new RAPIER.Ray(camera.position, to), far - 1.2, true);
+      if (hit) hidden++;
+      n++;
+    }
+    world.free();
+    console.log('coche tapado en', hidden, 'de', n);
+    expect(hidden / n).toBeLessThan(0.12);
   });
 
   it('hay cámara de televisión con vista en casi todo el tramo', () => {
