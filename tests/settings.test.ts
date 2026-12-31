@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CARS } from '../src/data/cars';
 import { CAMERA_MODES, CAMERA_NAMES, ChaseCamera } from '../src/game/cameras/chaseCamera';
-import { homeCar, useSettings } from '../src/stores/settings';
+import { assistFor, homeCar, useSettings } from '../src/stores/settings';
 
 const [a, b, c] = CARS.map((x) => x.id);
 
@@ -42,4 +42,10 @@ describe('cámaras', () => {
       else expect(cam.camera.position.distanceTo(at)).toBeGreaterThan(2);
     }
   });
+});
+
+it('en las ligas nadie lleva ayudas, diga lo que diga su ajuste', () => {
+  for (const level of ['altas', 'medias', 'ninguna'] as const) expect(assistFor(level, 'liga')).toBe(0);
+  expect(assistFor('altas')).toBe(1);
+  expect(assistFor('medias')).toBeGreaterThan(0);
 });

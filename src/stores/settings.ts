@@ -11,6 +11,8 @@ import { storage } from '../systems/persistence/storage';
 export type AssistLevel = 'altas' | 'medias' | 'ninguna';
 /** Control de tracción, antibloqueo, estabilidad y contravolante asistido. */
 export const ASSIST: Record<AssistLevel, number> = { altas: 1, medias: 0.6, ninguna: 0 };
+/** En las ligas se corre sin ayudas, igual para todos; en lo demás decide cada piloto. */
+export const assistFor = (level: AssistLevel, league?: string) => (league ? 0 : ASSIST[level]);
 
 export interface Settings {
   player: string;

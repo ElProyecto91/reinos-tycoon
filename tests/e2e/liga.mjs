@@ -108,8 +108,16 @@ try {
     ok((await host.getByLabel('Enlace').inputValue()) === link, 'al volver a la liga sigue siendo el mismo enlace');
     await button(host, /Toyoda Yariz/).click();
     await button(host, /BMV M3/).click();
+    await host.getByText(/Con tracción trasera/).waitFor();
+    await host.waitForTimeout(500);
+    await host.screenshot({ path: `${out}enlace-6-garaje.png` });
     await button(host, 'Entrar en la liga').click();
     await button(host, 'Correr intento 1 de 3').waitFor();
+    await host.getByText(/todos corren sin ayudas/).waitFor();
+    ok(!(await host.getByText('Ayudas a la conducción').count()), 'en la liga no se eligen ayudas');
+    await button(host, 'Correr intento 1 de 3').scrollIntoViewIfNeeded();
+    await host.waitForTimeout(500);
+    await host.screenshot({ path: `${out}enlace-7-sin-ayudas.png` });
 
     const guest = await visitor({ ...devices['Pixel 7'], deviceScaleFactor: 2 });
     await guest.goto(link);

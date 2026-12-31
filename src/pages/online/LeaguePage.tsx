@@ -79,6 +79,7 @@ function Join({ state, reload }: { state: api.LeagueState; reload: () => void })
           </button>
         ))}
       </div>
+      {CARS.some((c) => c.drive === 'rwd' && cars.includes(c.id)) && <p className="mb-3 text-sm text-ambar">En las ligas se corre sin ayudas. Con tracción trasera, en mojado es fácil hacer un trompo: es el más difícil de llevar.</p>}
       <Problem text={error} />
       <Button disabled={busy || cars.length !== need} onClick={() => void run(async () => { await api.joinLeague(state.league.id, cars); reload(); })}>Entrar en la liga</Button>
       {cars.length !== need && <span className="ml-3 text-sm text-white/55">{cars.length} de {need}</span>}
@@ -232,7 +233,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
                     <div className="flex flex-wrap gap-1.5">{state.cars.map((c) => <button key={c.car_id} type="button" disabled={!!c.repair_until} aria-pressed={c.car_id === carId} onClick={() => setPick(c.car_id)} className={`cut race-label px-4 py-2 disabled:opacity-45 ${c.car_id === carId ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{getCar(c.car_id).name}{c.repair_until && ' · taller'}</button>)}</div>
                   </fieldset>
                 )}
-                {!waiting && <DrivingOptions condition={today.condition} />}
+                {!waiting && <DrivingOptions condition={today.condition} league />}
                 {car && !entry.used && !unfit && league.config.damage !== 'no' && Object.values(car.wear).some((v) => v > 10) && <p className="mb-2 text-sm text-ambar">Este coche sale tocado. <button type="button" className="underline" onClick={openWorkshop}>Ir al taller</button></p>}
                 {unfit && <p className="mb-2 text-sm text-rojo">Con ese daño este coche no puede tomar la salida. <button type="button" className="underline" onClick={openWorkshop}>Ir al taller</button></p>}
                 <Problem text={act.error} />

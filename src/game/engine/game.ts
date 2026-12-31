@@ -3,7 +3,7 @@ import { getCar, type CarSpec } from '../../data/cars';
 import { upgraded } from '../../data/cars/upgrades';
 import { getStage } from '../../data/stages';
 import { useHud, initialHud } from '../../stores/hud';
-import { ASSIST, crewLook, useSettings, type Settings } from '../../stores/settings';
+import { assistFor, crewLook, useSettings, type Settings } from '../../stores/settings';
 import { validateResult, type Validation } from '../../systems/anti-cheat/validate';
 import { recordAttempt } from '../../systems/persistence/record';
 import { storage, type Ghost } from '../../systems/persistence/storage';
@@ -157,7 +157,7 @@ export class Game {
     const max = this.renderer.pixelRatio;
     this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
     this.carSpec = upgraded(getCar(s.carId), official?.upgrades);
-    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist], damage: DAMAGE[s.damage], wear: this.startWear(), retire: this.options.official?.retire });
+    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : assistFor(s.assist, official?.league), damage: DAMAGE[s.damage], wear: this.startWear(), retire: this.options.official?.retire });
     const rival = replay || this.options.demo ? null : storage.rival(def.id, s.condition);
     const ghost = rival?.ghost ?? (s.ghost && !replay && !this.options.demo ? storage.ghost(def.id, s.condition) : null);
     const run = ghost && (await unpack(ghost.replay).catch(() => ''));
