@@ -1,20 +1,28 @@
 import { useState } from 'react';
 import { enterFullscreen } from '../../app/fullscreen';
 import { go } from '../../app/router';
+import { WearList } from '../../components/CarWear';
 import { DrivingOptions } from '../../components/DrivingOptions';
 import { Button, Choice, Panel, Screen } from '../../components/ui';
 import { CARS, getCar } from '../../data/cars';
 import { getStage } from '../../data/stages';
+import { DAMAGE_OPTIONS, fromPercent, PARTS, wearStage, type Part } from '../../game/vehicles/damage';
+import { HOURS } from '../../game/world/hours';
 import { useSettings } from '../../stores/settings';
 import { FLAG_LABELS } from '../../systems/anti-cheat/validate';
 import * as api from '../../systems/online/api';
+import { challenge } from '../../systems/online/ghosts';
 import { getOfficial, setOfficial } from '../../systems/online/official';
 import { useOnline } from '../../systems/online/session';
 import { useSync } from '../../systems/online/sync';
+import { storage } from '../../systems/persistence/storage';
 import { downloadCsv, toCsv } from '../../utils/csv';
 import { formatTime } from '../../utils/math';
 import { Door } from './Access';
-import { day, Loading, Problem, Small, useAction, useLoad } from './kit';
+import { Chat } from './Chat';
+import { day, Loading, Problem, Small, useAction, useLive, useLoad } from './kit';
+import { GhostButtons } from './Rival';
+import { Sectors, type SectorRun } from './Sectors';
 
 const time = (ms: number) => formatTime(ms / 1000);
 const ATTEMPT = { en_curso: 'Sin terminar', valido: 'Válido', revision: 'En revisión', no_valido: 'No válido', anulado: 'Anulado' } as Record<string, string>;
@@ -27,7 +35,7 @@ function Standings({ data }: { data: api.ChampionshipData }) {
   ]));
   return (
     <Panel>
-      <h2 className="race-title mb-2 text-2xl">General</h2>
+      <h2 className="race-title mb-2 flex items-center justify-between text-2xl">General{champ.status === 'publicado' && <span className="race-label flex items-center gap-1.5 text-xs text-emerald-400"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />En directo</span>}</h2>
       {!standings.length ? <p className="py-4 text-white/50">Aún no ha terminado nadie.</p> : (
         <>
           <table className="w-full">
@@ -49,6 +57,47 @@ function Standings({ data }: { data: api.ChampionshipData }) {
   );
 }
 
+/** Mejor intento de cada piloto en una prueba, que es el que cuenta. */
+function bestRuns(attempts: api.Attempt[], csId: string) {
+  const best = new Map<string, api.Attempt>();
+  for (const a of attempts) {
+    if (a.championship_stage_id !== csId || a.total_ms === null || !['valido', 'revision'].includes(a.status)) continue;
+    const old = best.get(a.user_id);
+    if (!old || a.total_ms < old.total_ms! || (a.total_ms === old.total_ms && a.submitted_at! < old.submitted_at!)) best.set(a.user_id, a);
+  }
+  return best;
+}
+
+const MINUTES: Record<Part, number> = { motor: 0.25, direccion: 0.12, suspension: 0.15, cambio: 0.2 };
+
+/** Parque de asistencia: minutos contados para dejar el coche listo para el tramo siguiente. */
+function Service({ data, entry, reload }: { data: api.ChampionshipData; entry: api.Entry; reload: () => void }) {
+  const { busy, error, run } = useAction();
+  const wear = fromPercent(entry.wear);
+  const fine = PARTS.every((p) => entry.wear[p] === 0);
+  return (
+    <Panel>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 className="race-title text-2xl">Parque de asistencia</h2>
+        <span className="race-title tabnum text-2xl text-ambar">{entry.service_min} min</span>
+      </div>
+      {fine ? <p className="text-white/60">El coche está listo para salir.</p> : (
+        <>
+          <WearList wear={wear}>
+            {(p) => {
+              const need = Math.ceil(entry.wear[p] * MINUTES[p]);
+              const some = Math.floor(entry.service_min / MINUTES[p]) > 0;
+              return <span className="w-28 text-right">{entry.wear[p] > 0 && <Small disabled={busy || !some} onClick={() => void run(async () => { await api.repair(data.champ.id, p); reload(); })}>{need <= entry.service_min || !some ? `Reparar · ${need}’` : `En parte · ${entry.service_min}’`}</Small>}</span>;
+            }}
+          </WearList>
+          <Problem text={error} />
+          <p className="mt-2 text-xs text-white/50">Lo que no repares sale así en tu próxima carrera del campeonato. Cada vez que terminas un tramo vuelves a tener 20 minutos.</p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function StagePanel({ data, stage, reload }: { data: api.ChampionshipData; stage: api.ChampionshipStage; reload: () => void }) {
   const { userId } = useOnline();
   const outcomes = useSync((s) => s.outcomes);
@@ -61,6 +110,12 @@ function StagePanel({ data, stage, reload }: { data: api.ChampionshipData; stage
   const left = stage.max_attempts - used;
   const saved = getOfficial();
   const waiting = saved && saved.csId === stage.id && saved.userId === userId && !saved.started && mine.some((a) => a.id === saved.attemptId && a.status === 'en_curso') ? saved : null;
+  const best = bestRuns(data.attempts, stage.id);
+  const runs: SectorRun[] = [...best.values()].filter((a) => a.splits_ms?.length).map((a) => ({ user_id: a.user_id, name: a.profiles.display_name, splits: a.splits_ms! }));
+  const ids = [...best.values()].map((a) => a.id);
+  const ghosts = useLoad(() => api.ghostIds(ids), ids.join());
+  const withGhost = [...best.values()].filter((a) => ghosts.data?.includes(a.id)).sort((a, b) => a.total_ms! - b.total_ms!);
+  const [chosen, setChosen] = useState('');
   const open = data.champ.status === 'publicado' && now >= Date.parse(stage.opens_at) && now <= Date.parse(stage.closes_at);
   const race = () => go(`carrera/${stage.stage_id}?oficial`);
 
@@ -70,22 +125,39 @@ function StagePanel({ data, stage, reload }: { data: api.ChampionshipData; stage
     if (waiting) return race();
     const { tyre } = useSettings.getState();
     void run(async () => {
+      // El fantasma se descarga antes de gastar el intento.
+      if (chosen) await challenge(chosen);
+      else storage.setRival(null);
       const attemptId = await api.startAttempt(stage.id, tyre);
+      // Si se corta justo aquí, vale lo que ya se sabía al abrir la pantalla.
+      const as = await api.attemptStart(attemptId).catch(() => ({ hour: stage.hour, damage: data.champ.damage, wear_start: entry.wear }));
       const kept = setOfficial({
         attemptId, userId, groupId: data.champ.group_id, championshipId: data.champ.id, championship: data.champ.name, csId: stage.id,
-        stageId: stage.stage_id, carId: entry.car_id, condition: stage.condition, tyre, started: false,
+        stageId: stage.stage_id, carId: entry.car_id, condition: stage.condition, tyre, started: false, hour: as.hour, damage: as.damage, wear: as.wear_start,
       });
       if (!kept) throw { message: 'estado_no_valido' };
     }).then((ok) => (ok ? race() : reload()));
   };
 
+  const hurt = entry && data.champ.damage !== 'no' && PARTS.some((p) => wearStage(entry.wear[p] / 100) > 0);
   return (
+    <div className="grid gap-4">
     <Panel>
       <h2 className="race-title text-3xl">{getStage(stage.stage_id).name}</h2>
-      <p className="race-label mb-3 text-sm text-white/60">{(getStage(stage.stage_id).lengthM / 1000).toFixed(1).replace('.', ',')} km · {stage.condition} · abre {day(stage.opens_at)} · cierra {day(stage.closes_at)}</p>
+      <p className="race-label mb-3 text-sm text-white/60">{(getStage(stage.stage_id).lengthM / 1000).toFixed(1).replace('.', ',')} km · {stage.condition} · {HOURS.find(([h]) => h === stage.hour)?.[1].toLowerCase()} · abre {day(stage.opens_at)} · cierra {day(stage.closes_at)}</p>
       {open && entry && (left > 0 || waiting) && (
         <div className="mb-4 border border-line p-3">
           {!waiting && <DrivingOptions />}
+          {!waiting && withGhost.length > 0 && (
+            <label className="mb-3 block">
+              <span className="race-label mb-1 block text-sm text-white/60">Fantasma en pista</span>
+              <select value={chosen} onChange={(e) => setChosen(e.target.value)} className="race-label w-full border border-line bg-carbon px-3 py-2">
+                <option value="">El mío, si lo hay</option>
+                {withGhost.map((a) => <option key={a.id} value={a.id}>{a.profiles.display_name} · {time(a.total_ms!)}</option>)}
+              </select>
+            </label>
+          )}
+          {!waiting && hurt && <p className="mb-2 text-sm text-ambar">El coche sale tocado. Pasa antes por la asistencia si quieres repararlo.</p>}
           {waiting && <p className="mb-2 text-sm text-ambar">Tienes un intento concedido que aún no ha tomado la salida.</p>}
           <Problem text={error} />
           <Button onClick={start} disabled={busy}>{waiting ? 'Continuar intento' : 'Correr intento oficial'}</Button>
@@ -104,12 +176,14 @@ function StagePanel({ data, stage, reload }: { data: api.ChampionshipData; stage
         {ranking.data?.map((r) => (
           <tr key={r.user_id} className="border-b border-line">
             <td className="race-title w-10 py-2 text-xl text-rojo">{r.pos}</td>
-            <td><div className="race-label">{r.display_name}</div><div className="text-xs text-white/50">{getCar(r.car_id).name}{r.penalty_ms > 0 && ` · +${r.penalty_ms / 1000} s`}{r.en_revision && <span className="text-ambar"> · en revisión</span>}</div></td>
+            <td><div className="race-label">{r.display_name}</div><div className="text-xs text-white/50">{getCar(r.car_id).name}{r.penalty_ms > 0 && ` · +${r.penalty_ms / 1000} s`}{r.en_revision && <span className="text-ambar"> · en revisión</span>}</div>{ghosts.data?.includes(best.get(r.user_id)?.id ?? '') && <GhostButtons attempt={best.get(r.user_id)!.id} mine={r.user_id === userId} />}</td>
             <td className="text-right"><div className="race-title tabnum text-xl">{time(r.total_ms)}</div><div className="text-xs text-white/50">{r.points} puntos</div></td>
           </tr>
         ))}
       </tbody></table>
     </Panel>
+    <Sectors runs={runs} me={userId} />
+    </div>
   );
 }
 
@@ -166,6 +240,7 @@ export default function ChampionshipPage({ id }: { id: string }) {
     setSeen(outcomes);
     reload();
   }
+  useLive(reload, 20, data?.champ.status === 'publicado');
   const [selected, setSelected] = useState('');
   const act = useAction();
   if (status === 'fuera') return <Door />;
@@ -195,8 +270,9 @@ export default function ChampionshipPage({ id }: { id: string }) {
           )}
         </div>
       )}
+      {champ.status === 'finalizado' && <Button className="mb-4" onClick={() => go(`podio/${id}`)}>Ver podio</Button>}
       {champ.status === 'publicado' && !entry && <Enrol data={data} reload={reload} />}
-      {entry && <p className="race-label mb-4 text-white/70">Corres con {getCar(entry.car_id).name} · {entries.length} {entries.length === 1 ? 'inscripción' : 'inscripciones'}</p>}
+      {entry && <p className="race-label mb-4 text-white/70">Corres con {getCar(entry.car_id).name} · {entries.length} {entries.length === 1 ? 'inscripción' : 'inscripciones'} · {champ.damage === 'no' ? 'sin daños' : `daños ${DAMAGE_OPTIONS.find(([d]) => d === champ.damage)![1].toLowerCase()}`}</p>}
       <nav aria-label="Tramos" className="mb-4 flex flex-wrap gap-1.5">
         {stages.map((s) => (
           <button key={s.id} type="button" aria-pressed={s.id === stage?.id} onClick={() => setSelected(s.id)} className={`cut race-label px-4 py-2 ${s.id === stage?.id ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{s.position}. {getStage(s.stage_id).name}</button>
@@ -205,8 +281,10 @@ export default function ChampionshipPage({ id }: { id: string }) {
       <div className="grid items-start gap-4 md:grid-cols-2">
         {stage && <StagePanel key={stage.id} data={data} stage={stage} reload={reload} />}
         <div className="grid gap-4">
+          {entry && champ.damage !== 'no' && champ.status === 'publicado' && <Service data={data} entry={entry} reload={reload} />}
           <Standings data={data} />
           {admin && <Review data={data} reload={reload} />}
+          {champ.status !== 'borrador' && <Chat groupId={champ.group_id} champId={id} admin={admin} title="Comentarios" />}
         </div>
       </div>
     </Screen>

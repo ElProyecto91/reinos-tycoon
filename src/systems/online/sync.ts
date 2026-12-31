@@ -23,7 +23,7 @@ export function submission(a: AttemptRecord): { fn: string; args: Record<string,
     p_splits_ms: a.splits.map(ms),
     p_flags: a.flags,
   };
-  if (a.online.attemptId) return { fn: 'submit_attempt', args: { p_id: a.online.attemptId, ...times } };
+  if (a.online.attemptId) return { fn: 'submit_attempt', args: { p_id: a.online.attemptId, ...times, ...(a.wear && { p_wear: a.wear }) } };
   if (a.status === 'no_valido') return null;
   return {
     fn: 'submit_free_attempt',
@@ -39,7 +39,7 @@ async function run(extra?: AttemptRecord) {
   // Si el dispositivo no pudo guardar el intento, al menos se intenta enviar ahora.
   if (extra && !list.some((a) => a.id === extra.id)) list.push(extra);
   const waiting = list.filter((a) => submission(a));
-  if (!waiting.length) return;
+  if (!waiting.length && !storage.replays().length) return;
   const db = await supabase();
   const user = (await db.auth.getSession()).data.session?.user.id;
   if (!user) return;
@@ -51,6 +51,22 @@ async function run(extra?: AttemptRecord) {
     const outcome: SyncOutcome = error ? { error: errorText(error) } : { status: data as string };
     storage.updateAttempt(a.id, { pendingSync: false, serverStatus: outcome.status, syncError: outcome.error });
     useSync.setState((s) => ({ outcomes: { ...s.outcomes, [a.id]: outcome } }));
+  }
+  await uploadReplays(db, user);
+}
+
+/** Sube las repeticiones de los tiempos ya aceptados: con ellas los demás pueden correr contra su fantasma. */
+async function uploadReplays(db: Awaited<ReturnType<typeof supabase>>, user: string) {
+  for (const r of storage.replays()) {
+    if (r.userId !== user) continue;
+    const attempt = storage.attempts().find((a) => a.id === r.id);
+    if (attempt?.pendingSync) continue; // su tiempo aún no ha llegado
+    const accepted = attempt?.serverStatus === 'valido' || attempt?.serverStatus === 'revision';
+    if (accepted) {
+      const { error } = await db.rpc('save_ghost', { p_attempt: r.remoteId, p_data: r.data, p_look: r.look });
+      if (error && !isFinalError(error)) return;
+    }
+    storage.dropReplay(r.id);
   }
 }
 

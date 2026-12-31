@@ -86,6 +86,12 @@ export class Effects {
 
   update(dt: number, v: Vehicle, position: THREE.Vector3, rotation: THREE.Quaternion, emit: boolean) {
     const speed = Math.abs(v.speed);
+    // Vapor del radiador: más espeso y oscuro cuanto peor está el motor.
+    const ill = v.damage.wear.motor - 0.3;
+    if (emit && ill > 0 && Math.random() < dt * (6 + ill * 34)) {
+      this.tmp.set((Math.random() - 0.5) * 0.7, 0.35, 1.35).applyQuaternion(rotation).add(position);
+      this.spawn(this.tmp, ill > 0.4 ? '#6f7072' : '#c9cccf', 0.45 + ill * 0.5, 1.1, 0.5, 1.4);
+    }
     for (let w = 0; w < 4; w++) {
       const wheel = v.wheels[w];
       const rear = w >= 2;

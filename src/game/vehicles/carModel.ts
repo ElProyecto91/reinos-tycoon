@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CarSpec } from '../../data/cars';
+import { dent } from './body/dent';
 import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
 import { Sheet } from './body/sheet';
@@ -13,6 +14,8 @@ export interface CarMesh {
   /** Orden: delantera izq, delantera der, trasera izq, trasera der. */
   wheels: THREE.Group[];
   setBrake(on: boolean): void;
+  /** Hunde la chapa en un punto (ejes del coche, origen en el centro de gravedad). */
+  dent(x: number, z: number, dx: number, dz: number, depth: number): void;
   dispose(): void;
 }
 
@@ -71,8 +74,24 @@ const loadInterior = () => (interior ??= fetch(`${import.meta.env.BASE_URL}coche
   throw e;
 }));
 
+/** Mono y casco del color elegido, conservando las sombras pintadas en Blender. */
+function dress(d: Interior, look: CarLook): number[] {
+  if (!look.suit && !look.helmet) return d.c;
+  const out = d.c.slice();
+  const suit = look.suit && new THREE.Color(look.suit);
+  const helmet = look.helmet && new THREE.Color(look.helmet);
+  for (let i = 0; i < out.length; i += 3) {
+    const [r, g, b] = [out[i], out[i + 1], out[i + 2]];
+    const light = (r + g + b) / 3;
+    // El mono es lo único azulado del modelo; el casco, lo claro por encima de los hombros.
+    const paint = b > r * 1.9 && b > 0.03 ? suit && { c: suit, k: b / 0.07 } : light > 0.1 && d.p[i + 1] > 0.95 ? helmet && { c: helmet, k: light / 0.6 } : null;
+    if (paint) [out[i], out[i + 1], out[i + 2]] = [paint.c.r, paint.c.g, paint.c.b].map((v) => v * Math.min(1.1, paint.k));
+  }
+  return out;
+}
+
 /** Lo que se ve por los cristales: tripulación y baquets modelados en Blender, y la jaula, a medida de cada techo. */
-function furnish(shell: THREE.Group, def: BodyDef, l: Loft, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T) {
+function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T) {
   const header = def.screen[1];
   const z0 = header - 0.62; // arco principal, tras los asientos
   const top = (z: number) => new THREE.Vector3(l.rail(z) - 0.075, l.railY(z) - 0.075, z);
@@ -100,7 +119,7 @@ function furnish(shell: THREE.Group, def: BodyDef, l: Loft, gone: () => boolean,
     const g = track(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(dress(d, look), 3));
     g.setIndex(d.i);
     const crew = new THREE.Mesh(g, track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
     // El modelo es para un techo a 1,43 m y 0,60 m de media anchura.
@@ -139,9 +158,9 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   let glass: THREE.MeshPhysicalMaterial | undefined;
   let disposed = false;
   if (!ghost) {
-    const sheet = new Sheet(detail);
-    paintBody(def, { sh: sheet, l, look }, WHEEL_RADIUS);
-    const [map, surface, relief, glow] = sheet.textures().map(track);
+    const atlas = new Sheet(detail);
+    paintBody(def, { sh: atlas, l, look }, WHEEL_RADIUS);
+    const [map, surface, relief, glow] = atlas.textures().map(track);
     Object.assign(paint, {
       map, alphaTest: 0.5, roughnessMap: surface, metalnessMap: surface, clearcoatMap: surface, roughness: 1, metalness: 1,
       bumpMap: relief, bumpScale: 5, emissiveMap: glow, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1,
@@ -168,12 +187,20 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     paint.onBeforeCompile = (shader) => {
       shader.uniforms.brakeOn = brake;
       shader.uniforms.shadeMap = shade;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float scar; varying float vScar; varying vec3 vPlace;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScar = scar; vPlace = position;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform sampler2D shadeMap;${IS_GLASS}`)
+        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform sampler2D shadeMap; varying float vScar; varying vec3 vPlace;${IS_GLASS}
+          float grain(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <map_fragment>', `if (isGlass(texture2D(roughnessMap, vRoughnessMapUv))) discard;
           #include <map_fragment>
           float shade = texture2D(shadeMap, vMapUv).r;
           diffuseColor.rgb *= mix(1.0, shade, 0.75);
+          // Golpes: arañazos en imprimación y chapa ennegrecida donde más se ha hundido.
+          float bare = smoothstep(0.02, 0.12, vScar);
+          float scratch = step(1.0 - bare * 0.75, grain(vPlace * vec3(46.0, 210.0, 46.0)) * 0.6 + grain(vPlace * vec3(9.0, 60.0, 9.0)) * 0.4 + bare * 0.1);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - bare * 0.35), vec3(0.2, 0.2, 0.21), scratch * step(0.001, bare));
           // Por dentro, la chapa va pintada de gris oscuro.
           if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.022);`)
         .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nspecularShade = smoothstep(0.1, 0.75, shade) * (gl_FrontFacing ? 1.0 : 0.0);')
@@ -196,10 +223,11 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     const panes = new THREE.Mesh(skin.geometry, glass);
     panes.renderOrder = 2;
     shell.add(panes);
-    furnish(shell, def, l, () => disposed, track);
+    furnish(shell, def, l, look, () => disposed, track);
   }
   const flares = flareGeometry(l, WHEEL_RADIUS);
-  if (flares.getAttribute('position').count) add(flares, paint);
+  const sheet = [skin];
+  if (flares.getAttribute('position').count) sheet.push(add(flares, paint));
 
   // Pasos de rueda: medio cilindro oscuro cerrado por dentro, y fondo plano.
   const arch = shape.arch.r;
@@ -231,7 +259,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     pts.slice(1).forEach(([x, z]) => lip.lineTo(x, z));
     lip.lineTo(0, l.z1 + shape.bulge[1] + 0.045);
     pts.slice().reverse().forEach(([x, z]) => lip.lineTo(-x, z));
-    add(new THREE.ExtrudeGeometry(lip, { depth: 0.018, bevelEnabled: false }).rotateX(Math.PI / 2), carbon, 0, l.bottom(l.z1) + 0.022, 0);
+    sheet.push(add(new THREE.ExtrudeGeometry(lip, { depth: 0.018, bevelEnabled: false }).rotateX(Math.PI / 2), carbon, 0, l.bottom(l.z1) + 0.022, 0));
   }
   // Difusor.
   for (let i = -2; i <= 2; i++) add(box(0.014, 0.12, 0.24), carbon, i * 0.2, l.bottom(l.z0) - 0.03, l.z0 + 0.12);
@@ -387,7 +415,17 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     group.add(wheel);
   }
 
-  return { group, wheels, setBrake: (on) => { brake.value = on ? 1 : 0; }, dispose: () => {
+  let hits = 0;
+  const strike: CarMesh['dent'] = (x, z, dx, dz, depth) => {
+    // El punto llega sobre una caja alrededor del coche: se lleva a la chapa real.
+    const along = Math.min(l.z1 - 0.05, Math.max(l.z0 + 0.05, z - shell.position.z));
+    const half = l.skin(along, 0.5);
+    const at = new THREE.Vector3(Math.min(half, Math.max(-half, x)), 0.5, along);
+    hits++;
+    for (const m of sheet) dent(m.geometry, m.position, at, new THREE.Vector3(dx, 0, dz), depth, hits * 1.9);
+  };
+
+  return { group, wheels, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
     disposed = true;
     disposables.forEach((d) => d.dispose());
   } };

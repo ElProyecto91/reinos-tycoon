@@ -10,14 +10,14 @@ export function Screen({ title, kicker, back = 'inicio', children }: { title: st
   return (
     <div className="carbon-bg safe h-full overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 pt-4 pb-10">
-        <header className="mb-5 flex items-end gap-4 border-b border-line pb-3">
+        <header className="slide-in mb-5 flex items-end gap-4 border-b border-line pb-3">
           <button type="button" aria-label="Volver" onClick={() => go(back)} className="cut race-title bg-white/8 px-4 py-2 text-2xl hover:bg-white/15">‹</button>
           <div>
             <div className="race-label text-sm text-rojo">{kicker}</div>
             <h1 className="race-title text-4xl sm:text-5xl">{title}</h1>
           </div>
         </header>
-        {children}
+        <div className="stagger">{children}</div>
       </div>
     </div>
   );

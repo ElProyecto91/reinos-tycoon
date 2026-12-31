@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import type { ReplayCamera } from '../game/cameras/director';
 import type { PaceNote } from '../game/copiloto/pacenotes';
 import type { Phase } from '../game/engine/session';
+import type { Wear } from '../game/vehicles/damage';
 import type { AttemptRecord } from '../systems/persistence/storage';
 
 export interface Hud {
@@ -22,15 +24,21 @@ export interface Hud {
   notes: { note: PaceNote; distance: number }[];
   /** Diferencia con el mejor tiempo en el último parcial (s). */
   delta: number | null;
+  /** Nombre del rival cuyo fantasma está en pista. */
+  rival: string | null;
   message: string | null;
+  /** Estado del coche, o null si se corre sin daños. */
+  wear: Wear | null;
   paused: boolean;
   contextLost: boolean;
+  /** Repetición en marcha. */
+  replay: { time: number; duration: number; playing: boolean; speed: number; camera: ReplayCamera } | null;
   result: { record: AttemptRecord; saved: boolean; best: number | null; demo: boolean } | null;
 }
 
 export const initialHud: Hud = {
   phase: 'loading', countdown: 3, x: 0, z: 0, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, boost: 0, splitMarks: [], progress: 0, remaining: 0,
-  notes: [], delta: null, message: null, paused: false, contextLost: false, result: null,
+  notes: [], delta: null, rival: null, message: null, replay: null, wear: null, paused: false, contextLost: false, result: null,
 };
 
 export const useHud = create<Hud>(() => initialHud);

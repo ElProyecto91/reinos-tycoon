@@ -163,7 +163,8 @@ select test.ok(public.submit_attempt(test.get('b1')::uuid, 596000, 10000, test.s
 
 select test.ok((select string_agg(display_name || ':' || total_ms || ':' || points || ':' || en_revision, ',' order by pos)
   from public.stage_ranking(test.get('cs')::uuid)) = 'Ana:600000:25:false,Bea:606000:18:true', 'ordena por tiempo total con penalizaciones');
-select test.denied(format('insert into public.race_ghosts (attempt_id, data) values (%L, %L)', test.get('a2'), 'x'), 'row-level security', 'no sube fantasma a un intento ajeno');
+select test.denied(format('insert into public.race_ghosts (attempt_id, data) values (%L, %L)', test.get('a2'), 'x'), 'permission denied', 'no escribe fantasmas directamente');
+select test.denied(format('select public.save_ghost(%L, %L)', test.get('a2'), 'x'), 'sin_permiso', 'no sube fantasma a un intento ajeno');
 select test.denied(format('select public.review_attempt(%L, %L)', test.get('a2'), 'no_valido'), 'sin_permiso', 'un jugador no resuelve incidencias');
 select test.denied(format('select public.finalize_championship(%L)', test.get('c')), 'sin_permiso', 'un jugador no finaliza');
 

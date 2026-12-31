@@ -3,6 +3,8 @@ import { go } from '../../app/router';
 import { Button, Choice, Panel, Screen } from '../../components/ui';
 import { RALLIES, STAGES, getStage } from '../../data/stages';
 import type { Condition } from '../../game/physics/surfaces';
+import { DAMAGE_OPTIONS, type DamageLevel } from '../../game/vehicles/damage';
+import { HOURS, type Hour } from '../../game/world/hours';
 import { createChampionship } from '../../systems/online/api';
 import { activeGroup, useOnline } from '../../systems/online/session';
 import { Field, Problem, Small, useAction } from './kit';
@@ -16,7 +18,7 @@ const inDays = (n: number, h: number, m: number) => {
   return d;
 };
 
-interface Draft { stage: string; condition: Condition; attempts: number }
+interface Draft { stage: string; condition: Condition; hour: Hour; attempts: number }
 
 export default function NewChampionship() {
   const group = activeGroup(useOnline());
@@ -24,6 +26,7 @@ export default function NewChampionship() {
   const [points, setPoints] = useState('25, 18, 15, 12, 10, 8, 6, 4, 2, 1');
   const [opens, setOpens] = useState(() => local(new Date()));
   const [closes, setCloses] = useState(() => local(inDays(7, 23, 59)));
+  const [damage, setDamage] = useState<DamageLevel>('leves');
   const [list, setList] = useState<Draft[]>([]);
   const [pick, setPick] = useState(STAGES[0].id);
   const { busy, error, run } = useAction();
@@ -41,7 +44,7 @@ export default function NewChampionship() {
     const dates = { opens_at: new Date(opens).toISOString(), closes_at: new Date(closes).toISOString() };
     let id = '';
     void run(async () => {
-      id = await createChampionship(group.id, name.trim(), scale, list.map((d) => ({ stage_id: d.stage, condition: d.condition, max_attempts: d.attempts, ...dates })));
+      id = await createChampionship(group.id, name.trim(), scale, damage, list.map((d) => ({ stage_id: d.stage, condition: d.condition, hour: d.hour, max_attempts: d.attempts, ...dates })));
     }).then((ok) => ok && go(`campeonato/${id}`));
   };
 
@@ -53,6 +56,8 @@ export default function NewChampionship() {
           <Field label="Se abre" type="datetime-local" required value={opens} onChange={(e) => setOpens(e.target.value)} />
           <Field label="Se cierra" type="datetime-local" required value={closes} onChange={(e) => setCloses(e.target.value)} hint="Hora de este dispositivo. Vale para todos los tramos." />
           <Field label="Puntos por puesto" required value={points} onChange={(e) => setPoints(e.target.value)} hint="Del primero en adelante, en cada tramo." />
+          <Choice label="Daños mecánicos" value={damage} options={DAMAGE_OPTIONS} onChange={setDamage} />
+          <p className="text-xs text-white/50">{damage === 'no' ? 'Los golpes solo cuestan tiempo.' : 'Los daños pasan de un tramo a otro. Tras cada tramo hay 20 minutos de asistencia para reparar.'} No se puede cambiar después.</p>
         </Panel>
         <Panel>
           <label className="race-label mb-1 block text-sm text-white/60" htmlFor="anadir">Tramo</label>
@@ -64,7 +69,7 @@ export default function NewChampionship() {
                 </optgroup>
               ))}
             </select>
-            <Button tone="ghost" className="!px-5 !py-2" onClick={() => setList((l) => [...l, { stage: pick, condition: 'seco', attempts: 1 }])}>Añadir</Button>
+            <Button tone="ghost" className="!px-5 !py-2" onClick={() => setList((l) => [...l, { stage: pick, condition: 'seco', hour: 'dia', attempts: 1 }])}>Añadir</Button>
           </div>
           <ol className="grid gap-3">
             {list.map((d, i) => (
@@ -75,6 +80,7 @@ export default function NewChampionship() {
                   <Small danger onClick={() => setList((l) => l.filter((_, n) => n !== i))}>Quitar</Small>
                 </div>
                 <Choice label="Carretera" value={d.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => edit(i, { condition })} />
+                <Choice label="Hora" value={d.hour} options={HOURS} onChange={(hour) => edit(i, { hour })} />
                 <Choice label="Intentos por piloto" value={d.attempts} options={[[1, '1'], [2, '2'], [3, '3'], [5, '5']]} onChange={(attempts) => edit(i, { attempts })} />
               </li>
             ))}

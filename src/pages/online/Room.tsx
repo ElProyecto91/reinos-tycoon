@@ -3,6 +3,8 @@ import { go } from '../../app/router';
 import { Button, Choice, Panel, Screen } from '../../components/ui';
 import * as api from '../../systems/online/api';
 import { activeGroup, refreshIdentity, rename, selectGroup, signOut, useOnline, type Group } from '../../systems/online/session';
+import { Chat } from './Chat';
+import { Stats } from './Stats';
 import { Door } from './Access';
 import { day, Field, Loading, Problem, ShareLink, Small, useAction, useLoad } from './kit';
 
@@ -126,7 +128,7 @@ function Account() {
 export default function Room() {
   const online = useOnline();
   const group = activeGroup(online);
-  const [tab, setTab] = useState<'campeonatos' | 'pilotos' | 'cuenta'>('campeonatos');
+  const [tab, setTab] = useState<'campeonatos' | 'charla' | 'marcas' | 'pilotos' | 'cuenta'>('campeonatos');
   if (online.status === 'cargando') return <Screen title="Campeonatos" kicker="Sala privada"><Loading /></Screen>;
   if (online.status === 'fuera') return <Door />;
   if (!group) {
@@ -142,8 +144,8 @@ export default function Room() {
   return (
     <Screen title={group.name} kicker={`Sala privada · ${online.name}`}>
       {online.groups.length > 1 && <Choice label="Sala" value={group.id} options={online.groups.map((g) => [g.id, g.name])} onChange={selectGroup} />}
-      <Choice label="Ver" value={tab} options={[['campeonatos', 'Campeonatos'], ['pilotos', 'Pilotos'], ['cuenta', 'Mi cuenta']]} onChange={setTab} />
-      {tab === 'campeonatos' ? <Championships key={group.id} group={group} /> : tab === 'pilotos' ? <Members key={group.id} group={group} /> : <Account />}
+      <Choice label="Ver" value={tab} options={[['campeonatos', 'Campeonatos'], ['charla', 'Charla'], ['marcas', 'Estadísticas'], ['pilotos', 'Pilotos'], ['cuenta', 'Mi cuenta']]} onChange={setTab} />
+      {tab === 'campeonatos' ? <Championships key={group.id} group={group} /> : tab === 'charla' ? <Chat key={group.id} groupId={group.id} admin={group.role === 'admin'} title="Charla de la sala" /> : tab === 'marcas' ? <Stats key={group.id} groupId={group.id} /> : tab === 'pilotos' ? <Members key={group.id} group={group} /> : <Account />}
     </Screen>
   );
 }

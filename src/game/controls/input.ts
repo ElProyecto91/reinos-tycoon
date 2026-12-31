@@ -21,6 +21,8 @@ export class InputManager {
   onAction: (a: Action) => void = () => {};
 
   private readonly down = (e: KeyboardEvent) => {
+    // En un control de la página (la barra de la repetición) las flechas y las letras son suyas.
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     const action = ACTIONS[e.code];
     if (action && !e.repeat) this.onAction(action);
     if (KEYS[e.code]) {

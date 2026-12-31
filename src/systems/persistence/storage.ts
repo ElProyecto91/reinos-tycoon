@@ -1,6 +1,8 @@
 import type { Condition, Tyre } from '../../game/physics/surfaces';
 import type { Penalty } from '../../game/engine/session';
 import type { ResultStatus } from '../anti-cheat/validate';
+import type { Look } from '../../game/vehicles/body/types';
+import type { Wear } from '../../game/vehicles/damage';
 import { toCsv } from '../../utils/csv';
 
 export interface KeyValue {
@@ -31,6 +33,8 @@ export interface AttemptRecord {
   pendingSync: boolean;
   /** Cuenta y sala a las que pertenece; attemptId si es un intento oficial de campeonato. */
   online?: { userId: string; groupId: string; attemptId?: string };
+  /** Cómo llegó el coche, en porcentajes (solo en pruebas con daños). */
+  wear?: Wear;
   serverStatus?: string;
   syncError?: string;
 }
@@ -43,8 +47,29 @@ export interface Ghost {
   replay: string;
 }
 
+/** Repetición propia a la espera de subirse a la sala. */
+export interface PendingReplay {
+  /** Identificador del intento en este dispositivo. */
+  id: string;
+  /** Identificador en el servidor. */
+  remoteId: string;
+  userId: string;
+  data: string;
+  look: Look;
+}
+
+/** Piloto contra el que se corre: su fantasma sustituye al propio. */
+export interface Rival {
+  stageId: string;
+  condition: Condition;
+  name: string;
+  look: Look | null;
+  ghost: Ghost;
+}
+
 const PREFIX = 'rc:v1:';
 const MAX_RECORDS = 400;
+const MAX_REPLAYS = 3;
 
 export function memoryStore(): KeyValue {
   const m = new Map<string, string>();
@@ -108,6 +133,34 @@ export class GameStorage {
     const current = this.ghost(stageId, condition);
     if (current && current.total <= ghost.total) return false;
     return this.save(`ghost:${stageId}:${condition}`, ghost);
+  }
+
+  /** Cambia la repetición guardada por su versión comprimida, si sigue siendo la misma. */
+  shrinkGhost(stageId: string, condition: Condition, attemptId: string, replay: string) {
+    const current = this.ghost(stageId, condition);
+    if (current?.attemptId === attemptId) this.save(`ghost:${stageId}:${condition}`, { ...current, replay });
+  }
+
+  replays(): PendingReplay[] {
+    return this.load<PendingReplay[]>('replays', []);
+  }
+
+  keepReplay(r: PendingReplay): boolean {
+    return this.save('replays', [...this.replays().filter((x) => x.id !== r.id), r].slice(-MAX_REPLAYS));
+  }
+
+  dropReplay(id: string) {
+    this.save('replays', this.replays().filter((x) => x.id !== id));
+  }
+
+  /** El rival elegido, si es de este tramo y esta carretera. */
+  rival(stageId: string, condition: Condition): Rival | null {
+    const r = this.load<Rival | null>('rival', null);
+    return r && r.stageId === stageId && r.condition === condition ? r : null;
+  }
+
+  setRival(r: Rival | null): boolean {
+    return this.save('rival', r);
   }
 
   exportCsv(): string {

@@ -1,4 +1,6 @@
 import type { Condition, Tyre } from '../../game/physics/surfaces';
+import type { DamageLevel, Wear } from '../../game/vehicles/damage';
+import type { Hour } from '../../game/world/hours';
 import { storage } from '../persistence/storage';
 
 /** Intento oficial concedido por el servidor. Solo se puede correr una vez. */
@@ -13,6 +15,10 @@ export interface OfficialAttempt {
   carId: string;
   condition: Condition;
   tyre: Tyre;
+  hour?: Hour;
+  damage?: DamageLevel;
+  /** Estado en que sale el coche, en porcentajes. */
+  wear?: Wear | null;
   /** Pasa a true al darse la salida: desde ahí no se puede volver a empezar. */
   started: boolean;
 }

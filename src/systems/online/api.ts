@@ -1,15 +1,18 @@
 import type { Condition, Tyre } from '../../game/physics/surfaces';
+import type { Look } from '../../game/vehicles/body/types';
+import type { DamageLevel, Part, Wear } from '../../game/vehicles/damage';
+import type { Hour } from '../../game/world/hours';
 import { supabase } from './client';
 
 export interface Member { user_id: string; role: 'admin' | 'jugador'; joined_at: string; profiles: { display_name: string } }
 export interface Invitation { id: string; max_uses: number; uses: number; expires_at: string; revoked_at: string | null }
-export interface Championship { id: string; group_id: string; name: string; status: 'borrador' | 'publicado' | 'finalizado'; points: number[]; created_at: string }
-export interface ChampionshipStage { id: string; stage_id: string; position: number; condition: Condition; max_attempts: number; opens_at: string; closes_at: string }
-export interface Attempt { id: string; championship_stage_id: string; user_id: string; status: string; attempt_number: number; total_ms: number | null; flags: string[]; started_at: string; profiles: { display_name: string } }
+export interface Championship { id: string; group_id: string; name: string; status: 'borrador' | 'publicado' | 'finalizado'; points: number[]; damage: DamageLevel; created_at: string }
+export interface ChampionshipStage { id: string; stage_id: string; position: number; condition: Condition; hour: Hour; max_attempts: number; opens_at: string; closes_at: string }
+export interface Attempt { id: string; championship_stage_id: string; user_id: string; status: string; attempt_number: number; car_id: string; total_ms: number | null; penalty_ms: number | null; splits_ms: number[] | null; submitted_at: string | null; flags: string[]; started_at: string; profiles: { display_name: string } }
 export interface StageRow { pos: number; user_id: string; display_name: string; car_id: string; total_ms: number; penalty_ms: number; points: number; en_revision: boolean }
 export interface Standing { pos: number; user_id: string; display_name: string; points: number; wins: number; podiums: number; stages_completed: number; total_ms: number }
-export interface RecordRow { user_id: string; display_name: string; car_id: string; total_ms: number; set_at: string }
-export interface Entry { user_id: string; car_id: string; profiles: { display_name: string } }
+export interface RecordRow { attempt_id: string; user_id: string; display_name: string; car_id: string; total_ms: number; splits_ms: number[]; set_at: string; has_ghost: boolean }
+export interface Entry { user_id: string; car_id: string; wear: Wear; service_min: number; profiles: { display_name: string } }
 
 interface Reply { data: unknown; error: unknown }
 async function get<T>(q: PromiseLike<Reply>): Promise<T> {
@@ -44,14 +47,14 @@ export const invitations = async (group: string) =>
   get<Invitation[]>((await supabase()).from('invitations').select('id, max_uses, uses, expires_at, revoked_at').eq('group_id', group)
     .is('revoked_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }));
 
-const CHAMP = 'id, group_id, name, status, points, created_at';
+const CHAMP = 'id, group_id, name, status, points, damage, created_at';
 export const championships = async (group: string) =>
   get<Championship[]>((await supabase()).from('championships').select(CHAMP).eq('group_id', group).order('created_at', { ascending: false }));
 
-export interface NewStage { stage_id: string; condition: Condition; max_attempts: number; opens_at: string; closes_at: string }
-export async function createChampionship(group: string, name: string, points: number[], stages: NewStage[]): Promise<string> {
+export interface NewStage { stage_id: string; condition: Condition; hour: Hour; max_attempts: number; opens_at: string; closes_at: string }
+export async function createChampionship(group: string, name: string, points: number[], damage: DamageLevel, stages: NewStage[]): Promise<string> {
   const db = await supabase();
-  const { id } = await get<{ id: string }>(db.from('championships').insert({ group_id: group, name, points }).select('id').single());
+  const { id } = await get<{ id: string }>(db.from('championships').insert({ group_id: group, name, points, damage }).select('id').single());
   const { error } = await db.from('championship_stages').insert(stages.map((s, i) => ({ ...s, championship_id: id, position: i + 1 })));
   if (error) {
     await db.from('championships').delete().eq('id', id); // no dejar un borrador vacío
@@ -65,12 +68,12 @@ export async function championship(id: string): Promise<ChampionshipData> {
   const db = await supabase();
   const [champ, stages, entries, standings] = await Promise.all([
     get<Championship>(db.from('championships').select(CHAMP).eq('id', id).single()),
-    get<ChampionshipStage[]>(db.from('championship_stages').select('id, stage_id, position, condition, max_attempts, opens_at, closes_at').eq('championship_id', id).order('position')),
-    get<Entry[]>(db.from('championship_entries').select('user_id, car_id, profiles(display_name)').eq('championship_id', id).order('joined_at')),
+    get<ChampionshipStage[]>(db.from('championship_stages').select('id, stage_id, position, condition, hour, max_attempts, opens_at, closes_at').eq('championship_id', id).order('position')),
+    get<Entry[]>(db.from('championship_entries').select('user_id, car_id, wear, service_min, profiles(display_name)').eq('championship_id', id).order('joined_at')),
     rpc<Standing[]>('championship_standings', { p_champ: id }),
   ]);
   const attempts = await get<Attempt[]>(db.from('stage_attempts')
-    .select('id, championship_stage_id, user_id, status, attempt_number, total_ms, flags, started_at, profiles(display_name)')
+    .select('id, championship_stage_id, user_id, status, attempt_number, car_id, total_ms, penalty_ms, splits_ms, submitted_at, flags, started_at, profiles(display_name)')
     .in('championship_stage_id', stages.map((s) => s.id)).order('created_at', { ascending: false }).limit(1000));
   return { champ, stages, entries, attempts, standings };
 }
@@ -83,4 +86,40 @@ export const startAttempt = (cs: string, tyre: Tyre) => rpc<string>('start_attem
 export const stageRanking = (cs: string) => rpc<StageRow[]>('stage_ranking', { p_cs: cs });
 export const review = (id: string, status: 'valido' | 'no_valido' | 'anulado') => rpc('review_attempt', { p_id: id, p_status: status });
 export const stageRecords = (group: string, stage: string, condition: Condition) =>
-  rpc<RecordRow[]>('stage_records', { p_group: group, p_stage: stage, p_condition: condition });
+  rpc<RecordRow[]>('stage_best', { p_group: group, p_stage: stage, p_condition: condition });
+
+export const attemptStart = async (id: string) =>
+  get<{ hour: Hour; damage: DamageLevel; wear_start: Wear | null }>((await supabase()).from('stage_attempts').select('hour, damage, wear_start').eq('id', id).single());
+export const repair = (champ: string, part: Part) => rpc<Wear>('repair_car', { p_champ: champ, p_part: part });
+
+/** Intentos de una prueba que tienen repetición guardada. */
+export const ghostIds = async (attempts: string[]) =>
+  attempts.length ? (await get<{ attempt_id: string }[]>((await supabase()).from('race_ghosts').select('attempt_id').in('attempt_id', attempts))).map((g) => g.attempt_id) : [];
+export interface RemoteGhost {
+  data: string;
+  look: Partial<Look>;
+  stage_attempts: { id: string; stage_id: string; car_id: string; condition: Condition; hour: Hour; total_ms: number; splits_ms: number[]; profiles: { display_name: string } };
+}
+export const ghost = async (attempt: string) =>
+  get<RemoteGhost>((await supabase()).from('race_ghosts')
+    .select('data, look, stage_attempts(id, stage_id, car_id, condition, hour, total_ms, splits_ms, profiles(display_name))').eq('attempt_id', attempt).single());
+
+export interface DuelRow { stage_id: string; condition: Condition; a_ms: number; b_ms: number }
+export const duel = (group: string, a: string, b: string) => rpc<DuelRow[]>('duel', { p_group: group, p_a: a, p_b: b });
+export interface PilotStats {
+  user_id: string; display_name: string; attempts: number; km: number; clean: number; records: number;
+  championships: number; titles: number; podiums: number; stage_wins: number;
+}
+export const stats = (group: string) => rpc<PilotStats[]>('group_stats', { p_group: group });
+export interface PastChampionship { id: string; name: string; finished_at: string; championship_results: { position: number; points: number; profiles: { display_name: string } }[] }
+export const history = async (group: string) =>
+  get<PastChampionship[]>((await supabase()).from('championships').select('id, name, finished_at, championship_results(position, points, profiles(display_name))')
+    .eq('group_id', group).eq('status', 'finalizado').lte('championship_results.position', 3).order('finished_at', { ascending: false }).limit(50));
+
+export interface Comment { id: string; user_id: string; body: string; created_at: string; profiles: { display_name: string } }
+export async function comments(group: string, champ: string | null): Promise<Comment[]> {
+  const q = (await supabase()).from('comments').select('id, user_id, body, created_at, profiles(display_name)').eq('group_id', group);
+  return get<Comment[]>((champ ? q.eq('championship_id', champ) : q.is('championship_id', null)).order('created_at', { ascending: false }).limit(100));
+}
+export const postComment = (group: string, champ: string | null, body: string) => rpc<string>('post_comment', { p_group: group, p_champ: champ, p_body: body });
+export const deleteComment = (id: string) => rpc('delete_comment', { p_id: id });

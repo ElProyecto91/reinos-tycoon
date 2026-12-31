@@ -39,3 +39,30 @@ html, body, #root {
 .no-select { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .safe { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--color-ambar); outline-offset: 2px; }
+
+/* Movimiento de la interfaz. Todo es transform/opacity: no obliga a recalcular la página. */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(-42px) skewX(-4deg); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px); } }
+@keyframes pop-in { 0% { opacity: 0; transform: scale(2.2); } 60% { opacity: 1; transform: scale(0.94); } }
+@keyframes grow-in { from { transform: skewX(-12deg) scaleX(0); } }
+@keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.12) translate(-1.6%, -1.2%); } }
+/* Los porcentajes son del ancho de la propia franja (55 % de la pantalla): 330 % la saca entera por la derecha. */
+@keyframes wipe { from { transform: translateX(-30%) skewX(-12deg); } 99% { visibility: visible; } to { transform: translateX(330%) skewX(-12deg); visibility: hidden; } }
+.fade-in { animation: fade-in 0.35s ease-out backwards; }
+.slide-in { animation: slide-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.rise-in { animation: rise-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.pop-in { animation: pop-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.grow-in { transform: skewX(-12deg); transform-origin: left; animation: grow-in 0.6s 0.25s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.drift { animation: drift 26s ease-in-out infinite alternate; }
+.wipe { animation: wipe 0.5s cubic-bezier(0.5, 0, 0.2, 1) both; }
+.stagger > * { animation: rise-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.stagger > :nth-child(2) { animation-delay: 0.06s; }
+.stagger > :nth-child(3) { animation-delay: 0.12s; }
+.stagger > :nth-child(4) { animation-delay: 0.18s; }
+.stagger > :nth-child(n + 5) { animation-delay: 0.24s; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+  .drift, .wipe { animation: none; }
+  .wipe { display: none; }
+}

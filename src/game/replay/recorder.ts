@@ -29,6 +29,8 @@ export class Recorder {
 export function decodeReplay(encoded: string): Frame[] {
   if (!encoded) return [];
   const values = encoded.split(',').map((t) => parseInt(t, 36));
+  // Puede venir de otro dispositivo: ante un dato roto, sin repetición.
+  if (values.some((v) => !Number.isFinite(v))) return [];
   for (let i = STRIDE; i < values.length; i++) values[i] += values[i - STRIDE];
   const frames: Frame[] = [];
   for (let i = 0; i + STRIDE <= values.length; i += STRIDE) {

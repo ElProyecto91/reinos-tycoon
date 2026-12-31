@@ -5,6 +5,7 @@ import type { QualityName } from '../game/engine/quality';
 import type { Condition, Tyre } from '../game/physics/surfaces';
 import type { Hour } from '../game/world/hours';
 import type { CarLook } from '../game/vehicles/carModel';
+import type { DamageLevel } from '../game/vehicles/damage';
 import { storage } from '../systems/persistence/storage';
 
 export type AssistLevel = 'altas' | 'medias' | 'ninguna';
@@ -16,11 +17,16 @@ export interface Settings {
   carId: string;
   stageId: string;
   looks: Record<string, CarLook>;
+  /** Copiloto, mono y casco: los mismos en todos los coches. */
+  codriver: string;
+  suit: string;
+  helmet: string;
   tyre: Tyre;
   condition: Condition;
   hour: Hour;
   automatic: boolean;
   assist: AssistLevel;
+  damage: DamageLevel;
   quality: QualityName | 'auto';
   camera: CameraMode;
   cameraShake: boolean;
@@ -53,11 +59,15 @@ const DEFAULTS: Settings = {
   carId: CARS[0].id,
   stageId: 'valleseco-artenara',
   looks: DEFAULT_LOOKS,
+  codriver: '',
+  suit: '#1d2f57',
+  helmet: '#e6e6e2',
   tyre: 'asfalto',
   condition: 'seco',
   hour: 'dia',
   automatic: true,
   assist: 'medias',
+  damage: 'leves',
   quality: 'auto',
   camera: 'media',
   cameraShake: true,
@@ -90,3 +100,8 @@ export const useSettings = create<Store>((set, get) => ({
     storage.save('settings', data);
   },
 }));
+
+/** Aspecto completo de un coche: su pintura y la tripulación que lo lleva. */
+export const crewLook = (s: Settings, carId: string): CarLook => ({
+  ...s.looks[carId], driver: s.player === DEFAULTS.player ? '' : s.player, codriver: s.codriver, suit: s.suit, helmet: s.helmet,
+});

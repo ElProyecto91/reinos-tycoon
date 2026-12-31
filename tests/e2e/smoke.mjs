@@ -70,6 +70,36 @@ await (async () => {
   await page.getByText('Demostración: este tiempo no se guarda.').waitFor({ timeout: 120000 });
   await page.screenshot({ path: out + 'meta.png' });
   assert(true, 'la pantalla de meta aparece');
+  assert(await page.evaluate(() => getComputedStyle(document.querySelector('.wipe')).visibility) === 'hidden', 'el barrido entre pantallas no se queda puesto');
+  await page.getByRole('button', { name: 'Ver repetición' }).click();
+  const at = () => page.getByLabel('Momento de la carrera').inputValue().then(Number);
+  await page.waitForFunction(() => Number(document.querySelector('input[type=range]')?.value) > 2, null, { timeout: 60000 });
+  await page.getByRole('button', { name: 'Detener' }).click();
+  await page.waitForTimeout(300);
+  const stop = await at();
+  await page.waitForTimeout(1200);
+  assert((await at()) === stop, `la repetición avanza y se detiene (${stop} s)`);
+  const bar = await page.getByLabel('Momento de la carrera').boundingBox();
+  await page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.waitForFunction((t) => Number(document.querySelector('input[type=range]').value) > t + 30, stop, { timeout: 10000 }).catch(() => {});
+  const middle = await at();
+  assert(middle > stop + 30, `la repetición salta al momento elegido (${middle} s)`);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(800);
+  assert((await at()) > middle, 'las flechas mueven la barra de la repetición');
+  for (const camera of ['Helicóptero', 'Coche', 'Televisión']) {
+    await page.getByRole('button', { name: camera }).click();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${out}repeticion-${camera}.png` });
+  }
+  await page.getByRole('button', { name: 'Volver a los resultados' }).click();
+  await page.getByText('Demostración: este tiempo no se guarda.').waitFor();
+  assert(true, 'de la repetición se vuelve a los resultados');
+  await page.goto(base + '?g=1#garaje');
+  await page.getByLabel('Copiloto').fill('Nira Medina');
+  await page.getByLabel('Matrícula').fill('tf 1234 ab');
+  await page.reload();
+  assert((await page.getByLabel('Copiloto').inputValue()) === 'Nira Medina' && (await page.getByLabel('Matrícula').inputValue()) === 'TF 1234 AB', 'la tripulación y la matrícula se guardan');
   // Sin conexión tras instalar el service worker.
   await page.goto(base);
   await page.evaluate(() => navigator.serviceWorker.ready);

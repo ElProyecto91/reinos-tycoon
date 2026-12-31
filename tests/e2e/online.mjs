@@ -98,6 +98,35 @@ try {
   await button(b, 'Ver campeonato').click();
   await b.getByText('25 puntos').waitFor();
   await b.getByText('Has gastado todos tus intentos en este tramo.').waitFor();
+  await b.getByText('El coche está listo para salir.').or(b.getByRole('button', { name: /Reparar/ }).first()).first().waitFor();
+  ok(true, 'el parque de asistencia muestra el estado del coche');
+  await b.getByLabel('Mensaje').fill('¡Agüita la curva del faro!');
+  await button(b, 'Enviar').click();
+
+  // El administrador corre contra el fantasma de quien ya terminó.
+  await a.goto(`${base}?2#${champ}`);
+  await a.getByText('¡Agüita la curva del faro!').waitFor();
+  ok(true, 'el comentario llega a la otra cuenta');
+  await button(a, 'Inscribirme').click();
+  const ghosts = a.getByLabel('Fantasma en pista');
+  await ghosts.waitFor();
+  await ghosts.selectOption({ index: 1 });
+  await button(a, 'Correr intento oficial').click();
+  await a.getByText('vs Prueba Piloto').waitFor({ timeout: 90000 });
+  await a.screenshot({ path: `${out}fantasma.png` });
+  ok(true, 'se corre contra el fantasma de otro piloto');
+  await a.getByText(/Resultado oficial recibido/).waitFor({ timeout: 420000 });
+  await a.screenshot({ path: `${out}oficial.png` });
+  await button(a, 'Ver campeonato').click();
+  await a.getByRole('heading', { name: 'Sector a sector' }).waitFor();
+  await a.waitForTimeout(1500);
+  await a.screenshot({ path: `${out}campeonato.png`, fullPage: true });
+  ok(true, 'comparación de sectores entre dos pilotos');
+  await button(a, 'Ver repetición').first().click();
+  await a.getByRole('button', { name: 'Helicóptero' }).waitFor({ timeout: 90000 });
+  await a.waitForTimeout(4000);
+  await a.screenshot({ path: `${out}repeticion-ajena.png` });
+  ok(true, 'se ve la repetición de otro piloto');
 
   await a.goto(`${base}?3#${champ}`);
   await a.getByRole('heading', { name: 'Incidencias' }).waitFor();
@@ -109,6 +138,18 @@ try {
   await button(a, 'Finalizar campeonato').click();
   await a.getByText('Campeonato finalizado').waitFor();
   ok(true, 'campeonato finalizado');
+  await button(a, 'Ver podio').click();
+  await a.getByText('1.º').waitFor();
+  await a.waitForTimeout(9000);
+  await a.screenshot({ path: `${out}podio.png` });
+  await a.goto(`${base}?6#sala`);
+  await button(a, 'Estadísticas').click();
+  await a.getByRole('heading', { name: 'Palmarés' }).waitFor();
+  await a.getByRole('heading', { name: 'Duelo' }).waitFor();
+  await a.getByText('Podios').waitFor();
+  await a.waitForTimeout(1500);
+  await a.screenshot({ path: `${out}estadisticas.png`, fullPage: true });
+  ok(true, 'podio, estadísticas, duelo y palmarés');
 
   await a.goto(`${base}?5#sala`);
   await button(a, 'Pilotos').click();

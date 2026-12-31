@@ -46,5 +46,6 @@ export const FLAG_LABELS: Record<string, string> = {
   simulacion_ralentizada: 'El juego fue a cámara lenta (equipo lento o manipulación)',
   reloj_acelerado: 'Reloj acelerado',
   pausas: 'Carrera con pausas',
+  danos_incoherentes: 'El estado del coche no cuadra con el de la salida',
   envio_tardio: 'Enviado mucho después de correr (corte de red o intento repetido)',
 };

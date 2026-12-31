@@ -4,7 +4,9 @@ import { DrivingOptions } from '../components/DrivingOptions';
 import { Button, Choice, Panel, Screen } from '../components/ui';
 import { CARS, getCar } from '../data/cars';
 import { getStage } from '../data/stages';
+import { DAMAGE_OPTIONS } from '../game/vehicles/damage';
 import { HOURS } from '../game/world/hours';
+import { Rival } from './online/Rival';
 import { useSettings } from '../stores/settings';
 
 export default function Prep({ stageId }: { stageId: string }) {
@@ -19,6 +21,7 @@ export default function Prep({ stageId }: { stageId: string }) {
 
   return (
     <Screen title={stage.name} kicker="Preparación" back="mapa">
+      <div className="mb-4 empty:hidden"><Rival stageId={stageId} /></div>
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
           <Choice label="Coche" value={s.carId} options={CARS.map((c) => [c.id, c.name])} onChange={(carId) => s.set({ carId })} />
@@ -28,6 +31,7 @@ export default function Prep({ stageId }: { stageId: string }) {
         <Panel>
           <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition })} />
           <Choice label="Hora" value={s.hour} options={HOURS} onChange={(hour) => s.set({ hour })} />
+          <Choice label="Daños mecánicos" value={s.damage} options={DAMAGE_OPTIONS} onChange={(damage) => s.set({ damage })} />
           <DrivingOptions />
         </Panel>
       </div>

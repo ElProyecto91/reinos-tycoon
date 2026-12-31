@@ -5,8 +5,15 @@ export interface Look {
   body: string;
   accent: string;
   rims: string;
-  livery: 'lisa' | 'franjas' | 'diagonal' | 'bicolor';
+  livery: 'lisa' | 'franjas' | 'diagonal' | 'bicolor' | 'ajedrez' | 'olas' | 'volcan';
   number: number;
+  /** Texto de la matrícula; sin él, una derivada del dorsal. */
+  plate?: string;
+  /** Tripulación, rotulada en la luneta lateral. */
+  driver?: string;
+  codriver?: string;
+  suit?: string;
+  helmet?: string;
 }
 
 export interface Pen {
@@ -105,6 +112,46 @@ function livery({ sh, l, look }: Pen) {
     sh.fill('rear', everything, a);
     sh.fill('front', poly([[-1, 0], [1, 0], [1, 0.42], [-1, 0.42]]), a);
     sh.fill('top', poly([[-3, -1], [-0.95, -1], [-1.25, 0], [-0.95, 1], [-3, 1]]), a);
+  } else if (look.livery === 'ajedrez') {
+    // Cuadros que se deshacen hacia delante, como una bandera de meta al viento.
+    const c = 0.115;
+    for (let i = 0; i < 24; i++) {
+      for (let j = 0; j < 14; j++) {
+        if ((i + j) % 2) continue;
+        const k = (1 - i / 24) ** 0.6 * 0.5;
+        const z = z0 + 0.1 + i * c;
+        const sq = (u: number, v: number) => poly([[u - c * k, v - c * k], [u + c * k, v - c * k], [u + c * k, v + c * k], [u - c * k, v + c * k]]);
+        sh.sides(sq(z, 0.2 + j * c), a);
+        sh.fill('top', sq(z, -0.75 + j * c), a);
+      }
+    }
+    sh.fill('rear', everything, a);
+  } else if (look.livery === 'olas') {
+    // Alisios: tres olas que suben de la aleta delantera a la trasera.
+    for (const [y, h, w] of [[0.3, 0.2, 0.09], [0.52, 0.09, 0.07], [0.68, 0.045, 0.06]]) {
+      const up: Pt[] = [];
+      const down: Pt[] = [];
+      for (let i = 0; i <= 30; i++) {
+        const z = z0 - 0.05 + ((z1 - z0 + 0.1) * i) / 30;
+        const lift = (1 - i / 30) * 0.28 + Math.sin(i * 0.62) * w;
+        up.push([z, y + lift + h * (1 - i / 40), 0.03]);
+        down.push([z, y + lift, 0.03]);
+      }
+      sh.sides(poly([...up, ...down.reverse()]), a);
+    }
+    for (const x of [0.42, -0.42]) {
+      const edge = Array.from({ length: 31 }, (_, i): Pt => [z0 + ((z1 - z0) * i) / 30, x + Math.sin(i * 0.62) * 0.07, 0.03]);
+      sh.fill('top', poly([...edge, ...edge.slice().reverse().map(([z, y]): Pt => [z, y + 0.12, 0.03])]), a);
+    }
+  } else if (look.livery === 'volcan') {
+    // Perfil de cumbres y coladas de lava por los bajos.
+    const ridge: Pt[] = [[z0 - 0.1, 0]];
+    for (let i = 0; i <= 26; i++) ridge.push([z0 - 0.1 + ((z1 - z0 + 0.2) * i) / 26, 0.34 + (i % 2 ? 0.17 : 0) + Math.sin(i * 1.7) * 0.07 + 0.32 * Math.max(0, 1 - Math.abs(i - 6) / 6)]);
+    ridge.push([z1 + 0.1, 0]);
+    sh.sides(poly(ridge, 0.012), a);
+    sh.fill('rear', poly([[-1, 0], [1, 0], [1, 0.62], [0.5, 0.8], [0.2, 0.6], [-0.1, 0.92], [-0.45, 0.6], [-1, 0.75]]), a);
+    sh.fill('front', poly([[-1, 0], [1, 0], [1, 0.42], [0.55, 0.3], [0.2, 0.44], [-0.2, 0.28], [-0.6, 0.42], [-1, 0.33]]), a);
+    sh.fill('top', poly([[1.95, -0.2], [1.2, -0.34], [1.45, -0.1], [0.98, 0], [1.45, 0.12], [1.15, 0.32], [1.95, 0.2]]), a);
   }
 }
 
@@ -184,13 +231,32 @@ export function paintBody(def: BodyDef, pen: Pen, wheelY: number) {
   sh.text('top', String(look.number), -0.55, 0, 0.42, { c: ink }, { stroke: outline });
   sh.text('top', 'ALISIO', nose - 0.24, 0, 0.13, { c: ink }, { stroke: outline, front: true });
 
+  // Tripulación en el cristal trasero lateral, con su bandera.
+  const windows = def.windows(l);
+  const rear = windows[1] ?? windows[0];
+  const zs = rear.map((q) => q[0]);
+  const mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const sill = Math.min(...rear.map((q) => q[1]));
+  [look.driver, look.codriver].forEach((name, i) => {
+    if (!name) return;
+    const y = sill + 0.15 - i * 0.075;
+    const wide = Math.max(...zs) - Math.min(...zs) - 0.2;
+    const size = Math.min(0.062, wide / (name.length * 0.52));
+    sh.sides(poly([[mid - wide / 2 - 0.05, y - 0.032], [mid + wide / 2 + 0.05, y - 0.032], [mid + wide / 2 + 0.05, y + 0.032], [mid - wide / 2 - 0.05, y + 0.032]], 0.008), { c: 'rgba(12,14,17,0.9)', r: 0.5, m: 0, cc: 0.2, h: 0.5 });
+    for (const [c, front] of [['left', 1], ['right', 1]] as const) {
+      const f = mid + (wide / 2) * front;
+      ['#ffffff', '#0768a9', '#fcd116'].forEach((color, k) => sh.fill(c, poly([[f - k * 0.024, y - 0.02], [f - (k + 1) * 0.024, y - 0.02], [f - (k + 1) * 0.024, y + 0.02], [f - k * 0.024, y + 0.02]]), { c: color }));
+      sh.text(c, name.toUpperCase(), mid - 0.035, y, size, { c: '#ffffff' });
+    }
+  });
+
   // Matrícula y suciedad de carretera.
-  const tag = `GC ${1000 + look.number * 37} RC`;
+  const tag = look.plate?.trim() || `GC ${1000 + look.number * 37} RC`;
   for (const [c, y] of [['rear', def.shape.bottom[0][1] + 0.3], ['front', def.shape.bottom[def.shape.bottom.length - 1][1] + 0.16]] as const) {
     if (c === 'front') continue;
     sh.fill(c, poly([[-0.26, y - 0.055], [0.26, y - 0.055], [0.26, y + 0.055], [-0.26, y + 0.055]], 0.01), { c: '#f1f1ec', r: 0.4, m: 0, h: 0.6 });
     sh.fill(c, poly([[0.225, y - 0.055], [0.26, y - 0.055], [0.26, y + 0.055], [0.225, y + 0.055]]), { c: '#1b3f94' });
-    sh.text(c, tag, -0.015, y, 0.085, { c: '#131517' });
+    sh.text(c, tag, -0.015, y, Math.min(0.085, 0.8 / Math.max(1, tag.length)), { c: '#131517' });
   }
   const dust = sh.linear('left', [0, 0.16], [0, 0.5], [[0, 'rgba(74,62,48,0.62)'], [1, 'rgba(74,62,48,0)']]);
   const low = poly([[-3, 0], [3, 0], [3, 0.5], [-3, 0.5]]);

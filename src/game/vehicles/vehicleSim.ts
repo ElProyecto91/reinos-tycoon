@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { CarSpec } from '../../data/cars';
 import { clamp, lerp } from '../../utils/math';
 import type { Surface, SurfaceProps } from '../physics/surfaces';
+import { Damage } from './damage';
 
 export interface DriveInput {
   throttle: number;
@@ -109,6 +110,8 @@ export class Vehicle {
   boost = 0;
   /** Segundos pidiendo gas sin moverse: a partir de ahí el coche recibe un empujón para salir. */
   private stuck = 0;
+  /** Aceleración suavizada durante una repetición. */
+  private pushed = 0;
   private clutchOpen = false;
   private prevShiftUp = false;
   private prevShiftDown = false;
@@ -120,6 +123,7 @@ export class Vehicle {
     readonly automatic = true,
     /** Ayudas a la conducción: 0 ninguna … 1 máximas. */
     readonly assist = 0.6,
+    readonly damage = new Damage(),
   ) {
     const m = spec.mass;
     const desc = RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true).setAngularDamping(0.25);
@@ -221,19 +225,19 @@ export class Vehicle {
         const spinning = this.rpm > 0.97 && speed > top * 0.5;
         if (this.gear < gears.length && (speed > top * 0.95 || spinning) && this.shiftTimer === 0) {
           this.gear++;
-          this.shiftTimer = 0.14;
+          this.shiftTimer = 0.14 + this.damage.shiftDelay;
         } else if (this.gear > 1 && speed < gears[this.gear - 2] * (this.rpm > 0.8 ? 0.45 : 0.72) && this.shiftTimer === 0) {
           this.gear--;
-          this.shiftTimer = 0.1;
+          this.shiftTimer = 0.1 + this.damage.shiftDelay;
         }
       } else {
         if (input.shiftUp && !this.prevShiftUp && this.gear < gears.length) {
           this.gear++;
-          this.shiftTimer = 0.14;
+          this.shiftTimer = 0.14 + this.damage.shiftDelay;
         }
         if (input.shiftDown && !this.prevShiftDown && this.gear > 1 && speed < gears[this.gear - 2] * 1.05) {
           this.gear--;
-          this.shiftTimer = 0.1;
+          this.shiftTimer = 0.1 + this.damage.shiftDelay;
         }
       }
     }
@@ -266,10 +270,54 @@ export class Vehicle {
     const cut = x >= 1 ? 0 : 1;
     const charge = spec.turbo ? 0.55 + 0.45 * this.boost : 1;
     return {
-      torque: dir * throttle * cut * charge * peak * torqueAt(kind, clamp(rev, 0, 1)) * ratio * 0.88,
+      torque: dir * throttle * cut * charge * peak * torqueAt(kind, clamp(rev, 0, 1)) * ratio * 0.88 * this.damage.power,
       drag: throttle < 0.05 && !slipping ? 0.2 * peak * clamp(x, 0, 1.2) * ratio : 0,
       inertia: slipping ? 0 : ENGINE_INERTIA * ratio * ratio,
     };
+  }
+
+  /**
+   * Repetición: coloca el coche como en la grabación, sin fuerzas. Marcha, régimen, ruedas y
+   * derrape se deducen del movimiento. Devuelve el gas y el freno que explicarían la aceleración.
+   */
+  mimic(pos: V3, rot: { x: number; y: number; z: number; w: number }, vel: V3, yaw: number, dt: number): { throttle: number; brake: number } {
+    const { body, spec } = this;
+    body.setTranslation(pos, true);
+    body.setRotation(rot, true);
+    body.setLinvel(vel, true);
+    body.setAngvel(v(0, yaw, 0), true);
+    const fwd = this.forward;
+    const up = this.up;
+    const before = this.speed;
+    this.speed = dot(vel, fwd);
+    const accel = dt > 0 ? clamp((this.speed - before) / dt, -14, 14) : 0;
+    this.pushed += (accel - this.pushed) * Math.min(1, dt * 5);
+    const { gears } = spec;
+    this.gear = Math.max(1, this.gear);
+    while (this.gear < gears.length && this.speed > gears[this.gear - 1] * 0.95) this.gear++;
+    while (this.gear > 1 && this.speed < gears[this.gear - 2] * 0.7) this.gear--;
+    this.rpm += (clamp(this.speed / gears[this.gear - 1], 0.18, 1) - this.rpm) * Math.min(1, dt * 12);
+    const beta = Math.abs(this.speed) > 4 ? Math.atan2(dot(vel, cross(fwd, up)), Math.abs(this.speed)) : 0;
+    const turn = Math.abs(this.speed) > 2 ? clamp(beta - Math.atan((yaw * spec.wheelbase) / this.speed), -spec.steerMax, spec.steerMax) : 0;
+    this.steer += (turn - this.steer) * Math.min(1, dt * 12);
+    const slip = clamp((Math.abs(beta) - 0.1) / 0.22, 0, 1);
+    const down = mul(up, -1);
+    const reach = REST + WHEEL_RADIUS;
+    for (const w of this.wheels) {
+      const origin = add(pos, rotate(rot, w.local));
+      const hit = this.world.castRay(new RAPIER.Ray(add(origin, mul(up, RAY_LIFT)), down), reach + RAY_LIFT, true, undefined, GROUND_ONLY, undefined, body);
+      w.contact = !!hit;
+      w.compression = hit ? clamp(reach - hit.timeOfImpact + RAY_LIFT, 0, REST) : 0;
+      if (hit) w.surface = this.env.surfaceAt(origin.x, origin.z);
+      w.steerAngle = w.front ? -this.steer : 0;
+      w.omega = this.speed / WHEEL_RADIUS;
+      w.spin += w.omega * dt;
+      w.slip = w.contact ? slip : 0;
+    }
+    this.skid = slip;
+    const throttle = this.speed < 1 ? 0 : clamp(0.35 + this.pushed / 5, 0, 1);
+    this.boost = spec.turbo ? throttle : 0;
+    return { throttle, brake: this.pushed < -3 ? clamp(-this.pushed / 9, 0, 1) : 0 };
   }
 
   /** Aplica fuerzas para un paso de duración dt. Llamar antes de world.step(). */
@@ -293,7 +341,8 @@ export class Vehicle {
     const rate = Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? 3.6 : 7;
     this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
     const road = this.env.props(this.wheels[0].surface);
-    const grip = road.mu * spec.grip * G;
+    const { damage } = this;
+    const grip = road.mu * spec.grip * damage.grip * G;
     this.steerLimit = Math.min(spec.steerMax, Math.atan((spec.wheelbase * grip) / Math.max(planar * planar, 1)) + road.peak * 1.2);
     // Contravolante asistido: en el derrape las ruedas buscan la dirección de la marcha.
     let counter = 0;
@@ -302,7 +351,7 @@ export class Vehicle {
       const beta = Math.atan2(dot(linvel, right), this.speed);
       counter = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.06) * this.assist;
     }
-    const steerAngle = clamp(this.steer * this.steerLimit + counter, -spec.steerMax, spec.steerMax);
+    const steerAngle = clamp((this.steer * damage.steering + (planar > 2 ? damage.drift : 0)) * this.steerLimit + counter, -spec.steerMax, spec.steerMax);
 
     const down = mul(up, -1);
     const maxToi = REST + WHEEL_RADIUS;
@@ -323,7 +372,7 @@ export class Vehicle {
       w.compression = maxToi - toi;
       const contact = add(origin, mul(down, toi));
       const rate = prev === 0 ? -dot(body.velocityAtPoint(origin), up) : (w.compression - prev) / dt;
-      let f = spec.spring * w.compression + spec.damper * clamp(rate, -4, 4);
+      let f = spec.spring * w.compression + spec.damper * damage.damping * clamp(rate, -4, 4);
       if (w.compression > REST * 0.8) f += spec.spring * 6 * (w.compression - REST * 0.8);
       w.load = f;
       return { origin, contact, normal: hit.normal as V3 };
@@ -361,7 +410,7 @@ export class Vehicle {
       const loadSens = 1 - 0.09 * clamp(load / ((spec.mass * G) / 4) - 1, -0.5, 1.5);
       // El punto de aplicación sube un poco: geometría antibalanceo de la suspensión.
       const at = add(h.contact, mul(up, dot(sub(pos, h.contact), up) * 0.3));
-      return { w, muF: sp.mu * spec.grip * load * loadSens * (w.front ? 1 : 1.05), vLong: dot(vel, f), vLat: dot(vel, r), f, r, at, sp, load, fx: 0, fy: 0, rho: 0 };
+      return { w, muF: sp.mu * spec.grip * damage.grip * load * loadSens * (w.front ? 1 : 1.05), vLong: dot(vel, f), vLat: dot(vel, r), f, r, at, sp, load, fx: 0, fy: 0, rho: 0 };
     });
 
     const drives = (w: WheelState) => spec.drive === 'awd' || (spec.drive === 'fwd') === w.front;

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { go } from '../app/router';
+import { CarWear, WearList } from '../components/CarWear';
 import { MiniMap } from '../components/MiniMap';
 import { NoteIcon } from '../components/NoteIcon';
+import { ReplayBar } from '../components/ReplayBar';
 import { TouchControls } from '../components/TouchControls';
 import { Button } from '../components/ui';
 import { getStage } from '../data/stages';
 import { Game } from '../game/engine/game';
+import { PARTS, wearStage } from '../game/vehicles/damage';
 import { hasWebGL } from '../game/engine/quality';
 import { useHud } from '../stores/hud';
 import { useSettings } from '../stores/settings';
@@ -103,15 +106,15 @@ function Upload({ id, official }: { id: string; official: boolean }) {
   return <p className={`text-sm ${outcome.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>{official ? 'Resultado oficial recibido' : 'Compartido con la sala'}: {text}.</p>;
 }
 
-function Results({ onRestart, championship }: { onRestart: () => void; championship?: string }) {
-  const { result } = useHud();
+function Results({ onRestart, onReplay, championship }: { onRestart: () => void; onReplay: () => void; championship?: string }) {
+  const { result, wear } = useHud();
   if (!result) return null;
   const { record, saved, best, demo } = result;
   const ranking = storage.ranking(record.stageId, record.condition);
   const position = ranking.findIndex((a) => a.id === record.id) + 1;
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/65 p-3">
-      <div className="max-h-full w-full max-w-md overflow-y-auto border-t-4 border-rojo bg-panel p-5">
+    <div className="fade-in absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/45 p-3 md:justify-start md:pl-[6vw]">
+      <div className="slide-in max-h-full w-full max-w-md overflow-y-auto border-t-4 border-rojo bg-panel/95 p-5">
         <div className="race-label text-sm text-ambar">Meta · {getStage(record.stageId).name}</div>
         <div className="race-title tabnum text-6xl">{formatTime(record.total)}</div>
         {best !== null && (
@@ -128,6 +131,12 @@ function Results({ onRestart, championship }: { onRestart: () => void; champions
             <div key={i} className="flex justify-between text-sm"><dt className="text-white/40">Parcial {i + 1}</dt><dd className="tabnum text-white/70">{formatTime(t)}</dd></div>
           ))}
         </dl>
+        {wear && PARTS.some((p) => wearStage(wear[p]) > 0) && (
+          <div className="mb-3 border border-line p-3">
+            <div className="race-label mb-1.5 text-sm text-white/60">Cómo ha llegado el coche</div>
+            <WearList wear={wear} />
+          </div>
+        )}
         {demo ? (
           <p className="text-sm text-ambar">Demostración: este tiempo no se guarda.</p>
         ) : (
@@ -143,6 +152,7 @@ function Results({ onRestart, championship }: { onRestart: () => void; champions
         {!demo && record.online && (championship || record.status !== 'no_valido') && <Upload id={record.id} official={!!championship} />}
         <div className="mt-4 flex flex-wrap gap-2">
           {championship ? <Button onClick={() => go(`campeonato/${championship}`)}>Ver campeonato</Button> : <Button onClick={onRestart}>Repetir</Button>}
+          <Button tone="ghost" onClick={onReplay}>Ver repetición</Button>
           <Button tone="ghost" onClick={() => go('clasificacion')}>Tiempos</Button>
           <Button tone="ghost" onClick={() => go('inicio')}>Menú</Button>
         </div>
@@ -202,12 +212,13 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
         </div>
       )}
 
-      {hud.phase !== 'loading' && !hud.result && (
+      {hud.phase !== 'loading' && hud.phase !== 'finished' && !hud.replay && !hud.result && (
         <div className="safe pointer-events-none absolute inset-0">
           <div className="hud-shadow absolute top-3 right-3 flex items-start gap-2">
             <div className="flex flex-col items-end">
               <div className="race-title tabnum border-r-4 border-rojo bg-black/65 px-3 py-1 text-3xl not-italic sm:text-4xl">{formatTime(hud.time)}</div>
               {hud.penalty > 0 && <div className="race-title text-2xl text-rojo">+{hud.penalty} s</div>}
+              {hud.rival && <div className="race-label max-w-40 truncate text-sm text-white/80">vs {hud.rival}</div>}
               {hud.delta !== null && <div className={`race-title text-2xl ${hud.delta <= 0 ? 'text-emerald-400' : 'text-rojo'}`}>{formatDelta(hud.delta)}</div>}
               {official && <div className="race-label text-sm text-ambar">Oficial</div>}
               {demo && <div className="race-label text-sm text-ambar">Demostración</div>}
@@ -225,11 +236,14 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
             <div className="race-title hud-shadow absolute top-[32%] w-full text-center text-9xl">{Math.ceil(hud.countdown)}</div>
           )}
 
-          <div className={`absolute right-3 ${touch ? 'top-20 portrait:top-48 origin-top-right scale-[0.68]' : 'bottom-4'}`}><Gauge /></div>
+          <div className={`absolute right-3 ${touch ? 'top-20 portrait:top-48 origin-top-right scale-[0.68]' : 'bottom-4'} flex items-end gap-2`}>
+            {hud.wear && PARTS.some((p) => wearStage(hud.wear![p]) > 0) && <CarWear wear={hud.wear} className="h-24 sm:h-28" />}
+            <Gauge />
+          </div>
         </div>
       )}
 
-      {touch && !hud.result && !hud.paused && hud.phase !== 'loading' && (
+      {touch && !hud.result && !hud.replay && !hud.paused && hud.phase !== 'loading' && hud.phase !== 'finished' && (
         <TouchControls press={(b, p) => game.current?.press(b, p)} swap={settings.touchSwap} scale={settings.touchScale} manual={!settings.automatic} />
       )}
 
@@ -245,7 +259,9 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
         </div>
       )}
 
-      <Results onRestart={restart} championship={official?.championshipId} />
+      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className="race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl text-ambar">Meta</div>}
+      {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit="Volver a los resultados" />}
+      {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} championship={official?.championshipId} />}
     </div>
   );
 }

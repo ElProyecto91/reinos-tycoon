@@ -10,9 +10,10 @@ import { go, useRoute } from './router';
 // El motor 3D y las físicas se descargan solo al entrar en garaje o carrera.
 const Garage = lazyPage(() => import('../pages/Garage'));
 const Race = lazyPage(() => import('../pages/Race'));
+const Replay = lazyPage(() => import('../pages/Replay'));
 const Prep = lazyPage(() => import('../pages/Prep'));
 const OnlinePages = lazyPage(() => import('../pages/online'));
-const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato'];
+const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato', 'podio'];
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -38,12 +39,15 @@ export default function App() {
   else if (page === 'garaje') view = <Garage />;
   else if (page === 'preparacion' && playable) view = <Prep stageId={arg} />;
   else if (page === 'carrera' && playable) view = <Race stageId={arg} official={query.has('oficial')} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
+  else if (page === 'repeticion' && arg) view = <Replay key={arg} attempt={arg} />;
   else if (page === 'clasificacion') view = <Records />;
   else if (ONLINE.includes(page)) view = <OnlinePages page={page} arg={arg} />;
   else if (page === 'ajustes') view = <SettingsPage />;
   else view = <Home />;
   return (
     <Boundary>
+      {/* Barrido rojo al cambiar de pantalla: la clave nueva reinicia la animación. */}
+      <div aria-hidden key={`${page}/${arg}`} className="pointer-events-none fixed inset-0 z-50 overflow-hidden"><div className="wipe absolute inset-y-0 -left-[60%] w-[55%] bg-rojo" /></div>
       <Suspense fallback={<div className="race-title carbon-bg flex h-full items-center justify-center text-3xl">Cargando…</div>}>{view}</Suspense>
     </Boundary>
   );

@@ -20,6 +20,20 @@ export function useLoad<T>(load: () => Promise<T>, key: string) {
   return { data: state.key === key ? state.data : null, error: state.key === key ? state.error : '', reload };
 }
 
+/** Vuelve a cargar cada pocos segundos mientras la pantalla está a la vista: así la clasificación va en directo. */
+export function useLive(reload: () => void, seconds: number, on = true) {
+  useEffect(() => {
+    if (!on) return;
+    const tick = () => { if (!document.hidden) reload(); };
+    const timer = setInterval(tick, seconds * 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [reload, seconds, on]);
+}
+
 /** Ejecuta una acción mostrando que está en marcha y, si falla, por qué. */
 export function useAction() {
   const [busy, setBusy] = useState(false);

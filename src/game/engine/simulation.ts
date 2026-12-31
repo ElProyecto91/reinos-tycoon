@@ -3,7 +3,8 @@ import type { CarSpec } from '../../data/cars';
 import { surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
 import { Recorder, REPLAY_EVERY } from '../replay/recorder';
 import { SHOULDER } from '../stages/track';
-import { NO_INPUT, Vehicle, type DriveInput } from '../vehicles/vehicleSim';
+import { Damage, hitPoint, type Hit, type Part, type Wear } from '../vehicles/damage';
+import { NO_INPUT, rotate, Vehicle, type DriveInput } from '../vehicles/vehicleSim';
 import { PENALTY_CUT, PENALTY_RECOVER, RaceSession, STEP } from './session';
 import { buildPhysicsWorld, Obstacles, type StageData } from './world';
 
@@ -15,6 +16,10 @@ export interface SimConfig {
   automatic: boolean;
   /** Ayudas a la conducción (0..1). */
   assist?: number;
+  /** Daños mecánicos: 0 ninguno … 1 reales. */
+  damage?: number;
+  /** Estado en que sale el coche. */
+  wear?: Wear;
 }
 
 export type SimEvent =
@@ -22,7 +27,8 @@ export type SimEvent =
   | { type: 'split'; index: number; time: number }
   | { type: 'finish' }
   | { type: 'penalty'; reason: 'recuperacion' | 'recorte'; seconds: number }
-  | { type: 'impact'; strength: number };
+  | { type: 'impact'; strength: number; hit: Hit; push: number }
+  | { type: 'damage'; part: Part };
 
 /** Simulación completa sin gráficos: la usan el juego y las pruebas. */
 export class Simulation {
@@ -67,6 +73,7 @@ export class Simulation {
       { surfaceAt: (x, z) => this.surfaceAt(x, z), props: (s) => surfaceProps(s, condition, tyre) },
       this.config.automatic,
       this.config.assist,
+      new Damage(this.config.damage, this.config.wear),
     );
     const start = track.at(track.startS - 3);
     this.trackIndex = this.safeIndex = start.i;
@@ -77,6 +84,11 @@ export class Simulation {
     this.tick = 0;
     this.troubleTime = this.farTime = this.wedgedTime = 0;
     this.cutSpan = -1;
+  }
+
+  /** En una repetición no hay física que avance el tramo: se le dice por dónde va. */
+  follow(s: number) {
+    this.trackIndex = this.config.data.track.at(s).i;
   }
 
   private surfaceAt(x: number, z: number): Surface {
@@ -117,17 +129,30 @@ export class Simulation {
     this.vehicle.update(effective, STEP, hold);
     const from = this.vehicle.body.translation();
     this.obstacles.update(from.x, from.z);
+    const { body, damage } = this.vehicle;
+    const v0 = { ...body.linvel() };
+    const w0 = body.angvel().y;
     this.world.step(this.queue);
     this.tick++;
     this.keepAboveGround();
 
+    let hardest = 0;
     this.queue.drainContactForceEvents((e) => {
       const strength = e.totalForceMagnitude() / (this.vehicle.spec.mass * 9.81);
       if (strength > 2.5) {
         this.session.telemetry.impacts++;
-        this.events.push({ type: 'impact', strength: Math.min(1, strength / 25) });
+        hardest = Math.max(hardest, strength);
       }
     });
+    damage.step(STEP);
+    if (hardest) {
+      const v1 = body.linvel();
+      const q = body.rotation();
+      const d = rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, { x: v1.x - v0.x, y: v1.y - v0.y, z: v1.z - v0.z });
+      const jolt = { ...d, yaw: body.angvel().y - w0 };
+      this.events.push({ type: 'impact', strength: Math.min(1, hardest / 25), hit: hitPoint(jolt), push: Math.hypot(d.x, d.z) });
+      if (this.session.phase === 'running') for (const part of damage.jolt(jolt)) this.events.push({ type: 'damage', part });
+    }
 
     const pos = this.vehicle.body.translation();
     const q = track.queryNear(pos.x, pos.z, this.trackIndex, 16);

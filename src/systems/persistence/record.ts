@@ -3,7 +3,7 @@ import { uid } from '../../utils/math';
 import type { Validation } from '../anti-cheat/validate';
 import type { AttemptRecord, GameStorage } from './storage';
 
-export type AttemptContext = Pick<AttemptRecord, 'player' | 'stageId' | 'carId' | 'condition' | 'tyre' | 'automatic' | 'online'>;
+export type AttemptContext = Pick<AttemptRecord, 'player' | 'stageId' | 'carId' | 'condition' | 'tyre' | 'automatic' | 'online' | 'wear'>;
 
 /** Convierte una llegada a meta en un intento guardado (salvo en demostración). */
 export function recordAttempt(store: GameStorage, r: RaceResult, check: Validation, ctx: AttemptContext, replay: string, demo: boolean) {

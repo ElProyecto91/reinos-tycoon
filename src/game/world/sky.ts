@@ -146,6 +146,31 @@ function reliefMesh(grid: GridRect, heights: Int16Array, sink: number, hole?: { 
 }
 
 /**
+ * El mar, en anillos cada vez mayores alrededor de la cámara. Con un cuadrado de dos triángulos de
+ * 400 km, a pocos metros sobre el agua la profundidad perdía precisión y medio mar tapaba la carretera.
+ */
+function seaRings() {
+  const SIDES = 32;
+  const radii = [60, 240, 900, 3500, 14_000, 55_000, 220_000];
+  const pos = [0, 0, 0];
+  const index: number[] = [];
+  radii.forEach((r, ring) => {
+    for (let i = 0; i < SIDES; i++) {
+      const a = (i / SIDES) * Math.PI * 2;
+      pos.push(Math.sin(a) * r, 0, Math.cos(a) * r);
+      const at = (n: number, k: number) => 1 + n * SIDES + (k % SIDES);
+      if (!ring) index.push(0, at(0, i), at(0, i + 1));
+      else index.push(at(ring - 1, i), at(ring, i), at(ring, i + 1), at(ring - 1, i), at(ring, i + 1), at(ring - 1, i + 1));
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  geo.setIndex(index);
+  return geo;
+}
+
+/**
  * Fondo lejano en una pasada propia: cielo con nubes, el resto de la isla con
  * imagen real, el océano, el mar de nubes de los alisios y, si se ve, la isla vecina (Tenerife con el Teide).
  */
@@ -183,10 +208,9 @@ export function buildBackdrop(
   scene.add(island);
 
   const sea = new THREE.Mesh(
-    keep(new THREE.PlaneGeometry(400_000, 400_000)),
+    keep(seaRings()),
     keep(new THREE.MeshPhongMaterial({ color: wet ? '#3d4a55' : '#24567f', shininess: 60, specular: '#8fa8bb' })),
   );
-  sea.rotation.x = -Math.PI / 2;
   scene.add(sea);
 
   if (meta.lejos && far.lejos && !wet) {
@@ -253,6 +277,7 @@ export function buildBackdrop(
       camera.position.copy(view.position);
       camera.quaternion.copy(view.quaternion);
       sky.position.copy(camera.position);
+      sea.position.set(camera.position.x, 0, camera.position.z);
     },
     dispose() {
       disposables.forEach((d) => d.dispose());

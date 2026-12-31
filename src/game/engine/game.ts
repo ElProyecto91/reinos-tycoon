@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getCar, type CarSpec } from '../../data/cars';
 import { getStage } from '../../data/stages';
 import { useHud, initialHud } from '../../stores/hud';
-import { ASSIST, useSettings, type Settings } from '../../stores/settings';
+import { ASSIST, crewLook, useSettings, type Settings } from '../../stores/settings';
 import { validateResult } from '../../systems/anti-cheat/validate';
 import { recordAttempt } from '../../systems/persistence/record';
 import { storage, type Ghost } from '../../systems/persistence/storage';
@@ -16,8 +16,12 @@ import { InputManager, type Action } from '../controls/input';
 import { buildPaceNotes, Copilot } from '../copiloto/pacenotes';
 import { notePhrases } from '../copiloto/phrases';
 import { CopilotVoice } from '../copiloto/voice';
-import { decodeReplay, REPLAY_HZ, type Frame } from '../replay/recorder';
+import { Director, REPLAY_CAMERAS, type ReplayCamera } from '../cameras/director';
+import { pack, unpack } from '../replay/pack';
+import { ReplayPath } from '../replay/path';
 import { fetchStageFiles } from '../stages/files';
+import type { Condition } from '../physics/surfaces';
+import type { Hour } from '../world/hours';
 import { environmentMap } from '../world/sky';
 import { loadPlants } from '../world/billboard';
 import { crowdFocus } from '../world/crowd';
@@ -25,7 +29,8 @@ import { plantsIn } from '../world/vegetation';
 import { buildStageScene, loadStageAssets, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
 import { Headlights } from '../vehicles/headlights';
-import { createCarMesh, type CarMesh } from '../vehicles/carModel';
+import { DAMAGE, fromPercent, PART_NAMES, STAGE_NAMES, wearStage, toPercent, type Wear } from '../vehicles/damage';
+import { createCarMesh, type CarLook, type CarMesh } from '../vehicles/carModel';
 import { autopilot } from './autopilot';
 import { Effects } from './effects';
 import { Rain } from './rain';
@@ -44,7 +49,12 @@ export interface GameOptions {
   skip?: number;
   /** Intento de campeonato: fija coche, carretera y neumáticos, y no se puede repetir. */
   official?: OfficialAttempt | null;
+  /** Solo ver una carrera grabada, propia o de otro piloto. */
+  replay?: { data: string; carId: string; look: CarLook; condition: Condition; hour: Hour } | null;
 }
+
+/** Segundos de plano de meta antes de enseñar los resultados. */
+const FINISH_SHOT = 3.6;
 
 const MAX_STEPS = 12;
 /** Solo en compilaciones de prueba (tests/e2e/online.mjs): conduce el piloto automático en una carrera normal. */
@@ -68,7 +78,16 @@ export class Game {
   private settings!: Settings;
   private quality!: Quality;
   private copilot!: Copilot;
-  private ghost: { data: Ghost; frames: Frame[]; mesh: CarMesh } | null = null;
+  private dented = false;
+  private ghost: { data: Ghost; path: ReplayPath; mesh: CarMesh; name: string | null } | null = null;
+  private director!: Director;
+  private replay: { path: ReplayPath; time: number; speed: number; playing: boolean; camera: ReplayCamera } | null = null;
+  /** Llegada: segundos desde que cruzó la meta y resultado que falta por enseñar. */
+  private arrival: { time: number; result: NonNullable<ReturnType<typeof useHud.getState>['result']> | null } | null = null;
+  /** El plano de presentación solo se ve la primera vez: al reiniciar se quiere correr ya. */
+  private introduced = false;
+  /** Grabación que se ve en la repetición (incluye lo rodado tras la meta). */
+  private film = '';
   private sun!: THREE.DirectionalLight;
   private headlights: Headlights | null = null;
   private rain: Rain | null = null;
@@ -99,8 +118,9 @@ export class Game {
 
   async start() {
     useHud.setState(initialHud, true);
-    const { official } = this.options;
-    this.settings = { ...useSettings.getState(), ...(official && { carId: official.carId, condition: official.condition, tyre: official.tyre, hour: 'dia' as const }) };
+    const { official, replay } = this.options;
+    this.settings = { ...useSettings.getState(), ...(official && { carId: official.carId, condition: official.condition, tyre: official.tyre, hour: official.hour ?? 'dia', damage: official.damage ?? 'no' }),
+      ...(replay && { carId: replay.carId, condition: replay.condition, hour: replay.hour }) };
     await initPhysics();
     await document.fonts?.load('italic 800 80px "Barlow Condensed"').catch(() => {});
     if (this.disposed) return;
@@ -122,8 +142,15 @@ export class Game {
     const max = this.renderer.pixelRatio;
     this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
     this.carSpec = getCar(s.carId);
-    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist] });
+    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist], damage: DAMAGE[s.damage], wear: this.startWear() });
+    const rival = replay || this.options.demo ? null : storage.rival(def.id, s.condition);
+    const ghost = rival?.ghost ?? (s.ghost && !replay && !this.options.demo ? storage.ghost(def.id, s.condition) : null);
+    const run = ghost && (await unpack(ghost.replay).catch(() => ''));
+    const film = replay && (await unpack(replay.data).catch(() => ''));
+    if (this.disposed) return;
     this.buildScene();
+    this.director = new Director(this.chase.camera, this.data);
+    if (ghost && run) this.addGhost(ghost, run, rival?.name ?? null, rival?.look ?? s.looks[ghost.carId]);
     this.copilot = new Copilot(buildPaceNotes(this.data.track));
     this.audio.car = this.carSpec;
     this.voice.enabled = s.voice && !s.muted;
@@ -158,6 +185,12 @@ export class Game {
     this.resize();
 
     if ((this.options.demo || TEST_DRIVER) && this.options.skip) this.fastForward(this.options.skip);
+    if (replay) {
+      if (!film) throw new Error('repetición vacía');
+      this.sim.step(); // deja listas las consultas de suelo
+      this.film = film;
+      this.playReplay();
+    }
     this.syncTransforms(true);
     this.last = performance.now();
     this.loop(this.last);
@@ -166,6 +199,78 @@ export class Game {
   private listen(target: EventTarget, type: string, fn: (e: Event) => void) {
     target.addEventListener(type, fn);
     this.cleanups.push(() => target.removeEventListener(type, fn));
+  }
+
+  /** En campeonato el coche sale como quedó tras la asistencia; si no, siempre nuevo. */
+  private startWear(): Wear {
+    return fromPercent(this.options.official?.wear);
+  }
+
+  private addGhost(data: Ghost, replay: string, name: string | null, look: CarLook) {
+    const path = new ReplayPath(replay, this.data.track);
+    if (path.frames.length < 2) return;
+    const mesh = createCarMesh(getCar(data.carId), look, true);
+    this.ghost = { data, path, mesh, name };
+    this.scene.add(mesh.group);
+  }
+
+  /** Empieza la repetición de la carrera que se acaba de correr (o de la que se ha pedido ver). */
+  playReplay() {
+    const path = new ReplayPath((this.film ||= this.sim.recorder.encode()), this.data.track);
+    if (path.frames.length < 2) return;
+    this.replay = { path, time: 0, speed: 1, playing: true, camera: 'tv' };
+    this.arrival = null;
+    this.message = null;
+    this.voice.stop();
+    this.effects.reset();
+    this.director.cut();
+    this.audio.resume();
+    this.last = performance.now();
+  }
+
+  replayControl(patch: { time?: number; speed?: number; playing?: boolean; camera?: ReplayCamera }) {
+    const r = this.replay;
+    if (!r) return;
+    if (patch.time !== undefined) {
+      this.effects.reset();
+      this.director.cut();
+      this.chase.reset();
+    } else if (patch.playing && r.time >= r.path.duration) r.time = 0;
+    Object.assign(r, patch);
+    r.time = Math.min(r.path.duration, Math.max(0, r.time));
+  }
+
+  /** Vuelve de la repetición a los resultados. */
+  endReplay() {
+    if (!this.replay || this.options.replay) return;
+    this.replayControl({ time: this.replay.path.duration, playing: false });
+    this.stepReplay(0); // el coche vuelve a donde se paró
+    this.replay = null;
+    this.arrival = { time: FINISH_SHOT, result: null };
+    this.syncTransforms(true);
+    this.director.cut();
+    this.chase.reset();
+    useHud.setState({ replay: null });
+  }
+
+  /** Abolladuras con las que ya sale el coche. */
+  private showWear() {
+    const w = this.sim.vehicle.damage.wear;
+    if (w.motor > 0.08) this.car.dent(0.25, 2, 0, -1, w.motor * 0.2);
+    if (w.direccion > 0.08) this.car.dent(-0.7, 1.9, 0.2, -0.98, w.direccion * 0.2);
+    if (w.suspension > 0.08) this.car.dent(0.85, -0.3, -1, 0, w.suspension * 0.14);
+    if (w.cambio > 0.08) this.car.dent(0.3, -2, 0, 1, w.cambio * 0.16);
+  }
+
+  private look() {
+    return this.options.replay?.look ?? crewLook(this.settings, this.carSpec.id);
+  }
+
+  private newCar() {
+    const detail = this.quality.name === 'bajo' ? 0.5 : 1;
+    this.car = createCarMesh(this.carSpec, this.look(), false, detail);
+    this.scene.add(this.car.group);
+    this.dented = false;
   }
 
   private buildScene() {
@@ -195,22 +300,12 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
     this.renderer.setup(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene);
 
-    this.car = createCarMesh(this.carSpec, s.looks[this.carSpec.id], false, this.quality.name === 'bajo' ? 0.5 : 1);
-    this.scene.add(this.car.group);
+    this.newCar();
     if (atm.night) {
       this.headlights = new Headlights(this.quality, 2.15);
       this.headlights.attach(this.car.group);
     }
-
-    const ghost = s.ghost && !this.options.demo ? storage.ghost(this.options.stageId, s.condition) : null;
-    if (ghost) {
-      const frames = decodeReplay(ghost.replay);
-      if (frames.length) {
-        const mesh = createCarMesh(getCar(ghost.carId), s.looks[ghost.carId], true);
-        this.ghost = { data: ghost, frames, mesh };
-        this.scene.add(mesh.group);
-      }
-    }
+    this.showWear();
 
     this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140, atm.night ? 0.07 : s.hour === 'tarde' ? 0.7 : 1);
     this.effectScene.add(this.effects.group);
@@ -240,6 +335,11 @@ export class Game {
   }
 
   action(a: Action) {
+    if (this.replay) {
+      if (a === 'pause') this.replayControl({ playing: !this.replay.playing });
+      else if (a === 'camera') this.replayControl({ camera: REPLAY_CAMERAS[(REPLAY_CAMERAS.indexOf(this.replay.camera) + 1) % REPLAY_CAMERAS.length] });
+      return;
+    }
     if (a === 'pause') this.setPaused(!this.paused);
     else if (a === 'restart') this.restart();
     else if (a === 'recover' && !this.paused) this.sim.recover();
@@ -253,6 +353,11 @@ export class Game {
   press: InputManager['press'] = (b, p) => this.input.press(b, p);
 
   setPaused(paused: boolean) {
+    if (this.replay) {
+      // La repetición se detiene sola al salir de la pantalla; nada que marcar en la carrera.
+      if (paused) this.replayControl({ playing: false });
+      return;
+    }
     if (this.paused === paused || (!paused && this.lost) || !this.sim) return;
     if (paused && this.sim.session.phase === 'finished') return;
     this.paused = paused;
@@ -270,7 +375,10 @@ export class Game {
   }
 
   restart() {
-    if (this.options.official) return;
+    if (this.options.official || this.replay) return;
+    this.arrival = null;
+    this.introduced = true;
+    this.film = '';
     this.sim.reset();
     this.copilot.reset();
     this.chase.reset();
@@ -281,6 +389,14 @@ export class Game {
     this.accumulator = 0;
     this.replayTime = 0;
     this.effects.reset();
+    if (this.dented) {
+      // Chapa nueva: se descarta el coche abollado.
+      this.scene.remove(this.car.group);
+      const old = this.car;
+      this.newCar();
+      this.headlights?.attach(this.car.group);
+      old.dispose();
+    }
     useHud.setState({ ...initialHud, phase: 'countdown' }, true);
     this.paused = false;
     this.audio.resume();
@@ -301,12 +417,16 @@ export class Game {
         this.audio.impact(e.strength);
         this.chase.bump(0.25 + e.strength);
         if (e.strength > 0.15) this.crowd.impact(this.clock);
+        if (this.sim.config.damage && e.push > 0.4) {
+          this.car.dent(e.hit.x, e.hit.z, e.hit.dx, e.hit.dz, Math.min(0.2, e.push * 0.02));
+          this.dented = true;
+        }
+      } else if (e.type === 'damage') {
+        this.say(`${PART_NAMES[e.part]}: ${STAGE_NAMES[wearStage(this.sim.vehicle.damage.wear[e.part])]}`);
       } else if (e.type === 'penalty') {
         this.say(e.reason === 'recuperacion' ? `Recuperado · +${e.seconds} s` : `Recorte · +${e.seconds} s`);
         if (e.reason === 'recuperacion') this.chase.reset();
       } else if (e.type === 'split') {
-        const best = this.ghost?.data.splits[e.index];
-        this.delta = best === undefined ? null : e.time - best;
         this.say(`Parcial ${e.index + 1}`, 2);
       } else if (e.type === 'finish') this.finish();
     }
@@ -324,14 +444,21 @@ export class Game {
     const online = official
       ? { userId: official.userId, groupId: official.groupId, attemptId: official.attemptId }
       : me.status === 'dentro' && me.groupId ? { userId: me.userId, groupId: me.groupId } : undefined;
+    const recorded = this.sim.recorder.encode();
     const outcome = recordAttempt(storage, r, check, {
-      player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online,
-    }, this.sim.recorder.encode(), demo);
+      player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online, ...(this.sim.config.damage && { wear: toPercent(this.sim.vehicle.damage.wear) }),
+    }, recorded, demo);
     this.audio.beep(true);
     this.voice.say(['Meta']);
-    useHud.setState({ result: { ...outcome, demo } });
+    this.arrival = { time: 0, result: { ...outcome, demo } };
     if (official) setOfficial(null);
-    if (!demo && online) void syncPending(outcome.record);
+    if (demo) return;
+    const { record } = outcome;
+    void pack(recorded).then((data) => {
+      storage.shrinkGhost(stageId, s.condition, record.id, data);
+      if (online && record.status !== 'no_valido') storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look() });
+      if (online) void syncPending(record);
+    });
   }
 
   private syncTransforms(snap = false) {
@@ -354,10 +481,13 @@ export class Game {
     if (this.lost) return;
     const dt = Math.min(real, 0.1);
 
-    const input = this.input.read();
-    if (!this.paused) {
+    let input = this.input.read();
+    if (this.replay) input = { ...input, ...this.stepReplay(dt) };
+    else if (!this.paused) {
       if (this.sim.session.phase === 'running') this.sim.session.telemetry.wallTime += real;
-      this.accumulator += dt;
+      // Cámara lenta al cruzar la meta.
+      this.accumulator += dt * (this.arrival ? 0.3 + 0.7 * Math.min(1, Math.max(0, this.arrival.time - 1.1) / 0.9) : 1);
+      if (this.arrival) this.arrive(dt);
       let steps = 0;
       while (this.accumulator >= STEP && steps < MAX_STEPS) {
         this.sim.step(this.options.demo || TEST_DRIVER ? autopilot(this.sim) : input);
@@ -372,6 +502,54 @@ export class Game {
     this.render(dt, now, input);
     this.adapt(real);
   };
+
+  /** Avanza el plano de meta y, cuando termina, enseña los resultados. */
+  private arrive(dt: number) {
+    const a = this.arrival!;
+    a.time += dt;
+    if (a.result && a.time > FINISH_SHOT) {
+      useHud.setState({ result: a.result });
+      a.result = null;
+    }
+  }
+
+  private stepReplay(dt: number): { throttle: number; brake: number } {
+    const r = this.replay!;
+    const step = r.playing ? dt * r.speed : 0;
+    r.time = Math.min(r.path.duration, r.time + step);
+    if (r.time >= r.path.duration) r.playing = false;
+    const vel = new THREE.Vector3();
+    const next = new THREE.Vector3();
+    const later = new THREE.Quaternion();
+    r.path.sample(r.time + 0.05, next, later);
+    r.path.sample(r.time, this.curPos, this.curQuat, vel);
+    this.sim.follow(r.path.distanceAt(r.time));
+    // Giro en el mundo: lo que falta para la orientación de dentro de 50 ms.
+    const turn = later.multiply(this.curQuat.clone().invert());
+    const yaw = (2 * turn.y * Math.sign(turn.w || 1)) / 0.05;
+    const pedals = this.sim.vehicle.mimic(this.curPos, this.curQuat, r.playing ? vel : vel.multiplyScalar(0.0001), yaw, step);
+    this.prevPos.copy(this.curPos);
+    this.prevQuat.copy(this.curQuat);
+    this.accumulator = 0;
+    this.replayTime = r.time;
+    return pedals;
+  }
+
+  /** Elige el plano: salida, conducción, meta, resultados o repetición. */
+  private direct(dt: number, pos: THREE.Vector3, quat: THREE.Quaternion, velocity: THREE.Vector3) {
+    const { session } = this.sim;
+    if (this.replay) {
+      const { camera, path, time } = this.replay;
+      if (camera === 'coche') return;
+      if (camera === 'tv' && this.director.tv(pos, path.distanceAt(time), dt)) return;
+      this.director.helicopter(pos, velocity, dt);
+    } else if (session.phase === 'countdown') {
+      if (!this.introduced) this.director.intro(pos, quat, session.countdown);
+    } else if (this.arrival) {
+      if (this.arrival.time < FINISH_SHOT) this.director.finish(pos);
+      else this.director.around(pos, dt);
+    }
+  }
 
   private render(dt: number, now: number, input: { throttle: number; brake: number }) {
     const v = this.sim.vehicle;
@@ -390,14 +568,8 @@ export class Game {
     this.car.setBrake(input.brake > 0);
 
     if (this.ghost) {
-      const f = this.replayTime * REPLAY_HZ;
-      const i = Math.min(this.ghost.frames.length - 2, Math.floor(f));
-      const a = this.ghost.frames[i];
-      const b = this.ghost.frames[i + 1];
-      const k = Math.min(1, f - i);
       const g = this.ghost.mesh;
-      g.group.position.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k);
-      g.group.quaternion.set(a.qx, a.qy, a.qz, a.qw).normalize().slerp(new THREE.Quaternion(b.qx, b.qy, b.qz, b.qw).normalize(), k);
+      this.ghost.path.sample(this.replayTime, g.group.position, g.group.quaternion);
       g.wheels.forEach((w, n) => {
         const local = v.wheels[n].local;
         w.position.set(local.x * WHEEL_OUT, local.y - 0.22, local.z);
@@ -407,16 +579,18 @@ export class Game {
 
     const lv = v.body.linvel();
     this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(x, z));
+    this.direct(dt, pos, quat, new THREE.Vector3(lv.x, lv.y, lv.z));
     this.placeSun(pos);
     crowdFocus.value.copy(pos);
-    if (!this.paused) this.clock += dt;
+    const frozen = this.paused || this.replay?.playing === false;
+    if (!frozen) this.clock += dt * (this.replay?.speed ?? 1);
     this.stage.update(this.chase.camera.position, this.clock, this.governor.detail.reach);
     this.rain?.update(this.clock, this.chase.camera.position, new THREE.Vector3(lv.x, lv.y, lv.z), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat));
-    this.effects.update(this.paused ? 0 : dt, v, pos, quat, !this.paused);
+    this.effects.update(frozen ? 0 : dt * (this.replay?.speed ?? 1), v, pos, quat, !frozen);
     this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene, Math.abs(v.speed));
 
     if (!this.paused) {
-      const phase = this.sim.session.phase;
+      const phase = this.replay ? 'running' : this.sim.session.phase;
       if (phase === 'countdown') {
         const n = Math.ceil(this.sim.session.countdown);
         if (n < this.beeped) {
@@ -424,14 +598,14 @@ export class Game {
           this.audio.beep(false);
         }
       }
-      const note = this.copilot.update(this.sim.session.s, v.speed);
+      const note = this.replay ? null : this.copilot.update(this.sim.session.s, v.speed);
       if (note && phase !== 'finished') this.voice.say(notePhrases(note));
       const crowd = this.crowdNear(pos);
       const { position } = this.chase.camera;
       this.audio.listen(position, this.chase.camera.getWorldDirection(new THREE.Vector3()));
       this.crowd.update(this.clock, { phase, position: pos, velocity: new THREE.Vector3(lv.x, lv.y, lv.z), speed: Math.abs(v.speed), skid: v.skid });
       const gravel = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
-      this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
+      this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: frozen ? 0 : v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
     }
 
     this.hudTimer += dt;
@@ -452,22 +626,29 @@ export class Game {
     const s = this.sim.session;
     const v = this.sim.vehicle;
     const track = this.data.track;
+    const r = this.replay;
+    const at = r ? r.path.distanceAt(r.time) : s.s;
+    const race = s.phase === 'running' && this.ghost ? this.ghost.path.timeAt(at) : null;
+    if (race !== null) this.delta = s.driveTime - race;
     useHud.setState({
-      phase: s.phase,
+      replay: r && { time: r.time, duration: r.path.duration, playing: r.playing, speed: r.speed, camera: r.camera },
+      rival: this.ghost?.name ?? null,
+      phase: r ? 'running' : s.phase,
       x: this.curPos.x,
       z: this.curPos.z,
       countdown: s.countdown,
-      time: s.driveTime,
-      penalty: s.penaltyTime,
+      time: r ? r.time : s.driveTime,
+      penalty: r ? 0 : s.penaltyTime,
       speed: Math.abs(v.speed) * 3.6,
       gear: v.gear,
       rpm: v.rpm,
       boost: this.carSpec.turbo ? v.boost : 0,
       splitMarks: s.checkpoints.slice(0, -1).map((c) => (c - track.startS) / (track.finishS - track.startS)),
-      progress: s.progress,
-      remaining: Math.max(0, track.finishS - s.s),
-      notes: this.copilot.upcoming(s.s).map((note) => ({ note, distance: Math.max(0, note.s - s.s) })),
-      delta: this.delta,
+      progress: r ? Math.min(1, Math.max(0, (at - track.startS) / (track.finishS - track.startS))) : s.progress,
+      remaining: Math.max(0, track.finishS - at),
+      notes: r ? [] : this.copilot.upcoming(s.s).map((note) => ({ note, distance: Math.max(0, note.s - s.s) })),
+      delta: r ? null : this.delta,
+      wear: this.sim.config.damage && !r ? { ...v.damage.wear } : null,
       message: this.message && this.message.until > now ? this.message.text : null,
     });
   }

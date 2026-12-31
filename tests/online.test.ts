@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { errorText, isFinalError, isNetworkError } from '../src/systems/online/errors';
+import { safeLook } from '../src/systems/online/ghosts';
 import { submission } from '../src/systems/online/sync';
 import { GameStorage, memoryStore, type AttemptRecord } from '../src/systems/persistence/storage';
 import { toCsv } from '../src/utils/csv';
@@ -29,6 +30,32 @@ describe('envío de tiempos', () => {
     expect(s.args).not.toHaveProperty('p_group');
   });
 
+  it('en pruebas con daños viaja el estado del coche', () => {
+    const wear = { motor: 20, direccion: 0, suspension: 5, cambio: 0 };
+    expect(submission(attempt({ wear, online: { userId: 'u', groupId: 'g', attemptId: 'oficial' } }))!.args).toMatchObject({ p_wear: wear });
+    expect(submission(attempt({ wear }))!.args).not.toHaveProperty('p_wear');
+  });
+
+  it('las repeticiones pendientes se limitan y el rival solo sale en su tramo', () => {
+    const s = new GameStorage(memoryStore());
+    const look = safeLook({}, 'peugiot-208-r4');
+    for (const id of ['1', '2', '3', '4']) s.keepReplay({ id, remoteId: id, userId: 'u', data: 'x', look });
+    expect(s.replays().map((r) => r.id)).toEqual(['2', '3', '4']);
+    s.dropReplay('3');
+    expect(s.replays().map((r) => r.id)).toEqual(['2', '4']);
+    s.setRival({ stageId: 'moya-galdar', condition: 'seco', name: 'Nira', look, ghost: { attemptId: 'a', carId: 'peugiot-208-r4', total: 1, splits: [1], replay: '' } });
+    expect(s.rival('moya-galdar', 'seco')?.name).toBe('Nira');
+    expect(s.rival('moya-galdar', 'mojado')).toBeNull();
+    expect(s.rival('las-palmas', 'seco')).toBeNull();
+  });
+
+  it('el aspecto que llega de otro piloto se limpia', () => {
+    const l = safeLook({ body: 'url(x)', accent: '#ABCDEF', livery: 'pirata', number: 1e9, plate: 'X'.repeat(50), helmet: 3 }, 'peugiot-208-r4');
+    expect(l).toMatchObject({ body: '#e9e9e4', accent: '#ABCDEF', livery: 'franjas', number: 7, plate: 'X'.repeat(10) });
+    expect(l.helmet).toBeUndefined();
+    expect(safeLook(null, 'no-existe').body).toMatch(/^#/);
+  });
+
   it('no se envían los de sin cuenta, los ya enviados ni los libres no válidos', () => {
     expect(submission(attempt({ online: undefined }))).toBeNull();
     expect(submission(attempt({ pendingSync: false }))).toBeNull();
@@ -55,7 +82,7 @@ describe('errores del servidor', () => {
 
   it('todos los errores que lanza la base de datos tienen texto propio', () => {
     const generic = errorText({ message: 'xyz' });
-    const files = ['20261230000200_seguridad', '20261230000400_cuentas'].map((f) => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
+    const files = ['20261230000200_seguridad', '20261230000400_cuentas', '20261231000100_competicion'].map((f) => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
     const fn = readFileSync('supabase/functions/cuentas/index.ts', 'utf8');
     const codes = [...files.matchAll(/raise exception '(\w+)'/g), ...fn.matchAll(/fail\('(\w+)'/g)].map((m) => m[1]);
     const missing = [...new Set(codes)].filter((c) => errorText({ message: c }) === generic);
