@@ -59,11 +59,11 @@ const LOOKS: Record<StageMeta['fondo']['isla'], IslandLook> = {
   },
   // Lava, cal y viento: casas blancas de azotea con la madera verde y calima en el horizonte.
   lanzarote: {
-    walls: ['#fbfaf5', '#f7f5ee', '#fdfcf8', '#f5f2e8', '#faf8f2', '#f8f6f0', '#fcfbf7', '#f3efe4'],
+    walls: ['#d6d3cb', '#d2cec4', '#d9d6ce', '#cfcabe', '#d5d2c9', '#d3cfc6', '#d8d5cd', '#ccc7bb'],
     tiled: 0, joinery: '#4d9a63', masonry: '#8d8581', rock: '#b79f90', soil: '#d3ab8e', verge: '#85766e',
     tarmac: { tone: '#c9c6c4', wear: 0.3, dust: 0.75 },
     sky: { image: 'cielo_calima', sunU: 0.6006, gain: 1.2, tint: '#fff6e8' },
-    haze: '#c6bfb2', hazeDensity: 0.00034, sun: '#ffeccd', sunIntensity: 6.1,
+    haze: '#c6bfb2', hazeDensity: 0.00034, sun: '#ffeccd', sunIntensity: 5.7,
   },
 };
 
