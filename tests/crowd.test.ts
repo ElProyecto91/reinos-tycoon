@@ -6,7 +6,8 @@ import { buildStageData } from '../src/game/engine/world';
 import { QUALITY } from '../src/game/engine/quality';
 import type { Prop } from '../src/game/stages/scenery';
 import { SHOULDER } from '../src/game/stages/track';
-import { assignCast, castOf, PEOPLE, performers } from '../src/game/world/crowd';
+import { assignCast, BAGS, castOf, geometries, PEOPLE, performers, type PersonModel } from '../src/game/world/crowd';
+import { pointsOf, worn, type Worn } from '../src/game/world/crowdGear';
 import { ITEMS } from '../src/game/world/crowdItems';
 import { readStage } from './stage-files';
 
@@ -26,7 +27,7 @@ describe('público', () => {
     }
     // Lo que se guarda para jugar sin conexión tiene un tope.
     const size = PEOPLE.flatMap((n) => ['.bin', '.webp', '_n.webp'].map((e) => statSync(`public/gente/${n}${e}`).size)).reduce((a, b) => a + b, 0);
-    expect(size).toBeLessThan(5.5e6);
+    expect(size).toBeLessThan(5.8e6);
   });
 
   it('las mallas se leen: triángulos dentro de rango, pesos completos y menos detalle en cada nivel', async () => {
@@ -69,10 +70,10 @@ describe('público', () => {
         else expect(['comisario', 'comisaria']).not.toContain(names[i]);
       });
       // Prensa y sanitarios solo en la salida y la meta: los cuatro primeros grupos.
-      names.slice(22 * 4).forEach((n) => expect(['prensa', 'sanitario']).not.toContain(n));
+      names.slice(22 * 4).forEach((n) => expect(['prensa', 'sanitario', 'jefe', 'jefa']).not.toContain(n));
     }
     const all = assignCast(spots, PEOPLE.length).map((i) => PEOPLE[i]);
-    for (const n of ['foto', 'prensa', 'sanitario', 'comisaria']) expect(all, n).toContain(n);
+    for (const n of ['foto', 'prensa', 'sanitario', 'comisaria', 'jefe', 'jefa']) expect(all, n).toContain(n);
   });
 
   it('los gestos y los objetos existen, y quien trabaja no se disfraza', () => {
@@ -81,8 +82,32 @@ describe('público', () => {
       for (const g of [p.idle, p.cheer]) for (const sex of ['f', 'm'] as const) expect(segundos[sex][g]).toBeGreaterThan(0.5);
       if (p.item) expect(ITEMS[p.item]).toBeDefined();
       if (['comisario', 'comisaria', 'foto', 'prensa', 'sanitario'].includes(PEOPLE[p.who])) expect([p.cloth[3], p.mood[0]]).toEqual([0, 1]);
+      if (['jefe', 'jefa'].includes(PEOPLE[p.who])) expect(p.gear).toBe('cascos');
     }
     expect(performers(spots, 24)).toEqual(performers(spots, 24));
+  });
+
+  it('las mochilas y los auriculares se ajustan a cada cuerpo', async () => {
+    await MeshoptDecoder.ready;
+    const { personas } = index('gente');
+    const wearers: [number, Worn][] = [...[...BAGS, PEOPLE.indexOf('foto')].map((who): [number, Worn] => [who, 'mochila']), ...(['jefe', 'jefa'] as const).map((n): [number, Worn] => [PEOPLE.indexOf(n), 'cascos'])];
+    for (const [who, gear] of wearers) {
+      const name = PEOPLE[who];
+      const person = { levels: geometries(new Uint8Array(readFileSync(`public/gente/${name}.bin`)), personas[name]), body: personas[name] } as PersonModel;
+      const skin = pointsOf(person, gear === 'cascos' ? [5] : [1, 2, 3, 6, 16]);
+      for (const g of worn(gear, person, who).parts()) {
+        const { position, joint, pull } = g.attributes;
+        expect(joint.count).toBe(position.count);
+        for (let i = 0; i < position.count; i += 5) {
+          const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+          // Pegado a la persona: la mochila sobresale, pero nada queda suelto en el aire.
+          const near = Math.min(...skin.map((p) => Math.hypot(p.x - x, p.y - y, p.z - z)));
+          expect(near, `${name} ${gear}`).toBeLessThan(gear === 'cascos' ? 0.09 : 0.27);
+          expect(pull.getX(i) + pull.getY(i) + pull.getZ(i)).toBeLessThan(1.01);
+          expect(joint.getX(i)).toBeLessThan(26);
+        }
+      }
+    }
   });
 
   it.each(['valleseco-artenara', 'moya-galdar', 'la-salemera'])('en %s nadie pisa la calzada', (id) => {

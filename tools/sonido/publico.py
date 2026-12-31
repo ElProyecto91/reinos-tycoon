@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Crea las voces del público: 14 personas distintas, frases canarias y nombres de piloto.
+"""Crea las voces del público: 26 personas distintas, frases canarias y nombres de piloto.
 
 Uso: python tools/sonido/publico.py CARPETA_VOCES frases            → public/sonidos/publico.mp3 y publico.json
      python tools/sonido/publico.py CARPETA_VOCES nombres [Nombre…] → public/sonidos/nombres/*.mp3 y nombres.json
      (sin nombres, todos los de publico.json; se reparte con PARTE=0/4 … 3/4 y se cierra con «indice»)
-Voces de Piper: es_ES-davefx (CC0), es_ES-sharvard (CC BY 3.0), es_MX-ald (Unlicense), es_MX-claude (Apache 2.0).
+Voces de Piper: es_ES-davefx (CC0), es_ES-carlfm (dominio público), es_ES-sharvard (CC BY 3.0), es_MX-ald (Unlicense), es_MX-claude (Apache 2.0).
 Cada persona es una de esas voces con otra altura, otro tamaño de garganta y un grito propio (vocoder WORLD).
 Necesita piper-tts, pyworld, numpy, scipy y ffmpeg.
 """
@@ -129,7 +129,7 @@ elif MODE == 'nombres':
         own = [w['voz'].replace('es_MX-ald', 'es_ES-davefx') for w in PEOPLE]
         base = {v: analyse(say(v, f'¡{name}!', 1.0)) for v in set(own)}
         clips = [shout(base[v], w) for v, w in zip(own, PEOPLE)]
-        # Todas ocupan lo mismo: la persona n empieza en n/14 del archivo.
+        # Todas ocupan lo mismo: la persona n empieza en n/26 del archivo.
         size = max(map(len, clips))
         mp3(np.concatenate([np.pad(c, (0, size - len(c))) for c in clips]), OUT / 'nombres' / f'{slug(name)}.mp3', '32k')
 else:

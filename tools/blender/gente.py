@@ -28,6 +28,7 @@ PEOPLE = {
     'peque': 'Children/Male_Child_01', 'el_c': 'Adults/Male_Adult_09', 'ella_c': 'Adults/Female_Adult_13', 'el_d': 'Adults/Male_Adult_16',
     'ella_d': 'Adults/Female_Adult_17', 'el_e': 'Adults/Male_Adult_14', 'ella_e': 'Adults/Female_Adult_04', 'el_f': 'Adults/Male_Adult_12',
     'el_g': 'Adults/Male_Adult_05', 'foto': 'Adults/Male_Adult_07', 'prensa': 'Adults/Female_Adult_09',
+    'jefe': 'Adults/Male_Adult_08', 'jefa': 'Adults/Female_Adult_07',
     'ella_f': 'Adults/Female_Adult_05', 'el_h': 'Adults/Male_Adult_04', 'nina': 'Children/Female_Child_01', 'el_i': 'Adults/Male_Adult_11',
     'ella_g': 'Adults/Female_Adult_14', 'el_j': 'Adults/Male_Adult_03', 'comisaria': 'Professions/Construction_Female_01', 'sanitario': 'Professions/Medical_Male_02',
 }
@@ -445,9 +446,13 @@ def body(name):
 
 
 def index():
-    g = json.loads((WORK / 'gestos.json').read_text())
-    people = {n: json.loads((WORK / f'{n}.json').read_text()) for n in PEOPLE}
-    parents = [p.pop('padres') for p in people.values()][0]
+    # Lo que no se ha vuelto a preparar se conserva como estaba.
+    before = json.loads((OUT / 'gente.json').read_text()) if (OUT / 'gente.json').exists() else {}
+    fresh = lambda name: json.loads((WORK / f'{name}.json').read_text()) if (WORK / f'{name}.json').exists() else None
+    g = fresh('gestos') or before['gestos']
+    people = {n: fresh(n) or before['personas'][n] for n in PEOPLE}
+    parents = [p.pop('padres') for p in people.values() if 'padres' in p][:1] or [before['padres']]
+    parents = parents[0]
     (OUT / 'gente.json').write_text(json.dumps({'huesos': len(BONES), 'fotogramas': FRAMES, 'padres': parents, 'gestos': g, 'personas': people}, separators=(',', ':')))
     print('total', sum(f.stat().st_size for f in OUT.glob('*.*')) // 1024, 'KB;', 'hd', sum(f.stat().st_size for f in (OUT / 'hd').glob('*')) // 1024, 'KB')
 

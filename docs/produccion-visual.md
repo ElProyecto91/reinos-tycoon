@@ -49,7 +49,8 @@ Los cuerpos y los gestos son de Microsoft Rocketbox (MIT). `tools/blender/gente.
 - **Piel, pelo y tela:** una segunda lámina lleva el relieve, la aspereza y dónde hay piel. La luz que atraviesa la piel solo afecta a la parte difusa. Los mechones toman la luz del cráneo que cubren.
 - **Gestos:** 15 por esqueleto, comunes a todos los cuerpos. Una sola lámina guarda las poses de todos.
 - **Objetos** (`crowdItems.ts`): cuelgan de la mano, de entre las dos manos o del suelo, y cada tipo se dibuja de una vez.
-- **Oficios:** el primero de cada grupo es comisario o comisaria; prensa y sanitario solo salen en la salida y la meta.
+- **Lo que llevan puesto** (`crowdGear.ts`): mochilas y auriculares se cortan al cargar, con las medidas de cada cuerpo; las cintas siguen a la ropa que tocan.
+- **Oficios:** el primero de cada grupo es comisario o comisaria; prensa, sanitario y jefes de equipo solo salen en la salida y la meta.
 - **Calidades:** baja, 7 personas sin lámina de superficie y como mucho el segundo nivel; media, 16; alta, 24 con la cara al doble de detalle, que no se guarda para jugar sin conexión.
 
 Coste medido con el visor en Moya–Gáldar, a 6 m de la salida, frente a la versión anterior (640×320, dibujado por software: sirve para comparar, no como rendimiento real):

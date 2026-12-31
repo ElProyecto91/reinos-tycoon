@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { IUniform } from 'three';
 
 /** Lo que la gente lleva en la mano, modelado en metros y pintado por vértices. Cada objeto cuelga de un apoyo del esqueleto. */
-export type Item = 'bandera' | 'movil' | 'vaso' | 'camara' | 'micro' | 'radio' | 'botiquin' | 'silla';
+export type Item = 'bandera' | 'movil' | 'vaso' | 'camara' | 'micro' | 'radio' | 'botiquin' | 'silla' | 'carpeta';
 
 /** Apoyos que crowd.ts añade detrás de los huesos: mano derecha, izquierda, cabeza, entre las dos manos y suelo. */
 export const HOLD = { derecha: 0, izquierda: 1, cabeza: 2, manos: 3, suelo: 4 } as const;
@@ -12,9 +12,10 @@ type Hold = keyof typeof HOLD;
 /** Apoyo, posición y giro (grados). En la mano, X va hacia los dedos, Y sale de la palma y Z hacia el pulgar (la derecha). */
 type Grip = [hold: Hold, at: [number, number, number], turn: [number, number, number]];
 
-interface Spec {
+export interface Spec {
   parts: () => THREE.BufferGeometry[];
-  idle: Grip;
+  /** Dónde se agarra. Lo que se lleva puesto no se agarra: trae sus huesos y sus pesos, como el cuerpo. */
+  idle: Grip | null;
   /** Al animar, si cambia de agarre. */
   cheer?: Grip;
   /** Tela que ondea. */
@@ -22,7 +23,7 @@ interface Spec {
   roughness?: number;
 }
 
-function paint(g: THREE.BufferGeometry, colour: string | ((x: number, y: number, z: number) => string), at: [number, number, number] = [0, 0, 0], turn: [number, number, number] = [0, 0, 0]) {
+export function paint(g: THREE.BufferGeometry, colour: string | ((x: number, y: number, z: number) => string), at: [number, number, number] = [0, 0, 0], turn: [number, number, number] = [0, 0, 0]) {
   const flat = g.index ? g.toNonIndexed() : g;
   const p = flat.attributes.position;
   const c = new THREE.Color();
@@ -38,8 +39,8 @@ function paint(g: THREE.BufferGeometry, colour: string | ((x: number, y: number,
   return flat.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r[0], r[1], r[2])).setPosition(...at));
 }
 
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const rod = (r: number, h: number, sides = 8, top = r) => new THREE.CylinderGeometry(top, r, h, sides);
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const rod = (r: number, h: number, sides = 8, top = r) => new THREE.CylinderGeometry(top, r, h, sides);
 const bar = (a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number, colour: string) => {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
@@ -48,7 +49,7 @@ const bar = (a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number, colour: st
   return paint(g, colour);
 };
 
-export const ITEMS: Record<Item, Spec> = {
+export const ITEMS: Record<Item, Spec & { idle: Grip }> = {
   bandera: {
     // Bandera de Canarias de mano: blanco, azul y amarillo.
     parts: () => [
@@ -92,6 +93,14 @@ export const ITEMS: Record<Item, Spec> = {
     ],
     idle: ['izquierda', [0.075, 0.03, 0], [90, 0, 90]], roughness: 0.75,
   },
+  carpeta: {
+    // Tablilla con la hoja de tiempos.
+    parts: () => [
+      paint(box(0.23, 0.32, 0.006), '#5b3a22'), paint(box(0.205, 0.28, 0.002), '#efeee8', [0, -0.012, 0.004]), paint(box(0.08, 0.022, 0.012), '#a9adb2', [0, 0.143, 0.006]),
+      ...Array.from({ length: 9 }, (_, i) => paint(box(i ? 0.17 : 0.12, 0.004, 0.0004), i ? '#7d8287' : '#b3231f', [i ? 0 : -0.025, 0.1 - i * 0.026, 0.0052])),
+    ],
+    idle: ['derecha', [0.12, 0.03, 0.05], [-90, 0, -90]], roughness: 0.7,
+  },
   silla: {
     // Silla plegable de camping: tubo de aluminio y lona.
     parts: () => [
@@ -112,38 +121,40 @@ const matrixOf = ([, at, turn]: Grip) => {
 };
 
 /** Geometría y materiales de un objeto. `bones` es el número de huesos: los apoyos van detrás. */
-export function holdable(item: Item, bones: number, pose: { pars: string; uniforms: Record<string, IUniform> }, fine: boolean) {
-  const spec = ITEMS[item];
+export function holdable(spec: Spec, bones: number, pose: { pars: string; skin: string; uniforms: Record<string, IUniform> }, fine: boolean) {
   const geometry = mergeGeometries(spec.parts());
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);
-  const other = spec.cheer ?? spec.idle;
+  const grip: Grip = spec.idle ?? ['suelo', [0, 0, 0], [0, 0, 0]];
+  const other = spec.cheer ?? grip;
+  const seat = !spec.idle ? 'cuerpo' : grip[0] === 'suelo' ? 'suelo' : 'mano';
   const uniforms = {
-    ...pose.uniforms, holdA: { value: matrixOf(spec.idle) }, holdB: { value: matrixOf(other) },
-    support: { value: new THREE.Vector2(bones + HOLD[spec.idle[0]], bones + HOLD[other[0]]) },
+    ...pose.uniforms, holdA: { value: matrixOf(grip) }, holdB: { value: matrixOf(other) },
+    support: { value: new THREE.Vector2(bones + HOLD[grip[0]], bones + HOLD[other[0]]) },
   };
   const move = /* glsl */ `
     vec3 toCar = focus - instanceMatrix[3].xyz;
     float away = length(toCar);
     float cheer = cheerOf(away);
-    mat4 hold = boneAt(support.x, rowOf(act.x, source.z)) * holdA * (1.0 - cheer) + boneAt(support.y, rowOf(act.y, source.w)) * holdB * cheer;
+    mat4 hold = ${seat === 'cuerpo' ? 'skinAt(rowOf(act.x, source.z)) * (1.0 - cheer) + skinAt(rowOf(act.y, source.w)) * cheer' : 'boneAt(support.x, rowOf(act.x, source.z)) * holdA * (1.0 - cheer) + boneAt(support.y, rowOf(act.y, source.w)) * holdB * cheer'};
     vec3 local = position;
     ${spec.waves ? `float loose = smoothstep(0.0, 0.3, local.x);
     local.z += loose * 0.045 * sin(local.x * 17.0 - windTime * (7.0 + 6.0 * cheer) + act.z * 30.0) + loose * 0.02 * sin(local.y * 21.0 + windTime * 5.0);
     local.y -= loose * local.x * 0.12 * (1.0 - cheer);` : ''}
-    mat3 swing = ${spec.idle[0] === 'suelo' ? 'mat3(1.0)' : 'swingOf(toCar, away, hold[3].y)'};
-    vec3 held = swing * (hold * vec4(local, 1.0)).xyz;`;
+    vec3 held = (hold * vec4(local, 1.0)).xyz;
+    mat3 swing = ${{ suelo: 'mat3(1.0)', mano: 'swingOf(toCar, away, hold[3].y)', cuerpo: 'swingOf(toCar, away, held.y)' }[seat]};
+    held = swing * held;`;
   const common = { vertexColors: true, side: spec.waves ? THREE.DoubleSide : THREE.FrontSide };
   const lit = fine ? new THREE.MeshStandardMaterial({ ...common, roughness: spec.roughness ?? 0.6 }) : new THREE.MeshLambertMaterial(common);
   const shadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   for (const m of [lit, shadow]) {
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${pose.pars}\nuniform mat4 holdA; uniform mat4 holdB; uniform vec2 support;`);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${pose.pars}\n${seat === 'cuerpo' ? pose.skin : 'uniform mat4 holdA; uniform mat4 holdB; uniform vec2 support;'}`);
       shader.vertexShader = m === lit
         ? shader.vertexShader.replace('#include <beginnormal_vertex>', `${move}\n vec3 objectNormal = swing * mat3(hold) * normal;`).replace('#include <begin_vertex>', 'vec3 transformed = held;')
         : shader.vertexShader.replace('#include <begin_vertex>', `${move}\n vec3 transformed = held;`);
     };
-    m.customProgramCacheKey = () => `objeto${m === lit}${!!spec.waves}${spec.idle[0] === 'suelo'}`;
+    m.customProgramCacheKey = () => `objeto${m === lit}${!!spec.waves}${seat}`;
   }
   return { geometry, lit, shadow };
 }

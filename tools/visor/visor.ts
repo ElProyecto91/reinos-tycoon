@@ -116,7 +116,7 @@ async function ver(v: View) {
     const cast = await loadPeople(quality);
     const names = v.gente === 'todas' ? [...PEOPLE] : v.gente;
     const props = names.map((n, i) => ({ kind: 'persona', x: (i - (names.length - 1) / 2) * 0.85, y: 0, z: 0, rot: 0, scale: 1, variant: 1 }) as unknown as Prop);
-    const all = performers(props, cast.people.length).map((p, i) => ({ ...p, who: PEOPLE.indexOf(names[i] as never), idle: 3, cheer: 0, item: null, cloth: [0, 0, 0, 0], mood: [1, 0, 0.5], ...v.hacen?.[i % v.hacen.length] }) as Performer);
+    const all = performers(props, cast.people.length).map((p, i) => ({ ...p, who: PEOPLE.indexOf(names[i] as never), idle: 3, cheer: 0, item: null, gear: null, cloth: [0, 0, 0, 0], mood: [1, 0, 0.5], ...v.hacen?.[i % v.hacen.length] }) as Performer);
     crowd = buildCrowd(all, cast, quality);
     scene.add(crowd.group);
   }

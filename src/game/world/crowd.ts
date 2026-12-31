@@ -5,6 +5,7 @@ import type { Quality } from '../engine/quality';
 import type { Prop } from '../stages/scenery';
 import { windTime } from './billboard';
 import { HOLD, holdable, ITEMS, type Item } from './crowdItems';
+import { worn, type Worn } from './crowdGear';
 
 /**
  * Público, comisarios, prensa y asistencia. Cuerpos, caras y gestos vienen de tools/blender/gente.py; la tarjeta
@@ -26,6 +27,7 @@ interface Body {
   gesto: number;
   /** Estatura. */
   cima: number;
+  ojos: [Vec, Vec];
   trozos: Record<string, Chunk>;
 }
 
@@ -40,13 +42,15 @@ interface Index {
 /** En el orden de gente.py: las primeras son las que se cargan en calidad baja. */
 export const PEOPLE = [
   'comisario', 'ella_a', 'el_a', 'ella_b', 'el_b', 'peque', 'el_c', 'ella_c', 'el_d', 'ella_d', 'el_e', 'ella_e', 'el_f', 'el_g', 'foto', 'prensa',
-  'ella_f', 'el_h', 'nina', 'el_i', 'ella_g', 'el_j', 'comisaria', 'sanitario',
+  'jefe', 'jefa', 'ella_f', 'el_h', 'nina', 'el_i', 'ella_g', 'el_j', 'comisaria', 'sanitario',
 ] as const;
 export type PersonName = (typeof PEOPLE)[number];
 const who = (name: PersonName) => PEOPLE.indexOf(name);
 /** Quien está trabajando: no se mezcla con el público ni cambia de ropa. */
-const STAFF: readonly number[] = (['comisario', 'comisaria', 'foto', 'prensa', 'sanitario'] as const).map(who);
+const STAFF: readonly number[] = (['comisario', 'comisaria', 'foto', 'prensa', 'sanitario', 'jefe', 'jefa'] as const).map(who);
 const KIDS: readonly number[] = (['peque', 'nina'] as const).map(who);
+/** Quien puede ir con mochila: con melena se le metería en la espalda. */
+export const BAGS: readonly number[] = (['el_a', 'el_b', 'peque', 'el_d', 'el_f', 'ella_e', 'el_i', 'el_j'] as const).map(who);
 
 /** Gestos en el orden de gente.py. */
 const G = { puno: 0, palmas: 1, saluda: 2, mira: 3, anima: 4, salta: 5, aplaude: 6, espera: 7, habla: 8, bebe: 9, movil: 10, graba: 11, sentado: 12, mira2: 13, camara: 14 } as const;
@@ -76,7 +80,7 @@ export interface Cast {
 export const crowdFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 
 /** Cuántas personas distintas se cargan: cada una ocupa memoria de la tarjeta gráfica. */
-export const castOf = (quality: Quality) => PEOPLE.slice(0, quality.name === 'bajo' ? 7 : quality.name === 'medio' ? 16 : PEOPLE.length);
+export const castOf = (quality: Quality) => PEOPLE.slice(0, quality.name === 'bajo' ? 7 : quality.name === 'medio' ? 18 : PEOPLE.length);
 
 /** Quién ocupa cada sitio del público, por orden. El primero de cada grupo vigila el tramo; los cuatro primeros grupos son salida y meta. */
 export function assignCast(spots: Prop[], cast: number): number[] {
@@ -90,7 +94,8 @@ export function assignCast(spots: Prop[], cast: number): number[] {
     } else n++;
     const staff = n === 0 ? (group % 2 ? 'comisaria' : 'comisario')
       : n === 4 && (group < 4 || group % 2) ? 'foto'
-        : n === 9 && group < 4 ? (group % 2 ? 'sanitario' : 'prensa') : null;
+        : n === 6 && group < 4 ? (group % 2 ? 'jefa' : 'jefe')
+          : n === 9 && group < 4 ? (group % 2 ? 'sanitario' : 'prensa') : null;
     if (staff && who(staff) < cast) return who(staff);
     if (n === 0) return 0;
     // La baraja del tramo tiene trece cartas; con más gente cargada, la mitad de las veces sale la de detrás.
@@ -110,12 +115,16 @@ export interface Performer {
   /** De 0 a 1: a qué distancia del coche se arranca. */
   start: number;
   item: Item | null;
+  /** Lo que lleva puesto. */
+  gear: Worn | null;
   /** Color de la prenda de arriba y cuánto se nota. */
   cloth: [number, number, number, number];
   /** Claridad del pantalón, cuánto pierde el color y alegría de la cara. */
   mood: [number, number, number];
 }
 
+/** Polo de cada equipo. */
+const TEAMS = ['#b3231f', '#1f3566', '#2e6b46', '#d0641c'].map((c) => new THREE.Color(c));
 const SHIRTS = ['#e8e6e0', '#24262b', '#1f3566', '#b3231f', '#e0b21c', '#2f74b8', '#7c8288', '#2e6b46', '#d0641c', '#6d2f4d', '#8fb7cf', '#c9a98a'].map((c) => new THREE.Color(c));
 
 export function performers(props: Prop[], cast: number): Performer[] {
@@ -137,19 +146,23 @@ export function performers(props: Prop[], cast: number): Performer[] {
     else if (role === 'sanitario') act = [G.mira2, G.mira, 'botiquin'];
     else if (role === 'foto') act = [G.camara, G.graba, 'camara'];
     else if (role === 'prensa') act = [G.bebe, G.bebe, 'micro'];
+    else if (role === 'jefe') act = [G.habla, G.palmas, null];
+    else if (role === 'jefa') act = [G.movil, G.puno, 'carpeta'];
     else if (roll < 0.12) act = [calm, pick([G.puno, G.saluda]), 'bandera'];
     else if (KIDS.includes(id)) act = [calm, pick([G.puno, G.palmas, G.saluda, G.salta]), null];
     else if (roll < 0.3) act = [G.movil, G.graba, 'movil'];
     else if (roll < 0.4) act = [G.bebe, G.bebe, 'vaso'];
     else if (roll < 0.45) act = [G.sentado, G.sentado, 'silla'];
     else act = [calm, pick([G.puno, G.palmas, G.saluda, G.anima, G.salta, G.aplaude]), null];
-    const c = pick(SHIRTS);
     const staff = STAFF.includes(id);
+    const boss = role === 'jefe' || role === 'jefa';
+    const c = boss ? TEAMS[Math.floor(i / 7) % TEAMS.length] : pick(SHIRTS);
+    const bag = role === 'foto' || (BAGS.includes(id) && act[2] !== 'silla' && Math.abs(Math.sin(p.x * 7.1 + p.z * 31.7)) < 0.45);
     return {
       x: p.x, y: p.y, z: p.z, rot: p.rot, scale: p.scale, who: id,
-      idle: act[0], cheer: act[1], item: act[2], phase: rand(), start: rand(),
+      idle: act[0], cheer: act[1], item: act[2], gear: boss ? 'cascos' : bag ? 'mochila' : null, phase: rand(), start: rand(),
       // La primera vez que sale en el grupo lleva su ropa; las demás, otro color.
-      cloth: [c.r, c.g, c.b, twin && !staff ? 0.85 : 0],
+      cloth: [c.r, c.g, c.b, boss ? 0.9 : twin && !staff ? 0.85 : 0],
       mood: [twin && !staff ? 0.55 + rand() * 0.8 : 1, twin && !staff ? rand() : 0, staff ? 0 : 0.35 + rand() * 0.65],
     };
   });
@@ -162,7 +175,7 @@ function unpack(bin: Uint8Array, [offset, length, count, size]: Chunk): ArrayBuf
   return out.buffer;
 }
 
-function geometries(bin: Uint8Array, body: Body): THREE.BufferGeometry[] {
+export function geometries(bin: Uint8Array, body: Body): THREE.BufferGeometry[] {
   const { trozos } = body;
   const point = new Uint16Array(unpack(bin, trozos.pos));
   const normal = new Int8Array(unpack(bin, trozos.normal));
@@ -336,16 +349,19 @@ const POSE = /* glsl */ `
     return mat3(cl, 0.0, -sl, 0.0, 1.0, 0.0, sl, 0.0, cl);
   }`;
 
-const PARS = /* glsl */ `${POSE}
-  attribute vec4 joint; attribute vec4 pull; attribute vec4 smile; attribute vec4 shout; attribute vec4 cloth;
-  uniform vec3 low; uniform vec3 span; uniform float gesture;
-  varying float vShade; varying vec4 vCloth; varying vec4 vWear;
+const SKIN = /* glsl */ `
+  attribute vec4 joint; attribute vec4 pull;
   mat4 skinAt(float row) {
     vec4 w = vec4(pull.xyz, 1.0 - pull.x - pull.y - pull.z);
     mat4 m = w.x * boneAt(mod(joint.x, 32.0), row);
     for (int i = 1; i < 4; i++) if (w[i] > 0.003) m += w[i] * boneAt(joint[i], row);
     return m;
   }`;
+
+const PARS = /* glsl */ `${POSE}${SKIN}
+  attribute vec4 smile; attribute vec4 shout; attribute vec4 cloth;
+  uniform vec3 low; uniform vec3 span; uniform float gesture;
+  varying float vShade; varying vec4 vCloth; varying vec4 vWear;`;
 
 const MOVE = /* glsl */ `
   vec3 toCar = focus - instanceMatrix[3].xyz;
@@ -543,15 +559,24 @@ export function buildCrowd(all: Performer[], cast: Cast, quality: Quality): Crow
     trash.push(lit, shadow);
     return person.levels.map((g) => new Troupe(g, lit, shadow, size, cast, true, quality.shadows));
   });
+  const pose = { pars: POSE, skin: SKIN, uniforms: poseUniforms(cast) };
   const props = new Map<Item, Troupe>();
   for (const item of Object.keys(ITEMS) as Item[]) {
     const size = all.filter((p) => p.item === item).length;
     if (!size) continue;
-    const { geometry, lit, shadow } = holdable(item, cast.people[0].body.reposo.length, { pars: POSE, uniforms: poseUniforms(cast) }, quality.name !== 'bajo');
+    const { geometry, lit, shadow } = holdable(ITEMS[item], cast.people[0].body.reposo.length, pose, quality.name !== 'bajo');
     trash.push(geometry, lit, shadow);
     props.set(item, new Troupe(geometry, lit, shadow, size, cast, false, quality.shadows));
   }
-  const everyone = [...troupes.flatMap((t) => t ?? []), ...props.values()];
+  // Lo que se lleva puesto se corta a la medida de cada cuerpo.
+  const gear = cast.people.map((person, v) => {
+    const wearers = all.filter((p) => p.who === v && p.gear);
+    if (!wearers.length) return null;
+    const { geometry, lit, shadow } = holdable(worn(wearers[0].gear!, person, v), cast.people[0].body.reposo.length, pose, quality.name !== 'bajo');
+    trash.push(geometry, lit, shadow);
+    return new Troupe(geometry, lit, shadow, wearers.length, cast, false, quality.shadows);
+  });
+  const everyone = [...troupes.flatMap((t) => t ?? []), ...props.values(), ...gear.flatMap((t) => t ?? [])];
   for (const t of everyone) group.add(t.mesh);
 
   const [best, good, seats] = DETAIL[quality.name];
@@ -583,6 +608,7 @@ export function buildCrowd(all: Performer[], cast: Cast, quality: Quality): Crow
           troupes[p.who]![level[i]].add(i);
         }
         if (p.item && d < good * 2) props.get(p.item)!.add(i);
+        if (p.gear && d < good * 2) gear[p.who]!.add(i);
       });
       if (near.length > seats) near.sort((a, b) => a[0] - b[0]);
       near.forEach(([, i], k) => {
@@ -601,7 +627,7 @@ export function buildCrowd(all: Performer[], cast: Cast, quality: Quality): Crow
 export function person(cast: Cast, who: number, gesture: number, phase: number) {
   const { lit, shadow } = personMaterials(cast.people[who], cast);
   const troupe = new Troupe(cast.people[who].levels[0], lit, shadow, 1, cast, true, true);
-  const one: Performer = { x: 0, y: 0, z: 0, rot: 0, scale: 1, who, idle: gesture, cheer: gesture, phase, start: 0, item: null, cloth: [0, 0, 0, 0], mood: [1, 0, 0.2] };
+  const one: Performer = { x: 0, y: 0, z: 0, rot: 0, scale: 1, who, idle: gesture, cheer: gesture, phase, start: 0, item: null, gear: null, cloth: [0, 0, 0, 0], mood: [1, 0, 0.2] };
   troupe.add(0);
   troupe.flush([one], place);
   return { mesh: troupe.mesh, dispose: () => { troupe.dispose(); lit.dispose(); shadow.dispose(); } };
