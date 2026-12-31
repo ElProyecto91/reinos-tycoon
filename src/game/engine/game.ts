@@ -66,6 +66,9 @@ const MAX_STEPS = 12;
 /** Solo en compilaciones de prueba (tests/e2e/online.mjs): conduce el piloto automático en una carrera normal. */
 const TEST_DRIVER = import.meta.env.VITE_TEST_DRIVER === '1';
 
+/** La subida al coche se ve una vez por sesión: a la tercera carrera seguida sobraría. */
+let boarded = false;
+
 export class Game {
   private renderer!: SceneRenderer;
   private readonly scene = new THREE.Scene();
@@ -95,6 +98,8 @@ export class Game {
   private arrival: { time: number; result: NonNullable<ReturnType<typeof useHud.getState>['result']> | null } | null = null;
   /** El plano de presentación solo se ve la primera vez: al reiniciar se quiere correr ya. */
   private introduced = false;
+  /** Segundo de la subida al coche, antes de la primera cuenta atrás. */
+  private boarding: number | null = null;
   /** Grabación que se ve en la repetición (incluye lo rodado tras la meta). */
   private film = '';
   private sun!: THREE.DirectionalLight;
@@ -218,8 +223,40 @@ export class Game {
       this.playReplay();
     }
     this.syncTransforms(true);
+    if (this.settings.boarding && !boarded && !replay && !this.options.demo && !this.options.skip) {
+      // Hace falta el modelo de la tripulación; si tarda, se sale sin ella.
+      for (let i = 0; i < 30 && !this.car.crew; i++) await new Promise((r) => setTimeout(r, 100));
+      if (this.disposed) return;
+      if (this.car.board(0)) {
+        this.boarding = 0;
+        this.chase.closeup = true;
+        this.listen(window, 'keydown', () => this.endBoarding());
+      }
+    }
+    if (!replay && !this.options.demo) boarded = true;
     this.last = performance.now();
     this.loop(this.last);
+  }
+
+  /** Avanza la subida: puerta, casco, cinturón y notas, con sus ruidos. */
+  private stepBoarding(dt: number) {
+    const { crew } = this.car;
+    if (this.boarding === null || !crew) return;
+    const from = this.boarding;
+    this.boarding += dt;
+    for (const what of ['portazo', 'casco', 'cierre', 'hoja'] as const) if (from < crew.moments[what] && this.boarding >= crew.moments[what]) this.audio.foley(what);
+    if (this.boarding >= crew.boardTime) this.endBoarding();
+    else this.car.board(this.boarding, this.stage.atmosphere.night ? 0.16 : 0.05);
+  }
+
+  /** Termina (o se salta) la subida y empieza la cuenta atrás. */
+  endBoarding() {
+    if (this.boarding === null || this.paused) return;
+    this.boarding = null;
+    this.car.board(null);
+    this.chase.closeup = false;
+    this.chase.reset();
+    this.director.cut();
   }
 
   private listen(target: EventTarget, type: string, fn: (e: Event) => void) {
@@ -555,9 +592,13 @@ export class Game {
       // Cámara lenta al cruzar la meta.
       this.accumulator += dt * (this.arrival ? 0.3 + 0.7 * Math.min(1, Math.max(0, this.arrival.time - 1.1) / 0.9) : 1);
       if (this.arrival) this.arrive(dt);
+      this.stepBoarding(dt);
       let steps = 0;
       while (this.accumulator >= STEP && steps < MAX_STEPS) {
+        const { countdown } = this.sim.session;
         this.sim.step(this.options.demo || (TEST_DRIVER && !input.steer) ? autopilot(this.sim) : input);
+        // El coche se asienta mientras suben, pero la cuenta atrás espera.
+        if (this.boarding !== null) this.sim.session.countdown = countdown;
         this.syncTransforms();
         this.accumulator -= STEP;
         steps++;
@@ -614,7 +655,11 @@ export class Game {
       if (camera === 'lateral') this.director.side(pos, path.distanceAt(time), dt);
       else this.director.helicopter(pos, velocity, dt);
     } else if (session.phase === 'countdown') {
-      if (!this.introduced) this.director.intro(pos, quat, session.countdown);
+      if (this.boarding !== null && this.car.crew) {
+        const { mesh, moments } = this.car.crew;
+        this.car.group.updateMatrixWorld();
+        this.director.board(this.boarding, moments, (v) => mesh.localToWorld(v));
+      } else if (!this.introduced) this.director.intro(pos, quat, session.countdown);
     } else if (this.arrival) {
       if (this.arrival.time < FINISH_SHOT && !session.retired) this.director.finish(pos);
       else this.director.around(pos, dt);
@@ -733,7 +778,7 @@ export class Game {
   /** ¿Manda la cámara del propio coche, y no la de televisión, la de salida o la de meta? */
   private get onBoard() {
     if (this.replay) return this.replay.camera === 'coche';
-    return !this.arrival && (this.sim.session.phase !== 'countdown' || this.introduced);
+    return this.boarding === null && !this.arrival && (this.sim.session.phase !== 'countdown' || this.introduced);
   }
 
   /** Bullicio del público según la gente que haya cerca (0-1). */
@@ -754,6 +799,7 @@ export class Game {
     useHud.setState({
       replay: r && { time: r.time, duration: r.duration, playing: r.playing, speed: r.speed, camera: r.camera },
       field: r && this.field && { rows: standings(this.field.runs, r.time), followed: this.followed },
+      boarding: this.boarding !== null,
       rival: this.ghost?.name ?? null,
       phase: r ? 'running' : s.phase,
       x: this.curPos.x,

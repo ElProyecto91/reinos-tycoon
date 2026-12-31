@@ -14,6 +14,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import subida
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = Path(sys.argv[1]).resolve() / 'Assets/Avatars/Professions/Construction_Male_02'
 OUT = ROOT / 'public' / 'coches'
@@ -38,10 +40,20 @@ def cell_uv(cell, u, v):
     return (x + 1 + np.clip(u, 0, 1) * (w - 2)) / SIZE, 1 - (y + 1 + (1 - np.clip(v, 0, 1)) * (h - 2)) / SIZE
 
 
-def add(co, faces, uv=None, cell='blanco', colour=(1, 1, 1), mov=None, kind=0, sharp=0.7):
-    """`uv`: función (vértice, posición) → (u, v), o lista por cara y esquina; `mov`: pesos por vértice (volante, cabeza 1, cabeza 2)."""
+BONES = [f'{w} {b}' for w in 'AB' for b in subida.PEOPLE_BONES] + subida.EXTRA
+BONE = {b: i for i, b in enumerate(BONES)}
+
+
+def add(co, faces, uv=None, cell='blanco', colour=(1, 1, 1), mov=None, kind=0, sharp=0.7, rig=None):
+    """`uv`: función (vértice, posición) → (u, v), o lista por cara y esquina; `mov`: pesos por vértice (volante, cabeza 1, cabeza 2);
+    `rig`: hueso que lo lleva en la subida al coche, o pesos por vértice."""
     co = np.asarray(co, float)
-    parts.append(dict(co=co, faces=faces, uv=uv, cell=cell, colour=colour, mov=np.zeros((len(co), 3)) if mov is None else np.asarray(mov, float), kind=kind, sharp=sharp))
+    w = np.zeros((len(co), len(BONES)), np.float32)
+    if isinstance(rig, str):
+        w[:, BONE[rig]] = 1
+    elif rig is not None:
+        w[:] = rig
+    parts.append(dict(rig=w, co=co, faces=faces, uv=uv, cell=cell, colour=colour, mov=np.zeros((len(co), 3)) if mov is None else np.asarray(mov, float), kind=kind, sharp=sharp))
 
 
 def from_blender(o, bevel=0.0, levels=0, ratio=None):
@@ -371,32 +383,41 @@ WHEEL_R = 0.17
 AXIS = V(0, math.sin(WHEEL_TILT), -math.cos(WHEEL_TILT))
 NOTES = V(-0.36, 0.665, 0.2)
 NECK = {}
+SAT = {}
 
 
 def crew(raw):
     co, faces, weights, bones, parent = raw
     for name, (x, idx) in SEATS.items():
         drive = idx == 0
-        p = Pose(bones, parent)
-        p.move(HIP + (x, 0, 0) - bones['Bip01 Pelvis'])
-        p.turn('Bip01 Pelvis', rot((1, 0, 0), -LEAN))
-        for b, a in (('Bip01 Spine1', 0.1), ('Bip01 Spine2', 0.1), ('Bip01 Neck', 0.16), ('Bip01 Head', 0.04 if drive else -0.12)):
-            p.turn(b, rot((1, 0, 0), a))
         rim = lambda a: WHEEL + WHEEL_R * (math.sin(a) * V(1, 0, 0) + math.cos(a) * V(0, math.cos(WHEEL_TILT), math.sin(WHEEL_TILT)))
+        sat = dict(hip=HIP + (x, 0, 0), lean=-LEAN, head=0.04 if drive else -0.12, foot={}, wrist={}, elbow={}, grip={}, curl={}, cinto={}, punta={})
         for s, k in (('L', 1), ('R', -1)):
-            p.turn(f'Bip01 {s} Clavicle', rot((0, 1, 0), -k * 0.18))
-            foot = V(x + k * 0.1, 0.33, 0.7) if drive else V(x + k * 0.1, 0.36, 0.68)
-            p.reach(f'Bip01 {s} Thigh', f'Bip01 {s} Calf', f'Bip01 {s} Foot', foot, V(k * 0.12, 1, 0.1))
-            p.aim(f'Bip01 {s} Foot', f'Bip01 {s} Toe0', p.head(f'Bip01 {s} Foot') + V(k * 0.02, 0.09, 0.12))
-            if drive:
-                grip = rim(k * 1.45)
-                wrist = grip + V(k * 0.032, -0.012, -0.088)
-                p.reach(f'Bip01 {s} UpperArm', f'Bip01 {s} Forearm', f'Bip01 {s} Hand', wrist, V(k * 0.55, -1, -0.1))
-                p.grip(s, (-k * 0.12, 0.12, 1), (-k * 0.1, 1, 0.35), 1.0)
-            else:
-                grip = NOTES + V(k * 0.12, -0.03, -0.03)
-                p.reach(f'Bip01 {s} UpperArm', f'Bip01 {s} Forearm', f'Bip01 {s} Hand', grip + V(k * 0.02, -0.035, -0.075), V(k * 0.7, -1, -0.1))
-                p.grip(s, (-k * 0.25, 0.35, 1), (-k * 0.45, 1, -0.2), 0.62)
+            sat['foot'][s] = V(x + k * 0.1, 0.33, 0.7) if drive else V(x + k * 0.1, 0.36, 0.68)
+            sat['wrist'][s] = rim(k * 1.45) + V(k * 0.032, -0.012, -0.088) if drive else NOTES + V(k * 0.14, -0.065, -0.105)
+            sat['elbow'][s] = V(k * 0.55, -1, -0.1) if drive else V(k * 0.7, -1, -0.1)
+            sat['grip'][s] = ((-k * 0.12, 0.12, 1), (-k * 0.1, 1, 0.35)) if drive else ((-k * 0.25, 0.35, 1), (-k * 0.45, 1, -0.2))
+            sat['curl'][s] = 1.0 if drive else 0.62
+
+        def place(p, nod=0.0, yaw=0.0, arms='LR', sat=sat):
+            p.move(sat['hip'] - bones['Bip01 Pelvis'])
+            p.turn('Bip01 Pelvis', rot((1, 0, 0), sat['lean']))
+            for b, a in (('Bip01 Spine1', 0.1), ('Bip01 Spine2', 0.1), ('Bip01 Neck', 0.16 + nod), ('Bip01 Head', sat['head'])):
+                p.turn(b, rot((1, 0, 0), a))
+            if yaw:
+                p.turn('Bip01 Head', rot((0, 1, 0), yaw))
+            for s, k in (('L', 1), ('R', -1)):
+                p.turn(f'Bip01 {s} Clavicle', rot((0, 1, 0), -k * 0.18))
+                p.reach(f'Bip01 {s} Thigh', f'Bip01 {s} Calf', f'Bip01 {s} Foot', sat['foot'][s], V(k * 0.12, 1, 0.1))
+                p.aim(f'Bip01 {s} Foot', f'Bip01 {s} Toe0', p.head(f'Bip01 {s} Foot') + V(k * 0.02, 0.09, 0.12))
+                if s in arms:
+                    p.reach(f'Bip01 {s} UpperArm', f'Bip01 {s} Forearm', f'Bip01 {s} Hand', sat['wrist'][s], sat['elbow'][s])
+                    p.grip(s, *sat['grip'][s], sat['curl'][s])
+        sat['place'] = place
+        p = Pose(bones, parent)
+        place(p)
+        sat['mats'] = {b: m.copy() for b, m in p.m.items()}
+        SAT[name] = sat
         pos = skin(co, weights, p)
         head = np.array([sum(v for b, v in w.items() if p.under(b, 'Bip01 Head')) / (sum(w.values()) or 1) for w in weights])
         neck = p.head('Bip01 Neck')
@@ -411,8 +432,18 @@ def crew(raw):
                     if any(b.startswith(f'Bip01 {s} ') and ('Forearm' in b or 'Hand' in b or 'Finger' in b or 'ForeTwist' in b) for b in w):
                         d = wrist[s] - elbow[s]
                         mov[i, 0] = max(mov[i, 0], np.clip((pos[i] - elbow[s]).dot(d) / d.dot(d), 0, 1))
+        # Pesos del esqueleto, para la subida al coche. Lo que no tiene hueso propio va con el de más arriba.
+        who = 'AB'[idx]
+        rig = np.zeros((len(co), len(BONES)))
+        for i, w in enumerate(weights):
+            for b, v in w.items():
+                while b and f'{who} {b[6:]}' not in BONE:
+                    b = parent.get(b)
+                if b:
+                    rig[i, BONE[f'{who} {b[6:]}']] += v
+        rig /= np.maximum(rig.sum(1, keepdims=True), 1e-6)
         # Malla de trabajo: sin casco de obra; reducida, con sus pesos.
-        for part, target in (('body', 2900), ('head', 560)):
+        for part, target in (('body', 2900), ('head', 900 if drive else 560)):
             pick = [f for f in faces if part in f[2]]
             used = sorted({v for f in pick for v in f[0]})
             at = {v: i for i, v in enumerate(used)}
@@ -422,31 +453,35 @@ def crew(raw):
             lay.uv.foreach_set('vector', np.array([c for f in pick for c in f[1]], np.float32).ravel())
             o = bpy.data.objects.new(part, me)
             bpy.context.scene.collection.objects.link(o)
-            groups = [o.vertex_groups.new(name=str(i)) for i in range(3)]
+            groups = [o.vertex_groups.new(name=str(i)) for i in range(3 + len(BONES))]
             for v in used:
                 for i in range(3):
                     if mov[v, i] > 0.002:
                         groups[i].add([at[v]], float(mov[v, i]), 'REPLACE')
+                for i in np.flatnonzero(rig[v] > 0.01):
+                    groups[3 + i].add([at[v]], float(rig[v, i]), 'REPLACE')
             total = sum(len(f[0]) - 2 for f in pick)
             d = o.modifiers.new('d', 'DECIMATE')
             d.ratio = min(1, target / total)
             bpy.context.view_layer.update()
             dg = bpy.context.evaluated_depsgraph_get()
             m2 = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
-            mv = np.zeros((len(m2.vertices), 3))
+            mv = np.zeros((len(m2.vertices), 3 + len(BONES)))
             for i, v in enumerate(m2.vertices):
                 for g in v.groups:
                     mv[i, g.group] = g.weight
+            mv, rg = mv[:, :3], mv[:, 3:]
             uvl = m2.uv_layers.active.data
             f2 = [list(q.vertices) for q in m2.polygons]
             u2 = [[tuple(uvl[l].uv) for l in q.loop_indices] for q in m2.polygons]
-            add([v.co for v in m2.vertices], f2, uv=u2, cell='mono' if part == 'body' else 'cabeza', mov=mv, kind=1 if part == 'body' else 5, sharp=3.2)
+            add([v.co for v in m2.vertices], f2, uv=u2, cell='mono' if part == 'body' else 'cabeza', mov=mv, kind=1 if part == 'body' else 5, sharp=3.2, rig=rg)
             if part == 'body':
                 tree = BVHTree.FromPolygons([v.co for v in m2.vertices], f2)
+                cloth = (np.array([v.co for v in m2.vertices]), rg)
             else:
                 pts = pos[[v for v in used if head[v] > 0.9]]
             bpy.data.objects.remove(o)
-        kit(name, x, idx, p, tree, pts)
+        kit(name, x, idx, p, tree, pts, cloth)
 
 
 def onto(tree, q, d, lift=0.006, far=0.6):
@@ -455,8 +490,10 @@ def onto(tree, q, d, lift=0.006, far=0.6):
     return None if hit[0] is None else np.array(hit[0]) - unit(d) * lift
 
 
-def kit(name, x, idx, p, tree, pts):
+def kit(name, x, idx, p, tree, pts, cloth):
     """Casco, HANS, arnés y parches sobre el cuerpo ya sentado."""
+    drive, who = idx == 0, 'AB'[idx]
+    first = len(parts)
     mv = [0, 0, 0]
     mv[1 + idx] = 1
     lo, hi = pts.min(0), pts.max(0)
@@ -512,6 +549,7 @@ def kit(name, x, idx, p, tree, pts):
     hc, hf = from_blender(o)
     bpy.data.objects.remove(co_)
     place = lambda v: (np.asarray(v, float) + c) @ r.T + neck
+    SAT[name]['casco'] = place(V(0, 0, 0))
     outer = np.array([np.linalg.norm(v / (RX, RY, RZ)) for v in hc])
     outside, inside = [], []
     for q in hf:
@@ -564,6 +602,9 @@ def kit(name, x, idx, p, tree, pts):
         tube([on(-0.12 + 0.08 * k, -0.62, 0.0), on(-0.12 + 0.08 * k, -0.5, 0.0)], 0.007, (0.015, 0.015, 0.016), n=6, mov=mv)
     tube(curve([on(1.35, -0.3, 0.004), on(0.95, -0.45, 0.03), on(0.45, -0.42, 0.02)], 9), 0.0045, (0.02, 0.02, 0.02), n=6, mov=mv)
 
+    for q in parts[first:]:
+        q['rig'][:, BONE['casco' if drive else 'B Head']] = 1
+    first = len(parts)
     # HANS: collar de carbono sobre los hombros, tras el casco.
     base = p.head('Bip01 Neck')
     path = curve([base + V(-0.088, -0.13, 0.115), base + V(-0.098, -0.03, 0.06), base + V(-0.095, 0.028, -0.03), base + V(-0.06, 0.055, -0.1), base + V(0, 0.062, -0.118), base + V(0.06, 0.055, -0.1), base + V(0.095, 0.028, -0.03), base + V(0.098, -0.03, 0.06), base + V(0.088, -0.13, 0.115)], 33)
@@ -582,12 +623,14 @@ def kit(name, x, idx, p, tree, pts):
         return q + side * (v - 0.5) * (0.052 + 0.03 * back) + V(0, 0.004, 0)
     grid(hans, 33, 4, thick=0.008, cell='carbono', kind=2, back=(0.02, 0.02, 0.022))
 
+    for q in parts[first:]:
+        q['rig'][:, BONE[f'{who} Spine2']] = 1
     # Arnés de seis puntos, pegado a la ropa.
     RED = (0.42, 0.018, 0.012) if idx == 0 else (0.02, 0.05, 0.3)
     buckle = onto(tree, V(x, 0.53, 0.3), V(0, -0.15, -1), 0.012)
     hipL = p.head('Bip01 Pelvis')
 
-    def strap(points, width, across, shift=0.012):
+    def strap(points, width, across, shift=0.012, rig=None):
         q = curve(points, 26)
 
         def fn(u, v):
@@ -605,11 +648,13 @@ def kit(name, x, idx, p, tree, pts):
         co = np.array(co).reshape(26, 3, 3)
         co[1:-1] = (co[:-2] + 2 * co[1:-1] + co[2:]) / 4
         fc = [[i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3] for i in range(25) for j in range(2)]
-        add(co.reshape(-1, 3), fc + [q_[::-1] for q_ in fc], colour=RED, sharp=1.2)
+        add(co.reshape(-1, 3), fc + [q_[::-1] for q_ in fc], colour=RED, sharp=1.2, rig=rig)
         return co
     sh = p.head('Bip01 Neck')
-    for k in (1, -1):
-        strap([sh + V(k * 0.075, -0.02, -0.2), sh + V(k * 0.092, 0.03, -0.06), sh + V(k * 0.092, -0.05, 0.1), V(x + k * 0.075, 0.68, buckle[2] + 0.02), buckle + V(k * 0.022, 0.02, 0)], 0.052, (1, 0, 0), 0.018)
+    for s, k in (('L', 1), ('R', -1)):
+        belt = f'cinto{s}' if drive else None
+        strap([sh + V(k * 0.075, -0.02, -0.2), sh + V(k * 0.092, 0.03, -0.06), sh + V(k * 0.092, -0.05, 0.1), V(x + k * 0.075, 0.68, buckle[2] + 0.02), buckle + V(k * 0.022, 0.02, 0)], 0.052, (1, 0, 0), 0.018, rig=belt)
+        SAT[name]['cinto'][s], SAT[name]['punta'][s] = sh + V(k * 0.092, 0.03, -0.06), buckle + V(k * 0.022, 0.02, 0)
         # Rama ventral y ajustador metálico.
         q = curve([V(x + k * 0.21, 0.36, -0.13), V(x + k * 0.17, 0.44, -0.0), buckle + V(k * 0.02, 0, 0)], 12)
         co = np.array([[a + V(0, d, 0) for d in (-0.022, 0.022)] for a in q]).reshape(-1, 3)
@@ -618,12 +663,12 @@ def kit(name, x, idx, p, tree, pts):
             if h is not None and i > 5:
                 co[i] = h
         fc = [[i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2] for i in range(11)]
-        add(co, fc + [z[::-1] for z in fc], colour=RED, sharp=1.2)
+        add(co, fc + [z[::-1] for z in fc], colour=RED, sharp=1.2, rig='cierre' if drive else None)
         m = onto(tree, V(x + k * 0.08, 0.74, 0.3), V(0, -0.2, -1), 0.024)
         if m is not None:
-            box(m, (0.062, 0.03, 0.006), (0.5, 0.5, 0.52), tilt=-0.35, kind=3)
-    tube([buckle - V(0, 0, 0.004), buckle + V(0, 0.004, 0.016)], 0.034, (0.32, 0.32, 0.34), n=16, kind=3)
-    tube([buckle + V(0, 0.004, 0.014), buckle + V(0, 0.006, 0.021)], 0.02, (0.55, 0.02, 0.015), n=12)
+            box(m, (0.062, 0.03, 0.006), (0.5, 0.5, 0.52), tilt=-0.35, kind=3, rig=belt)
+    tube([buckle - V(0, 0, 0.004), buckle + V(0, 0.004, 0.016)], 0.034, (0.32, 0.32, 0.34), n=16, kind=3, rig='cierre' if drive else None)
+    tube([buckle + V(0, 0.004, 0.014), buckle + V(0, 0.006, 0.021)], 0.02, (0.55, 0.02, 0.015), n=12, rig='cierre' if drive else None)
 
     # Parches cosidos.
     def patch(cx, cy, w, h, cell, d, right, up, start):
@@ -639,7 +684,7 @@ def kit(name, x, idx, p, tree, pts):
         a = np.cross(g[1] - g[0], g[6] - g[0])
         if a.dot(d) > 0:
             f = [q[::-1] for q in f]
-        add(g, f, uv=[[((i % 6) / 5, (i // 6) / 3) for i in q] for q in f], cell=cell, sharp=2)
+        add(g, f, uv=[[((i % 6) / 5, (i // 6) / 3) for i in q] for q in f], cell=cell, sharp=2, rig=cloth[1][[int(np.argmin(((cloth[0] - q) ** 2).sum(1))) for q in g]])
     patch(0, 0, 0.13, 0.032, 'rally', V(0, -0.2, -1), (1, 0, 0), (0, 1, 0), (x, 0.735, 0.35))
     for k in (1, -1):
         e, h = p.head(f"Bip01 {'L' if k > 0 else 'R'} UpperArm"), p.head(f"Bip01 {'L' if k > 0 else 'R'} Forearm")
@@ -741,11 +786,14 @@ def cabin():
     box((-0.36, 0.34, 0.77), (0.4, 0.22, 0.012), ALU, tilt=-0.7, kind=3)
     # Libro de notas abierto en manos del copiloto.
     n = rot((1, 0, 0), 0.62)
+    SAT['copiloto']['notas'] = {'centro': NOTES, 'giro': n}
     for k in (1, -1):
         def leaf(u, v, k=k):
             s = (u if k > 0 else u - 1) * 0.115
             return NOTES + n @ V(-s, (v - 0.5) * 0.21, -0.014 * math.sin(min(1, abs(s) / 0.115) * 2.4))
         grid(leaf, 7, 4, thick=0.007, cell='notas', back=(0.03, 0.03, 0.035))
+        if k > 0:  # la hoja que se pasa
+            grid(lambda u, v: leaf(u, v) + n @ V(0, 0, -0.004), 7, 4, thick=0.0012, cell='notas', back=(0.72, 0.7, 0.62), rig='hoja')
     tube([NOTES + n @ V(0, y, -0.004) for y in np.linspace(-0.108, 0.108, 9)], 0.005, ALU, n=6, kind=3)
     # Suelo, mamparo, extintor, caja de intercomunicador, cableado, rueda de repuesto y paneles de puerta.
     box((0, 0.235, -0.3), (1.34, 0.02, 2.3), DARK)
@@ -762,11 +810,13 @@ def cabin():
     tube([V(0, 0.42 + d, -1.35) for d in (0, 0.02, 0.17, 0.19)], [0.24, 0.31, 0.31, 0.24], (0.014, 0.014, 0.015), n=26)
     tube([V(0, 0.6, -1.35), V(0, 0.615, -1.35)], 0.2, ALU, n=20, kind=3)
     for k in (1, -1):
+        own = 'puerta' if k > 0 else None
+
         def door(u, v, k=k):
             return V(k * (0.71 - 0.02 * math.sin(v * math.pi)), 0.28 + v * 0.52, -0.55 + u * 1.15)
-        grid(door, 7, 5, cell='carbono', flip=k < 0, kind=2, back=(0.02, 0.02, 0.02), thick=0.01)
-        box((k * 0.675, 0.66, 0.02), (0.03, 0.05, 0.3), DARK, bevel=0.012)
-        tube(curve([V(k * 0.69, 0.75, 0.3), V(k * 0.655, 0.7, 0.24), V(k * 0.69, 0.64, 0.2)], 7), 0.007, RED, n=6)
+        grid(door, 7, 5, cell='carbono', flip=k < 0, kind=2, back=(0.02, 0.02, 0.02), thick=0.01, rig=own)
+        box((k * 0.675, 0.66, 0.02), (0.03, 0.05, 0.3), DARK, bevel=0.012, rig=own)
+        tube(curve([V(k * 0.69, 0.75, 0.3), V(k * 0.655, 0.7, 0.24), V(k * 0.69, 0.64, 0.2)], 7), 0.007, RED, n=6, rig=own)
 
 
 # ---------------------------------------------------------------- unir, hornear y guardar
@@ -846,12 +896,17 @@ def save(o, owner):
     np.add.at(acc, vi, occ); np.add.at(cnt, vi, 1)
     occ = (acc / np.maximum(cnt, 1))[vi]
     mov = np.vstack([p['mov'] for p in parts])[vi]
+    rig = np.vstack([p['rig'] for p in parts])[vi]
+    best = np.argsort(-rig, axis=1, kind='stable')[:, :4]
+    load = np.take_along_axis(rig, best, 1)
+    load = (load / np.maximum(load.sum(1, keepdims=True), 1e-6) * 255).round()
+    best[load == 0] = 0
     kinds = np.array([p['kind'] for p in parts])
     loopface = np.repeat(np.arange(len(me.polygons)), [len(p.vertices) for p in me.polygons])
     kind = kinds[owner[loopface]]
     lo, hi = pos.min(0), pos.max(0)
     rgb = np.sqrt(np.clip(col, 0, 1)) * 255  # se eleva al cuadrado en el juego: más detalle en lo oscuro
-    rows = np.concatenate([((pos - lo) / (hi - lo) * 65535).round(), (nor * 60).round() * 2, (uv * 65535).round(), rgb.round(), (255 * (0.22 + 0.78 * np.clip(occ, 0, 1)))[:, None].round(), (mov * 255).round(), kind[:, None] * 50], 1).astype(np.int32)
+    rows = np.concatenate([((pos - lo) / (hi - lo) * 65535).round(), (nor * 60).round() * 2, (uv * 65535).round(), rgb.round(), (255 * (0.22 + 0.78 * np.clip(occ, 0, 1)))[:, None].round(), (mov * 255).round(), kind[:, None] * 50, best, load], 1).astype(np.int32)
     uniq, idx = np.unique(rows, axis=0, return_inverse=True)
     idx = idx.ravel()
     tris = np.array([t.loops[:] for t in me.loop_triangles])
@@ -870,7 +925,8 @@ def save(o, owner):
     meta = {
         'vertices': len(uniq), 'indices': int(tri.size), 'min': lo.round(4).tolist(), 'max': hi.round(4).tolist(),
         'pos': put(uniq[:, :3].astype('<u2')), 'normal': put(uniq[:, 3:6].astype('i1')), 'uv': put(uniq[:, 6:8].astype('<u2')),
-        'color': put(uniq[:, 8:12].astype('u1')), 'mov': put(uniq[:, 12:16].astype('u1')), 'tris': put(tri.astype('<u2')),
+        'color': put(uniq[:, 8:12].astype('u1')), 'mov': put(uniq[:, 12:16].astype('u1')), 'hueso': put(uniq[:, 16:20].astype('u1')), 'peso': put(uniq[:, 20:24].astype('u1')), 'tris': put(tri.astype('<u2')),
+        'subida': {'cada': 1 / subida.FPS, 'huesos': len(BONES), 'fotogramas': FILM.shape[1], 'datos': put(FILM), 'bisagra': subida.HINGE.tolist(), 'abierta': subida.OPEN, 'momentos': subida.TIMES},
         # Pantallas que el juego dibuja en directo: centro, inclinación, ancho y alto.
         'pantallas': [[0.36, 0.957, 0.357, 0.25, 0.195, 0.095], [-0.3, 0.957, 0.354, 0.25, 0.13, 0.062]],
         'volante': {'centro': WHEEL.round(4).tolist(), 'eje': AXIS.round(4).tolist()},
@@ -883,6 +939,32 @@ def save(o, owner):
     print('triángulos', len(tri), 'vértices', len(uniq), 'KB', len(blob) // 1024, (OUT / 'interior.webp').stat().st_size // 1024)
 
 
+
+def film(raw):
+    """Fotogramas de la subida: por hueso, giro (cuaternión) y traslación respecto a la postura de conducir, en cuartos."""
+    _, _, _, bones, parent = raw
+    inv = {k: {b: np.linalg.inv(m) for b, m in SAT[k]['mats'].items()} for k in SAT}
+    out = np.zeros((round(subida.SECONDS * subida.FPS) + 1, len(BONES), 7))
+    out[:, :, 3] = 1
+    for f in range(len(out)):
+        for name, (x, idx) in SEATS.items():
+            p = Pose(bones, parent)
+            extra = subida.solve(p, SAT[name], f / subida.FPS, x, idx == 0)
+            mats = {f"{'AB'[idx]} {b}": p.m[f'Bip01 {b}'] @ inv[name][f'Bip01 {b}'] for b in subida.PEOPLE_BONES}
+            for b, m in {**mats, **extra}.items():
+                i = BONE[b]
+                if m is None:
+                    out[f, i] = 0  # aún no está a la vista
+                    continue
+                q = Matrix(m[:3, :3].tolist()).to_quaternion()
+                q = np.array([q.x, q.y, q.z, q.w])
+                if f and out[f - 1, i, :4].dot(q) < 0:
+                    q = -q
+                out[f, i] = (*q, *(m[:3, 3] / 4))
+    print('salto al volante', np.abs(out[-1, :, :3]).max().round(4), np.abs(out[-1, :, 4:]).max().round(4), 'alcance', np.abs(out[:, :, 4:]).max().round(2))
+    return (out * 32767).clip(-32767, 32767).round().astype('<i2').transpose(1, 0, 2).copy()
+
+
 sheet()
 if '--lamina' in sys.argv:
     sys.exit()
@@ -890,6 +972,7 @@ raw = body()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 crew(raw)
 cabin()
+FILM = film(raw)
 save(*join())
 if '--ver' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index('--ver') + 1])

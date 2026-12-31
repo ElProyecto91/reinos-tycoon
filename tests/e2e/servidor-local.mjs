@@ -6,6 +6,7 @@ import { chmodSync, cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } fr
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deliver, publicKey } from '../../supabase/functions/avisos/reparto.ts';
 
 const SECRET = 'solo-para-pruebas-en-este-equipo-0123456789';
 const b64 = (x) => Buffer.from(x).toString('base64url');
@@ -31,6 +32,10 @@ export async function startBackend({ port = 54321, postgrest }) {
   must(as(`${pgbin}/pg_ctl`, ['-D', `${dir}/db`, '-o', `-p ${port + 2} -k ${dir} -c listen_addresses=127.0.0.1`, '-l', `${dir}/pg.log`, '-w', 'start'], { stdio: 'ignore' }));
   const sql = (q) => must(as('psql', ['-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', dir, '-p', String(port + 2), '-U', 'postgres', '-d', 'postgres'], { input: q }));
   for (const f of ['tests/00_auth_local.sql', ...readdirSync('supabase/migrations').sort().map((m) => `migrations/${m}`)]) sql(`\\i supabase/${f}`);
+  // En Supabase esto es pg_net: aquí solo apunta la llamada.
+  sql(`create schema net; create table net.calls (url text, body jsonb);
+       create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 2000) returns bigint language sql security definer as $$ insert into net.calls values (url, body); select 1::bigint $$;
+       grant usage on schema net to service_role;`);
   // Reloj que se puede adelantar.
   sql(`create schema test; create table test.shift (by interval not null); insert into test.shift values ('0');
        create or replace function app.clock() returns timestamptz language sql volatile security definer set search_path = '' as $$ select clock_timestamp() + by from test.shift $$;`);
@@ -62,6 +67,12 @@ export async function startBackend({ port = 54321, postgrest }) {
     if (body.code !== undefined) server_(`select public.signup_claim(${quote(body.code)}, '${id}')`);
     return pass(id);
   };
+  // La función «avisos» es la de verdad; solo cambia cómo habla con la base de datos.
+  const literal = (v) => (v === null ? 'null' : Array.isArray(v) ? `array[${v.map(quote)}]::text[]` : typeof v === 'object' ? `${quote(JSON.stringify(v))}::jsonb` : quote(v));
+  const rpc = async (fn, args = {}) => {
+    const out = server_(`select to_jsonb(x) from public.${fn}(${Object.entries(args).map(([k, v]) => `${k} => ${literal(v)}`)}) x`);
+    return out ? JSON.parse(out) : null;
+  };
   const server = createServer((req, res) => {
     const reply = (code, body) => { res.writeHead(code, { ...cors, 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (req.method === 'OPTIONS') return reply(200, {});
@@ -81,6 +92,7 @@ export async function startBackend({ port = 54321, postgrest }) {
       });
       return;
     }
+    if (req.url === '/functions/v1/avisos') return void publicKey(rpc, `http://127.0.0.1:${port}/functions/v1/avisos`).then((key) => reply(200, { key }), (e) => reply(500, { error: e.message }));
     if (!req.url.startsWith('/rest/v1/')) return reply(404, {});
     const headers = { ...req.headers, host: `127.0.0.1:${port + 1}` };
     if (!/^Bearer ey/.test(headers.authorization ?? '')) delete headers.authorization;
@@ -100,6 +112,8 @@ export async function startBackend({ port = 54321, postgrest }) {
     sql,
     /** Ejecuta como una persona, con las mismas reglas que desde el navegador. */
     as: (n, q) => sql(`set role authenticated; set request.jwt.claim.sub = '${uid(n)}'; ${q}`),
+    /** Lo que hace la función «avisos» cuando la base de datos la despierta. */
+    deliver: (post) => deliver(rpc, 'http://localhost', post, 1),
     advance: (by) => sql(`update test.shift set by = by + interval '${by}'`),
     stop() {
       server.close();

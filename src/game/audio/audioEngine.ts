@@ -457,6 +457,19 @@ export class AudioEngine {
     this.burst(4000, 0.1 + strength * 0.2, 0.12, 'highpass');
   }
 
+  /** Ruidos de la subida al coche. */
+  foley(what: 'portazo' | 'casco' | 'cierre' | 'hoja') {
+    if (what === 'portazo') {
+      this.burst(260, 0.9, 0.16, 'lowpass', 0, 60);
+      this.burst(1400, 0.22, 0.05, 'bandpass');
+      this.burst(2600, 0.1, 0.09, 'bandpass', 0.03, 1500);
+    } else if (what === 'casco') this.burst(500, 0.25, 0.22, 'bandpass', 0, 220);
+    else if (what === 'cierre') {
+      this.burst(3200, 0.4, 0.03, 'bandpass');
+      this.burst(1700, 0.35, 0.05, 'bandpass', 0.045);
+    } else this.burst(2400, 0.14, 0.28, 'highpass', 0, 5200);
+  }
+
   beep(high: boolean) {
     const ctx = this.ctx;
     if (!ctx) return;

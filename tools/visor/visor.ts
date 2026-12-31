@@ -37,6 +37,10 @@ interface View {
   tiempo?: number;
   /** Volante, giro y cabeceo del piloto, cabeceo del copiloto. */
   pose?: [number, number, number, number];
+  /** Segundo de la subida de la tripulación al coche. */
+  subida?: number;
+  /** Cámara en un punto exacto (x a la izquierda del coche, y, z adelante); manda sobre giro, alto y lejos. */
+  desde?: [number, number, number];
   /** Suciedad 0–1. */
   polvo?: number;
   /** Sin fondo ni asfalto, solo el coche y su sombra: para las miniaturas (scripts/miniaturas.mjs). */
@@ -94,6 +98,7 @@ async function ver(v: View) {
     await new Promise((r) => setTimeout(r, 300));
     if (v.polvo) car.setDirt(v.polvo);
     if (v.pose) car.crew?.pose(...v.pose);
+    if (v.subida !== undefined) car.board(v.subida);
     if (v.abierto && car.crew) {
       const mesh = car.crew.mesh;
       const holder = new THREE.Group();
@@ -119,6 +124,7 @@ async function ver(v: View) {
   const [mx, my, mz] = v.mira ?? [0, 0.7, 0];
   const d = v.lejos ?? 7;
   camera.position.set(mx + Math.sin(a) * d, v.alto ?? 1.3, mz + Math.cos(a) * d);
+  if (v.desde) camera.position.set(...v.desde);
   camera.lookAt(mx, my, mz);
   crowd?.update(camera);
   gl.render(scene, camera);

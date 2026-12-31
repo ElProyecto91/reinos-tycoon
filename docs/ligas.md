@@ -22,6 +22,8 @@ Ya había salas privadas, campeonatos por tramos con intentos, daños de cuatro 
 - **Premios.** 500, 350, 250, 150 y 100 créditos, y 25 por completar tres intentos con tiempo. A igualdad desempatan el segundo y el tercer intento. Si sigue el empate, se suman los premios de los puestos ocupados y se reparten a partes iguales, sin decimales.
 - **Mejoras.** Tres niveles de 100, 250 y 500 créditos. Cada coche admite dos niveles al empezar y uno más cada dos jornadas, hasta diez, sea cual sea el saldo. Todas las mejoras juntas ganan alrededor del 1,6 % del tiempo: unas 0,75 s por tramo.
 - **Votación.** Se abre cuando todos los participantes del día han gastado sus intentos. Un voto por persona, que se puede cambiar. Hace falta unanimidad. La jornada siguiente se abre antes, pero conserva su fecha de cierre: adelantar nunca le quita tiempo a nadie.
+- **Repetición conjunta.** Quien ha gastado sus intentos ve a todos los participantes corriendo a la vez, con el mejor recorrido de cada uno; con la jornada cerrada, cualquiera de la sala. Quien acaba pronto podría enseñársela a otra persona que aún no ha corrido.
+- **Aviso.** Cuando el último participante gasta su último intento, el móvil o el ordenador de quien lo haya pedido recibe una notificación, aunque el juego esté cerrado; al tocarla se abre la repetición conjunta. Cada persona lo activa en «Hoy» en cada dispositivo. En iPhone hace falta tener el juego instalado en la pantalla de inicio. Si la jornada cierra con intentos sin gastar, no hay aviso.
 - **Inactivos.** Los marca quien administra y vale desde la jornada siguiente, así que no sirve para fabricar una unanimidad.
 
 Premios, puntos, minutos, topes, coches por piloto, daños, abandono y lluvia se eligen al crear la liga y no cambian después.
@@ -30,6 +32,7 @@ Premios, puntos, minutos, topes, coches por piloto, daños, abandono y lluvia se
 
 - Se crea con un nombre y se invita con un enlace, sin correo: `new_league` hace la liga y su grupo, con quien la crea como administrador (`20261231000500_ligas_con_enlace.sql`).
 - Las tablas solo se leen, y solo desde la sala; el garaje y el saldo, solo los propios. Todo cambio pasa por una función que comprueba quién llama.
+- El aviso se apunta en la base de datos en la misma operación que gasta el intento (`20261231000900_avisos.sql`) y `pg_net` despierta a la función `avisos`, que lo cifra para cada navegador con los estándares de Web Push. No usa ningún servicio de pago. Las claves las crea la función la primera vez y solo ella las lee.
 - Cada función bloquea la fila de la liga: dos peticiones a la vez se atienden una detrás de otra.
 - No hay tareas programadas. `app.league_tick` pone la liga al día en cada consulta, con el reloj del servidor. Un taller que acabó o un día que cerró con el juego cerrado quedan registrados a su hora.
 - El saldo es la suma de los movimientos, y una clave única impide pagar o cobrar dos veces.
@@ -42,6 +45,6 @@ Una liga de 50 personas y 60 días guarda como mucho 9.000 intentos de alrededor
 
 ## Pruebas
 
-- `npm run test:db`: reglas, permisos, reloj adelantado, cambio de hora y peticiones simultáneas (`supabase/tests/40_ligas.sql` y `run.sh`).
+- `npm run test:db`: reglas, permisos, reloj adelantado, cambio de hora y peticiones simultáneas (`supabase/tests/40_ligas.sql`, `60_avisos.sql` y `run.sh`).
 - `npm test`: daños, mejoras medidas en la simulación, cifras del garaje y coincidencia entre el juego y la base de datos.
 - `tests/e2e/liga.mjs`: la aplicación entera en el navegador contra PostgreSQL y PostgREST locales con las migraciones reales. La cabecera explica cómo lanzarla.

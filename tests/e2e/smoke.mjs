@@ -1,6 +1,6 @@
 // Prueba de humo en Chromium real: táctil, teclado, pausa, meta y modo sin conexión.
 // Uso: npm run build && npm run e2e   (capturas en screenshots/tmp/)
-// Para ir más rápido, en dos procesos: PARTE=movil npm run e2e y PARTE=escritorio npm run e2e
+// Para ir más rápido, en varios procesos: PARTE=movil, PARTE=escritorio y PARTE=subida npm run e2e
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -10,7 +10,7 @@ import { chromium, devices } from 'playwright';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const part = process.env.PARTE;
-const port = part === 'movil' ? '4175' : '4174';
+const port = { movil: '4175', subida: '4176' }[part] ?? '4174';
 const base = `http://localhost:${port}/`;
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', wasm: 'application/wasm' };
 const server = createServer(async (req, res) => {
@@ -50,6 +50,31 @@ const assert = (c, m) => { if (!c) throw new Error('FALLO: ' + m); console.log('
 await (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
+  if (part === 'subida') {
+    // La primera salida de la sesión enseña a la tripulación subiendo; se puede saltar y no se repite.
+    const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await page.goto(base);
+    await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true })));
+    await page.goto(base + '?s=1#carrera/valleseco-artenara');
+    const skip = page.getByRole('button', { name: /Saltar/ });
+    await skip.waitFor({ timeout: 120000 });
+    assert(!(await page.getByTestId('reloj').count()), 'mientras suben no hay cronómetro ni cuenta atrás');
+    await page.getByTestId('reloj').waitFor({ timeout: 180000 });
+    assert(!(await skip.count()), 'la subida termina sola y empieza la cuenta atrás');
+    await page.evaluate(() => { location.hash = 'inicio'; });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { location.hash = 'carrera/valleseco-artenara'; });
+    await page.getByTestId('reloj').waitFor({ timeout: 120000 });
+    assert(!(await skip.count()), 'en la segunda salida ya no se repite');
+    await page.goto(base + '?s=2#carrera/valleseco-artenara');
+    await skip.click({ timeout: 120000, force: true });
+    await page.getByTestId('reloj').waitFor({ timeout: 60000 });
+    assert(true, 'se puede saltar');
+    assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
+    return browser.close();
+  }
   if (part !== 'escritorio') for (const [name, dev] of [['movil-horizontal', 'Pixel 7 landscape'], ['movil-vertical', 'Pixel 7']]) {
     const ctx = await browser.newContext({ ...devices[dev] });
     const page = await ctx.newPage();
@@ -57,7 +82,7 @@ await (async () => {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await page.goto(base);
     await page.screenshot({ path: out + name + '-inicio.png' });
-    await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo' })));
+    await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', boarding: false })));
     await page.goto(base + '?m=1#carrera/valleseco-artenara');
     await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
     await page.waitForFunction(() => !/^0:00\.000/.test(document.body.innerText.trim()), null, { timeout: 120000 });
@@ -98,7 +123,7 @@ await (async () => {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base);
-  await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo' })));
+  await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', boarding: false })));
   await page.goto(base + '?k=1#carrera/valleseco-artenara');
   await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
   await page.keyboard.down('ArrowUp');

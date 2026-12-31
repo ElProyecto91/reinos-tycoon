@@ -39,6 +39,8 @@ export interface Hud {
   contextLost: boolean;
   /** Repetición en marcha. */
   replay: { time: number; duration: number; playing: boolean; speed: number; camera: ReplayCamera } | null;
+  /** La tripulación está subiendo al coche: aún no hay cuenta atrás. */
+  boarding: boolean;
   /** Repetición conjunta: cómo van todos en este instante y a quién se sigue. */
   field: { rows: FieldRow[]; followed: string } | null;
   result: { record: AttemptRecord; saved: boolean; best: number | null; demo: boolean; won: Achievement[] } | null;
@@ -46,7 +48,7 @@ export interface Hud {
 
 export const initialHud: Hud = {
   phase: 'loading', countdown: 3, x: 0, z: 0, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, boost: 0, splitMarks: [], progress: 0, remaining: 0,
-  notes: [], delta: null, rival: null, message: null, missed: false, replay: null, field: null, wear: null, retired: null, paused: false, contextLost: false, result: null,
+  notes: [], delta: null, rival: null, message: null, missed: false, boarding: false, replay: null, field: null, wear: null, retired: null, paused: false, contextLost: false, result: null,
 };
 
 export const useHud = create<Hud>(() => initialHud);

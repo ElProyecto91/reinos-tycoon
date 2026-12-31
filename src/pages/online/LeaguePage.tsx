@@ -12,6 +12,7 @@ import { useSettings } from '../../stores/settings';
 import { FLAG_LABELS } from '../../systems/anti-cheat/validate';
 import * as api from '../../systems/online/league';
 import { getOfficial, setOfficial } from '../../systems/online/official';
+import { pushOff, pushOn, pushState, type PushState } from '../../systems/online/push';
 import { useOnline } from '../../systems/online/session';
 import { useSync } from '../../systems/online/sync';
 import { storage } from '../../systems/persistence/storage';
@@ -137,6 +138,34 @@ function Vote({ state, today, reload }: { state: api.LeagueState; today: api.Lea
   );
 }
 
+/** Aviso en el móvil cuando todo el mundo ha gastado sus intentos. */
+function Notices() {
+  const { userId } = useOnline();
+  const [state, setState] = useState<PushState | null>(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => {
+    let live = true;
+    pushState(userId).then((s) => live && setState(s), () => live && setState('inactivo'));
+    return () => { live = false; };
+  }, [userId]);
+  if (!state || state === 'no') return null;
+  const set = (change: () => Promise<PushState>) => void run(async () => setState(await change()));
+  return (
+    <Panel>
+      <h2 className="race-title mb-1 text-2xl">Avisos en este dispositivo</h2>
+      <p className="mb-3 text-sm text-white/60">
+        {state === 'activo' ? 'Te llegará un aviso cuando todos completen sus tres intentos, aunque el juego esté cerrado.'
+          : state === 'bloqueado' ? 'Los avisos están bloqueados para este juego. Se permiten en los ajustes del navegador, en los permisos del sitio.'
+            : state === 'instalar' ? 'En iPhone y iPad, añade antes el juego a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrelo desde ahí.'
+              : 'Entérate en cuanto todos hayan completado sus tres intentos y ya se pueda ver la repetición conjunta.'}
+      </p>
+      <Problem text={error} />
+      {state === 'inactivo' && <Button className="!py-2" disabled={busy} onClick={() => set(() => pushOn(userId))}>Avisarme</Button>}
+      {state === 'activo' && <Button className="!py-2" tone="ghost" disabled={busy} onClick={() => set(pushOff)}>Quitar avisos</Button>}
+    </Panel>
+  );
+}
+
 /** Repetición con todos los participantes. Solo aparece cuando ya no se puede sacar ventaja de ella. */
 function Together({ day, waiting }: { day: string; waiting: number }) {
   return (
@@ -241,6 +270,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
           {!result && !error ? <Loading /> : <Ranking rows={result?.ranking ?? []} final={false} me={userId} />}
         </Panel>
         {state.today && <Vote state={state} today={today} reload={reload} />}
+        {state.joined && <Notices />}
         {state.admin && result && <Review list={result.attempts} reload={reload} />}
       </div>
     </div>

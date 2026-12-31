@@ -25,7 +25,7 @@ async function person(options = {}) {
   page.setDefaultTimeout(25000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('dialog', (d) => void d.accept());
-  await page.addInitScript(() => localStorage.getItem('rc:v1:settings') ?? localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true })));
+  await page.addInitScript(() => localStorage.getItem('rc:v1:settings') ?? localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true, boarding: false })));
   return page;
 }
 const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' });

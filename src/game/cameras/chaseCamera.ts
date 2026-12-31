@@ -42,6 +42,8 @@ export class ChaseCamera {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.4, 16000);
   mode: CameraMode = 'media';
   shake = true;
+  /** Otro plano está rodando a un palmo de las cosas. */
+  closeup = false;
   mounts: Mounts | null = null;
   /** Giro de las ruedas delanteras: por dentro, la vista se adelanta a la curva. */
   steer = 0;
@@ -79,7 +81,7 @@ export class ChaseCamera {
   }
 
   update(dt: number, target: THREE.Vector3, quat: THREE.Quaternion, speed: number, velocity: THREE.Vector3, groundY: (x: number, z: number) => number) {
-    const near = this.inside ? NEAR_INSIDE : NEAR;
+    const near = this.inside || this.closeup ? NEAR_INSIDE : NEAR;
     if (this.camera.near !== near) {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();

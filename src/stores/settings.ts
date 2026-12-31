@@ -38,6 +38,8 @@ export interface Settings {
   quality: QualityName | 'auto';
   camera: CameraMode;
   cameraShake: boolean;
+  /** Antes de la primera salida de cada sesión se ve a la tripulación subir al coche. */
+  boarding: boolean;
   volume: number;
   /** Volumen del copiloto, aparte del volumen del juego. */
   voiceVolume: number;
@@ -94,6 +96,7 @@ const DEFAULTS: Settings = {
   quality: 'auto',
   camera: 'media',
   cameraShake: true,
+  boarding: true,
   volume: 0.7,
   voiceVolume: 1,
   muted: false,

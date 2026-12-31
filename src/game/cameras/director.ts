@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Moments } from '../vehicles/interior';
 import { clamp, smoothstep } from '../../utils/math';
 import type { StageData } from '../engine/world';
 import type { PropKind } from '../stages/scenery';
@@ -61,6 +62,37 @@ export class Director {
     this.look.y += 0.15 + 0.6 * k;
     this.place(42 + 17 * k, 1 - smoothstep(0.62, 1, k));
   }
+
+  /**
+   * La tripulación sube al coche: la puerta desde atrás, el casco y el cinturón de cerca, y las notas por encima del
+   * hombro. `place` lleva un punto del habitáculo al mundo.
+   */
+  board(t: number, m: Moments, place: (v: THREE.Vector3) => THREE.Vector3) {
+    const shot = t < m.cabina ? 'puerta' : t < m.notas ? 'casco' : 'notas';
+    const at = (x: number, y: number, z: number) => place(new THREE.Vector3(x, y, z));
+    if (shot === 'puerta') {
+      const k = smoothstep(0, m.cabina, t);
+      if (this.shot !== shot) {
+        // Más cerca si en su sitio hay alguien, algo o un talud.
+        this.room = [1, 0.85, 0.72, 0.6].find((f) => {
+          const p = at(0.6 + 2.1 * f, 1.55, 0.05 - 2.3 * f);
+          return this.data.terrain.height(p.x, p.z) < p.y - 0.8 && !this.data.props.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.8);
+        }) ?? 0.6;
+      }
+      const r = this.room * (1 - 0.1 * k);
+      this.pos.copy(at(0.6 + 2.1 * r, 1.55 - 0.15 * k, 0.05 - 2.3 * r));
+      this.look.copy(at(0.68, 0.78, 0.05));
+    } else if (shot === 'casco') {
+      this.pos.copy(at(-0.1, 1.11, 0.36));
+      this.look.copy(at(0.33, 0.91, -0.18));
+    } else {
+      this.pos.copy(at(-0.1, 1.17, -0.12));
+      this.look.copy(at(-0.34, 0.68, 0.2));
+    }
+    this.shot = shot;
+    this.place(shot === 'puerta' ? 42 : shot === 'casco' ? 66 : 44);
+  }
+  private room = 1;
 
   /** Meta: cámara a pie de cuneta, pasada la pancarta, que espera al coche y lo sigue. */
   finish(car: THREE.Vector3) {

@@ -1,5 +1,7 @@
 const TEXTS: Record<string, string> = {
   sin_permiso: 'No tienes permiso para hacer esto.',
+  dispositivo_no_valido: 'Este navegador no admite los avisos.',
+  avisos_sin_instalar: 'El juego aún se está guardando en este dispositivo. Prueba dentro de un minuto.',
   sin_sesion: 'Tu sesión ha caducado. Vuelve a entrar.',
   invitacion_no_valida: 'Esta invitación no vale: ha caducado, está agotada o se ha revocado. Pide otra.',
   grupo_completo: 'La sala está completa.',

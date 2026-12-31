@@ -4,6 +4,7 @@ import { storage } from '../persistence/storage';
 import { hasSavedSession, supabase } from './client';
 import { isNetworkError } from './errors';
 import { startPresence } from './presence';
+import { listenNotices, pushOff } from './push';
 import { syncPending } from './sync';
 
 export interface Group {
@@ -93,6 +94,8 @@ export async function enter(token: string) {
 
 export async function signOut() {
   const db = await supabase();
+  // Quien se va deja de recibir avisos aquí; si no hay red, que no le impida salir.
+  await pushOff().catch(() => {});
   await db.auth.signOut({ scope: 'local' });
   forget();
 }
@@ -113,6 +116,7 @@ export function startOnline() {
       })
       .then(() => syncPending());
   }
+  listenNotices();
   startPresence(() => useOnline.getState().status === 'dentro');
   window.addEventListener('online', () => void syncPending());
   document.addEventListener('visibilitychange', () => {

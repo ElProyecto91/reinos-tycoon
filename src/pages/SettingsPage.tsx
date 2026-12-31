@@ -16,6 +16,7 @@ export default function SettingsPage() {
           <Choice label="Límite de FPS" value={s.fpsCap} options={[[0, 'Sin límite'], [60, '60'], [30, '30']]} onChange={(fpsCap) => s.set({ fpsCap })} />
           <Choice label="Cámara" value={s.camera} options={CAMERA_MODES.map((m) => [m, CAMERA_NAMES[m]])} onChange={(camera) => s.set({ camera })} />
           <Toggle label="Vibración y efectos de velocidad (quítalo si te mareas)" value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
+          <Toggle label="Ver a la tripulación subir al coche en la primera salida" value={s.boarding} onChange={(boarding) => s.set({ boarding })} />
           <Toggle label="Coche fantasma (tu mejor tiempo)" value={s.ghost} onChange={(ghost) => s.set({ ghost })} />
         </Panel>
         <Panel>

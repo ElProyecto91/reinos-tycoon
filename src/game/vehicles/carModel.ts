@@ -6,6 +6,7 @@ import { wearStage, type Part, type Wear } from './damage';
 import { dent } from './body/dent';
 import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
+import { cutDoor } from './body/door';
 import { Sheet, type Lamp } from './body/sheet';
 import { paintBody, type BodyDef, type Look } from './body/types';
 import { loadCrew, type Crew } from './interior';
@@ -26,6 +27,8 @@ export interface CarMesh {
   setDirt(amount: number, color?: THREE.Color): void;
   /** Hunde la chapa en un punto (ejes del coche, origen en el centro de gravedad). */
   dent(x: number, z: number, dx: number, dz: number, depth: number): void;
+  /** Segundo de la subida al coche (puerta y tripulación), o `null` para dejarlo listo para correr. Falso si aún no hay tripulación. */
+  board(t: number | null, light?: number): boolean;
   /** Deja ver a través del coche con una trama (1 = entero). Solo en los que acompañan en una repetición. */
   fade(amount: number): void;
   dispose(): void;
@@ -118,9 +121,15 @@ function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone:
     tube(side(top(z0)), side(back));
     tube(side(sill(def.screen[0] - 0.22)), side(low));
   }
+  // Barra de la puerta de quien conduce: se aparta mientras sube.
+  cage[5].userData.bar = true;
   tube(top(header - 0.02), flip(top(header - 0.02)));
   const steel = track(new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.45, metalness: 0.1 }));
-  for (const g of cage) shell.add(new THREE.Mesh(g, steel));
+  for (const g of cage) {
+    const bar = new THREE.Mesh(g, steel);
+    if (g.userData.bar) bar.name = 'barra';
+    shell.add(bar);
+  }
   // Mamparo entre el salpicadero y el vano motor.
   const wall = l.top(def.screen[0]) - 0.03;
   const bulkhead = new THREE.Mesh(track(new THREE.BoxGeometry(l.half(def.screen[0]) * 1.86, wall - 0.25, 0.02).translate(0, (wall + 0.25) / 2, def.screen[0] - 0.03)), track(new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.95 })));
@@ -378,8 +387,10 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     const x = side * (l.skin(mz, l.belt(mz)) + 0.115);
     const pod = add(new THREE.CapsuleGeometry(0.058, 0.085, 6, 14).rotateZ(Math.PI / 2).scale(1, 0.95, 0.72), accent, x, my + 0.015, mz);
     pod.rotation.y = side * 0.12;
+    const mark = shell.children.length - 1;
     add(new THREE.CircleGeometry(0.05, 18).scale(1.65, 0.95, 1).rotateY(Math.PI), steel, x, my + 0.015, mz - 0.042);
     add(box(0.12, 0.022, 0.05), carbon, x - side * 0.09, my - 0.035, mz + 0.005).rotation.z = side * 0.35;
+    if (side > 0) for (const o of shell.children.slice(mark)) o.name = 'espejo';
   }
 
   // Escapes y argollas de remolque.
@@ -449,6 +460,43 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   };
   for (const v of Object.values(mounts) as THREE.Vector3[]) v.add(shell.position);
 
+  // La puerta solo existe suelta mientras suben: después vuelve la chapa de una pieza.
+  let open: { group: THREE.Group; done(): void } | null = null;
+  const board: CarMesh['board'] = (t, light) => {
+    if (!crew || !glass) return false;
+    const angle = crew.board(t, light);
+    const bar = shell.getObjectByName('barra');
+    if (bar) bar.visible = angle < 0.02;
+    if (t !== null && !open) {
+      const { door, rest, hinge } = cutDoor(skin.geometry, def, l);
+      const g = new THREE.Group();
+      g.position.copy(hinge);
+      shell.add(g);
+      door.translate(-hinge.x, -hinge.y, -hinge.z);
+      const leaf = new THREE.Mesh(door, paint);
+      leaf.castShadow = leaf.receiveShadow = true;
+      const pane = new THREE.Mesh(door, glass);
+      pane.renderOrder = 2;
+      g.add(leaf, pane);
+      const pieces = shell.children.filter((o) => o.name === 'espejo');
+      for (const o of pieces) g.attach(o);
+      const twins = shell.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.geometry === skin.geometry && o !== skin);
+      const whole = skin.geometry;
+      const wear = (x: THREE.BufferGeometry) => { skin.geometry = x; for (const o of twins) o.geometry = x; };
+      wear(rest);
+      shell.updateWorldMatrix(true, true);
+      crew.mesh.worldToLocal(shell.localToWorld(crew.hinge.copy(hinge)));
+      crew.board(t, light);
+      open = { group: g, done: () => { wear(whole); g.rotation.y = 0; g.updateMatrixWorld(); for (const o of pieces) shell.attach(o); shell.remove(g); door.dispose(); rest.dispose(); } };
+    }
+    if (open) open.group.rotation.y = -angle;
+    if (open && t === null) {
+      open.done();
+      open = null;
+    }
+    return true;
+  };
+
   let veil = 1;
   const fade: CarMesh['fade'] = (amount) => {
     if (Math.abs(amount - veil) < 0.004) return;
@@ -457,8 +505,9 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     veil = amount;
     for (const { m, full } of veils) m.opacity = full * amount;
   };
-  return { group, wheels, mounts, setDirt, fade, get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
+  return { group, wheels, mounts, setDirt, fade, board, get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
     disposed = true;
+    open?.done();
     disposables.forEach((d) => d.dispose());
   } };
 }

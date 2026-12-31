@@ -1,6 +1,6 @@
 // Recorrido completo de una liga con el navegador, contra un servidor local con las migraciones reales.
 //   VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir /tmp/liga
-//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono y PARTE=admin)
+//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono, PARTE=admin y PARTE=avisos)
 // PostgREST se descarga de https://github.com/PostgREST/postgrest/releases (un solo archivo).
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -10,11 +10,12 @@ import { startBackend, uid } from './servidor-local.mjs';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const PART = process.env.PARTE ?? 'gestion';
-const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361 }[PART];
+const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361, avisos: 54371 }[PART];
 const db = await startBackend({ port, postgrest: process.env.POSTGREST });
 const server = spawn('python3', ['-I', '-m', 'http.server', String(port + 5), '-d', process.env.DIST], { stdio: 'ignore' });
 const base = `http://localhost:${port + 5}/`;
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// Los avisos necesitan el Chromium completo: la versión reducida los da siempre por bloqueados.
+const browser = await chromium.launch({ ...(PART === 'avisos' && { channel: 'chromium' }), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const t0 = Date.now();
 const ok = (c, label) => {
   if (!c) throw new Error(`FALLO ${label}`);
@@ -34,7 +35,7 @@ async function visitor(options = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('dialog', (d) => void d.accept());
-  await page.addInitScript(() => localStorage.getItem('rc:v1:settings') ?? localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true })));
+  await page.addInitScript(() => localStorage.getItem('rc:v1:settings') ?? localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true, boarding: false })));
   return page;
 }
 /** Entra con el enlace personal de alguien que ya tiene cuenta. */
@@ -185,6 +186,71 @@ try {
     ok((await host.getByLabel('Enlace').inputValue()) !== link, 'y la liga da un enlace nuevo');
     const wide = await host.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     ok(!wide, 'en el móvil nada se sale de la pantalla');
+    throw 'fin';
+  }
+  if (PART === 'avisos') {
+    db.sql(`insert into auth.users (id, raw_user_meta_data) values ('${uid(1)}', '{"display_name":"Dácil"}'), ('${uid(2)}', '{"display_name":"Nira"}'); insert into public.app_admins values ('${uid(1)}')`);
+    const group = db.as(1, `select public.create_group('Amigos')`);
+    const league = db.as(1, `select public.create_league('${group}', 'Los del Norte', 5, '${db.sql(`select (app.clock() at time zone 'Europe/Madrid')::date`)}', '{"garage":1}')`);
+    const invite = db.as(1, `select public.create_invitation('${group}', 5, 24)`);
+    db.as(2, `select public.redeem_invitation('${invite}')`);
+    for (const n of [1, 2]) db.as(n, `select public.join_league('${league}', '{peugiot-208-r4}')`);
+    const a = await visitor({ ...devices['Pixel 7'], deviceScaleFactor: 2, serviceWorkers: 'allow' });
+    const ctx = a.context();
+    await ctx.grantPermissions(['notifications'], { origin: base.slice(0, -1) });
+    // Sin pantalla, Chromium no tiene servicio de avisos detrás: se imita la suscripción, con claves de verdad.
+    await ctx.addInitScript(() => {
+      const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      let sub = null;
+      PushManager.prototype.getSubscription = async () => sub;
+      PushManager.prototype.subscribe = async (o) => {
+        if (!o.userVisibleOnly || String(o.applicationServerKey).length !== 87) throw new Error('clave mal');
+        const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+        const keys = { p256dh: b64(await crypto.subtle.exportKey('raw', pair.publicKey)), auth: b64(crypto.getRandomValues(new Uint8Array(16))) };
+        return (sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/prueba', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/prueba', keys }), unsubscribe: async () => { sub = null; return true; } });
+      };
+    });
+    await a.goto(`${base}#entrar/${db.as(1, 'select public.entry_link()')}`);
+    await button(a, 'Entrar en este dispositivo').click();
+    await button(a, 'Crear liga').waitFor();
+    await a.evaluate(() => navigator.serviceWorker.ready);
+    await reopen(a, `liga/${league}`);
+    await button(a, 'Avisarme').scrollIntoViewIfNeeded();
+    await a.waitForTimeout(600);
+    await a.screenshot({ path: `${out}avisos-1-pedir.png` });
+    await button(a, 'Avisarme').click();
+    await button(a, 'Quitar avisos').waitFor();
+    ok(db.sql('select count(*) from app.push_devices') === '1', 'el dispositivo queda apuntado con su permiso');
+    await a.screenshot({ path: `${out}avisos-2-puesto.png` });
+    for (const ms of [55000, 55100, 55200]) quick(1, 1, 'peugiot-208-r4', ms);
+    for (const ms of [56000, 56100]) quick(2, 1, 'peugiot-208-r4', ms);
+    ok(db.sql('select count(*) from net.calls') === '0', 'con un intento por correr no hay aviso');
+    quick(2, 1, 'peugiot-208-r4', 56200);
+    ok(db.sql('select count(*) from net.calls') === '1', 'el último intento de la liga despierta a la función');
+    const sent = [];
+    const total = await db.deliver(async (url, init) => { sent.push([url, init.headers['Content-Encoding'], init.body.length]); return new Response(null, { status: 201 }); });
+    ok(total === 1 && sent[0][0].endsWith('/prueba') && sent[0][1] === 'aes128gcm', `sale cifrado hacia ese dispositivo (${sent[0][2]} bytes)`);
+    ok((await db.deliver(async () => { throw new Error('repetido'); })) === 0, 'y no se envía dos veces');
+    // Llega al navegador: el service worker real lo enseña y, al tocarlo, lleva a la repetición.
+    const day = db.sql(`select id from public.league_days where n = 1`);
+    const { message } = await import('../../supabase/functions/avisos/reparto.ts');
+    const cdp = await ctx.newCDPSession(a);
+    const found = new Promise((r) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => e.registrations[0] && r(e.registrations[0].registrationId)));
+    await cdp.send('ServiceWorker.enable');
+    await cdp.send('ServiceWorker.deliverPushMessage', { origin: base.slice(0, -1), registrationId: await found, data: JSON.stringify(message({ day_id: day, n: 1, league: 'Los del Norte' })) });
+    const [worker] = ctx.serviceWorkers();
+    const seen = () => worker.evaluate(async () => (await self.registration.getNotifications()).map((n) => ({ title: n.title, body: n.body, url: n.data.url })));
+    for (let i = 0; i < 20 && !(await seen()).length; i++) await a.waitForTimeout(250);
+    const [shown] = await seen();
+    ok(shown?.title === 'Los del Norte: habéis corrido todos', `se ve «${shown?.title}. ${shown?.body}»`);
+    await worker.evaluate(async () => { const [notification] = await self.registration.getNotifications(); self.dispatchEvent(new self.NotificationEvent('notificationclick', { notification })); });
+    await a.waitForURL(new RegExp(`#jornada/${day}`));
+    ok(true, 'al tocarlo se abre la repetición de esa jornada');
+    await reopen(a, `liga/${league}`);
+    await button(a, 'Avisarme').click();
+    await button(a, 'Quitar avisos').click();
+    await button(a, 'Avisarme').waitFor();
+    ok(db.sql('select count(*) from app.push_devices') === '0', 'se pueden quitar');
     throw 'fin';
   }
   if (PART === 'admin') {

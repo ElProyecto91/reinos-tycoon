@@ -221,7 +221,13 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
         </div>
       )}
 
-      {hud.phase !== 'loading' && hud.phase !== 'finished' && !hud.replay && !hud.result && (
+      {hud.boarding && !hud.paused && (
+        <button type="button" onClick={() => game.current?.endBoarding()} className="safe absolute inset-0 flex items-end justify-end p-4">
+          <span className="race-label bg-black/65 px-4 py-2.5 text-sm">Saltar ▸▸</span>
+        </button>
+      )}
+
+      {hud.phase !== 'loading' && hud.phase !== 'finished' && !hud.boarding && !hud.replay && !hud.result && (
         <div className="safe pointer-events-none absolute inset-0">
           <div className="hud-shadow absolute top-3 right-3 flex items-start gap-2">
             <div className="flex flex-col items-end">
@@ -259,7 +265,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
         </div>
       )}
 
-      {touch && !hud.result && !hud.replay && !hud.paused && hud.phase !== 'loading' && hud.phase !== 'finished' && (
+      {touch && !hud.boarding && !hud.result && !hud.replay && !hud.paused && hud.phase !== 'loading' && hud.phase !== 'finished' && (
         <TouchControls press={(b, p) => game.current?.press(b, p)} swap={settings.touchSwap} scale={settings.touchScale} manual={!settings.automatic} />
       )}
 

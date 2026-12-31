@@ -27,7 +27,7 @@ Requiere Node 22.
 | 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma, daños mecánicos | Hecha |
 | 3 | Supabase, acceso privado, invitaciones, salas | Hecha |
 | 4 | Campeonatos, clasificaciones online, récords compartidos | Hecha, con fantasmas de rivales, sectores, duelos, charla, estadísticas, asistencia y podio |
-| 5 | Más tramos, más personalización | 30 tramos de 10 rallies y 7 coches con garaje |
+| 5 | Más tramos, más personalización | 30 tramos de 10 rallies y 16 coches con garaje |
 | 6 | Visor de repeticiones | Hecho |
 | 7 | Medir y optimizar en móviles reales | Pendiente: hace falta un teléfono |
 
@@ -63,6 +63,8 @@ En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coc
 **Portada.** Enseña el coche marcado como favorito en el garaje o, si no hay, el último elegido o usado en un campeonato.
 
 **Repetición.** Al acabar, «Ver repetición» reproduce la carrera con cámaras de televisión, helicóptero o coche. En una sala se guarda la mejor de cada piloto en cada prueba, que sirve para verla o para correr contra su fantasma.
+
+**Salida.** La primera de cada sesión enseña a la tripulación entrar al coche, cerrar la puerta, ponerse casco y cinturón y repasar las notas. Se salta con cualquier tecla o toque y se quita en Ajustes.
 
 ## Arquitectura
 
@@ -113,7 +115,7 @@ La instalación solo precarga Valleseco – Artenara. El resto se guarda al corr
 
 ## Cuentas y campeonatos (Supabase)
 
-`supabase/migrations/` contiene el esquema, las políticas RLS y las funciones; `supabase/functions/cuentas`, las altas. El juego los usa desde `src/systems/online/`, y las pantallas están en `src/pages/online/`.
+`supabase/migrations/` contiene el esquema, las políticas RLS y las funciones; `supabase/functions/cuentas`, las altas; `supabase/functions/avisos`, las notificaciones de las ligas. El juego los usa desde `src/systems/online/`, y las pantallas están en `src/pages/online/`.
 
 - **Sin correo ni contraseña.** Cualquiera crea una liga con su nombre de piloto e invita con un enlace (aleatorio, 50 usos y 30 días). La función `cuentas` crea la cuenta y devuelve un pase de un solo uso que el navegador cambia por su sesión. Supabase exige un identificador con forma de correo; se genera uno interno que no existe.
 - **Nadie ve una liga sin su enlace**, pero crear ligas está abierto a quien conozca la dirección del juego: hay un tope de 60 altas sin invitación al día y de cinco ligas en juego por persona.
@@ -126,7 +128,7 @@ La instalación solo precarga Valleseco – Artenara. El resto se guarda al corr
 
 ### Montarlo en otro proyecto de Supabase
 
-1. Aplicar las migraciones en orden y desplegar `cuentas` sin verificación de JWT (la autorización es el código).
+1. Aplicar las migraciones en orden y desplegar `cuentas` y `avisos` sin verificación de JWT (en la primera la autorización es el código; la segunda no acepta contenido de nadie).
 2. En el editor SQL, crear un código de dueño, que abre el panel de administración y permite crear salas sin liga para campeonatos:
    `insert into app.founder_codes values (app.hash('UN-CODIGO-LARGO-Y-ALEATORIO'), now() + interval '3 days');`
 3. Abrir `https://TU-DIRECCION/#invitacion/UN-CODIGO-LARGO-Y-ALEATORIO` y poner el nombre. Si ya hay una cuenta en ese dispositivo, pasa a ser de dueño.
