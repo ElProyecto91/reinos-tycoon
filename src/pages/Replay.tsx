@@ -29,7 +29,7 @@ async function single(attempt: string): Promise<Film> {
 /** De una jornada de liga, con todos los participantes a la vez. Empieza siguiendo a quien la mira, si corrió. */
 async function together(day: string): Promise<Film> {
   const { day: d, runs, missing } = await leagueReplay(day);
-  const field = runs.map((r) => ({ id: r.user_id, name: r.name, carId: r.car_id, look: safeLook(r.look, r.car_id), data: r.data, total: r.total_ms === null ? null : r.total_ms / 1000 }));
+  const field = runs.map((r) => ({ id: r.user_id, name: r.review ? tr`${r.name} (en revisión)` : r.name, carId: r.car_id, look: safeLook(r.look, r.car_id), data: r.data, total: r.total_ms === null ? null : r.total_ms / 1000 }));
   const first = field.find((r) => r.id === useOnline.getState().userId) ?? field[0];
   if (!first) throw { message: 'sin_repeticiones' };
   return {

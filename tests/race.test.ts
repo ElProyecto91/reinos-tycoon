@@ -80,6 +80,7 @@ describe('antitrampas (comprobaciones de coherencia)', () => {
     expect(with_({ maxStepDistance: 30 }).flags).toContain('salto_de_posicion');
     expect(with_({ maxSpeed: 90 }).flags).toContain('velocidad_excesiva');
     expect(with_({ pauses: 1 }).status).toBe('revision');
+    expect(with_({ cuts: 1 }).status).toBe('valido');
     expect(with_({ wallTime: r.driveTime * 2 }).flags).toContain('simulacion_ralentizada');
     expect(with_({ wallTime: r.driveTime / 2 }).flags).toContain('reloj_acelerado');
   });

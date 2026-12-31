@@ -55,7 +55,7 @@ Tamaño: unas 30.000 líneas, 110 MB de recursos (51 de tramos, 38 de sonido, 9 
 
 Puntos débiles de la arquitectura:
 
-- La integración continua solo se lanza en `main` o con una petición de cambios (`.github/workflows/ci.yml:3-7`), y se trabaja en otra rama: **no protege nada de lo que se publica**.
+- La integración continua se lanza con cada cambio de la rama, porque hay una petición de cambios abierta (corregido: este informe decía lo contrario). Le faltaba abrir el juego en un navegador.
 - El paquete principal es un único archivo de 1.414 kB (382 kB comprimido).
 - El fichero más cargado es `src/game/engine/game.ts`, con 870 líneas y muchas responsabilidades.
 
@@ -494,11 +494,12 @@ Prioridad: 1 es lo primero. Dificultad: baja, media o alta.
 - Solución: permitirlo solo en borrador.
 - Prioridad 1 · Dificultad baja · Requiere migración autorizada.
 
-**A7 · Nada comprueba automáticamente lo que se publica**
-- Ubicación: `.github/workflows/ci.yml:3-7`.
-- Causa: solo se ejecuta en `main`.
-- Consecuencia: un fallo puede llegar a producción si nadie lanza las pruebas a mano.
-- Solución: ejecutarlo en la rama de trabajo y añadir las pruebas de liga.
+**A7 · Las pruebas automáticas no abren el juego**
+- Ubicación: `.github/workflows/ci.yml`.
+- Corrección: la primera versión de este informe decía que nada se comprobaba solo. Era un error: tipos, estilo, unidad, compilación y base de datos sí se ejecutan con cada cambio, porque la rama tiene una propuesta de cambios abierta.
+- Causa: falta la parte de navegador.
+- Consecuencia: una pantalla rota puede llegar a producción si nadie lanza esas pruebas a mano.
+- Solución: añadir el recorrido en móvil, en escritorio y de liga.
 - Prioridad 1 · Dificultad baja.
 
 ### MEDIO
@@ -581,6 +582,19 @@ Se conserva el orden de fases pedido. Dentro de cada una, las tareas van por imp
 | 10. Pruebas finales y despliegue | B2, B3, B5, lista del punto 20 | Todo en verde y publicación autorizada |
 
 Cada migración y cada publicación necesitarán autorización expresa.
+
+### Estado de la fase 1
+
+| Tarea | Estado |
+|---|---|
+| C1 · Los tiempos dudosos no puntúan y una jornada cerrada se puede corregir | Hecho y probado en local. **Falta aplicar la migración `20261231001100_juego_limpio.sql`** |
+| M8 · Se perdona una interrupción | Hecho y probado |
+| A3 · Salida real en el servidor | Hecho y probado en local; misma migración |
+| A6 · Borrar un tramo publicado falla | Hecho y probado en local; misma migración |
+| A7 · Pruebas de navegador automáticas | Añadidas |
+| Medir Android | La prueba está en Ajustes. **Faltan los datos de 3 teléfonos**, así que la fase no está terminada |
+
+Orden de publicación: primero la web y después la migración. Al revés, los tiempos de quien siga con la versión anterior quedarían en revisión.
 
 ---
 

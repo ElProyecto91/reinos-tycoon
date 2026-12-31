@@ -50,4 +50,5 @@ export const FLAG_LABELS: Record<string, string> = {
   tiempo_sospechoso: 'Mucho más rápido de lo que se espera en este tramo',
   averiado: 'Las reglas de la liga no dejaban seguir con esos daños',
   envio_tardio: 'Enviado mucho después de correr (corte de red o intento repetido)',
+  salida_sin_confirmar: 'La salida no llegó al servidor (mala cobertura o intento repetido)',
 };

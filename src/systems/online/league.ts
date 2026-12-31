@@ -23,7 +23,7 @@ export interface LeagueCar {
   minutes: Record<Part, number>;
 }
 export interface LeagueStanding { pos: number; user_id: string; name: string; active: boolean; points: number; wins: number; podiums: number; days: number; total_ms: number }
-export interface Movement { id: number; kind: 'puesto' | 'participacion' | 'mejora' | 'estetica'; amount: number; detail: { day?: number; pos?: number; tied?: number; car?: string; item?: string; level?: number }; created_at: string }
+export interface Movement { id: number; kind: 'puesto' | 'participacion' | 'mejora' | 'estetica'; amount: number; detail: { day?: number; pos?: number; tied?: number; car?: string; item?: string; level?: number; /** Ajuste por una corrección posterior. */ fix?: boolean }; created_at: string }
 export interface LogEntry { id: number; car_id: string; kind: 'dano' | 'taller' | 'reparado' | 'mejora'; detail: { day?: number; wear?: Wear; parts?: Part[]; minutes?: number; item?: Upgrade; level?: number }; created_at: string }
 export interface LeagueState {
   now: string; league: League; admin: boolean; joined: boolean; credits: number; level_cap: number; extras: string[]; days: LeagueDay[];
@@ -66,10 +66,12 @@ export const joinLeague = (league: string, cars: string[]) => rpc('join_league',
 export const cancelLeague = (league: string) => rpc('cancel_league', { p_league: league });
 export const setActive = (league: string, user: string, active: boolean) => rpc('league_set_active', { p_league: league, p_user: user, p_active: active });
 export const leagueState = (league: string) => rpc<LeagueState>('league_state', { p_league: league });
+/** Tiempos en revisión que aún se pueden resolver. Con un servidor sin esta función, ninguno. */
+export const leaguePending = (league: string) => rpc<{ day_id: string; n: number; count: number }[]>('league_pending', { p_league: league }).catch(() => []);
 export const leagueDay = (day: string) => rpc<DayResult>('league_day', { p_day: day });
 export interface DayReplay {
   day: { n: number; sprint_id: string; condition: Condition; hour: Hour; closed: boolean };
-  runs: { user_id: string; name: string; car_id: string; total_ms: number | null; data: string; look: unknown }[];
+  runs: { user_id: string; name: string; car_id: string; total_ms: number | null; review?: boolean; data: string; look: unknown }[];
   /** Quien aún no tiene ningún recorrido guardado. */
   missing: string[];
 }

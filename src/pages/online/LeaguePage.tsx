@@ -69,7 +69,7 @@ function Invite({ league, onClose }: { league: api.League; onClose: () => void }
 
 /** Los tres intentos de hoy con sus sectores; el mejor de cada columna, en verde. */
 function Attempts({ list, waiting, best }: { list: api.LeagueAttempt[]; waiting: boolean; best: number | null }) {
-  const valid = list.filter((a) => ['valido', 'revision'].includes(a.status) && a.splits_ms);
+  const valid = list.filter((a) => a.status === 'valido' && a.splits_ms);
   const fastest = [0, 1, 2].map((i) => Math.min(...valid.map((a) => sectors(a.splits_ms!)[i])));
   const slots = list.filter((a) => a.status !== 'anulado');
   return (
@@ -79,7 +79,7 @@ function Attempts({ list, waiting, best }: { list: api.LeagueAttempt[]; waiting:
         {[0, 1, 2].map((i) => {
           const a = slots[i];
           const s = a?.splits_ms ? sectors(a.splits_ms) : [];
-          const counts = a && a.total_ms !== null && ['valido', 'revision'].includes(a.status);
+          const counts = a && a.total_ms !== null && a.status === 'valido';
           return (
             <tr key={i} className="border-b border-line">
               <td className="race-label py-2">{i + 1}{a && a.status !== 'valido' && <span className="ml-2 text-xs text-ambar">{a.status === 'en_curso' && waiting ? tr`Pendiente de envío` : tr(ATTEMPT[a.status])}{a.cause && ` · ${tr(RETIRE_TEXTS[a.cause] ?? '').toLowerCase()}`}</span>}{counts && a.penalty_ms! > 0 && <span className="ml-2 text-xs text-rojo">+{a.penalty_ms! / 1000} s</span>}</td>
@@ -100,7 +100,7 @@ function Ranking({ rows, final, me }: { rows: api.DayRow[]; final: boolean; me: 
       {rows.map((r) => (
         <tr key={r.user_id} className={`border-b border-line ${r.user_id === me ? 'bg-ambar/8' : ''}`}>
           <td className="race-title w-10 py-2 pl-1 text-xl text-rojo">{r.pos}{r.tied > 1 && <span className="text-sm">=</span>}</td>
-          <td><div className="race-label">{r.name}</div><div className="text-xs text-white/50">{getCar(r.car_id).name}{r.en_revision && <span className="text-ambar">{' '}{tr`· en revisión`}</span>}{final && tr` · ${r.points} puntos · ${r.credits} créditos`}</div></td>
+          <td><div className="race-label">{r.name}</div><div className="text-xs text-white/50">{getCar(r.car_id).name}{r.en_revision && <span className="text-ambar">{' '}{tr`· otro tiempo en revisión`}</span>}{final && tr` · ${r.points} puntos · ${r.credits} créditos`}</div></td>
           <td className="text-right"><div className="race-title tabnum text-xl">{time(r.best_ms)}</div><div className="tabnum text-xs text-white/50">{r.best_ms > rows[0].best_ms ? formatDelta((r.best_ms - rows[0].best_ms) / 1000) : tr`líder`}</div></td>
         </tr>
       ))}
@@ -279,24 +279,24 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
   );
 }
 
-function Review({ list, reload }: { list: api.LeagueAttempt[]; reload: () => void }) {
+function Review({ list, reload, closed = false }: { list: api.LeagueAttempt[]; reload: () => void; closed?: boolean }) {
   const { busy, error, run } = useAction();
-  const odd = list.filter((a) => ['revision', 'no_valido', 'no_terminado', 'abandono'].includes(a.status));
+  const odd = list.filter((a) => (closed ? a.total_ms !== null && (a.status === 'no_valido' || a.flags.length > 0) : ['revision', 'no_valido', 'no_terminado', 'abandono'].includes(a.status)));
   if (!odd.length) return null;
   const decide = (id: string, s: 'valido' | 'no_valido' | 'anulado') => void run(async () => { await api.reviewLeague(id, s); reload(); });
   return (
     <Panel>
       <h2 className="race-title mb-1 text-2xl">{tr`Incidencias`}</h2>
-      <p className="mb-3 text-sm text-white/55">{tr`Hay que resolverlas antes del cierre: después se reparten los premios. Un aviso no demuestra trampas.`}</p>
+      <p className="mb-3 text-sm text-white/55">{closed ? tr`Se puede corregir hasta siete días después del cierre. Los puestos y los créditos se ajustan solos.` : tr`Un tiempo en revisión no puntúa hasta que lo des por válido. Un aviso no demuestra trampas.`}</p>
       <Problem text={error} />
       {odd.map((a) => (
         <div key={a.id} className="border-b border-line py-2">
           <div className="race-label">{tr`${a.name} · intento ${a.n}`}</div>
           <div className="mb-1.5 text-sm text-white/60">{tr(ATTEMPT[a.status])}{a.cause && ` · ${tr(RETIRE_TEXTS[a.cause] ?? '').toLowerCase()}`}{a.total_ms && ` · ${time(a.total_ms)}`}{a.flags.length > 0 && ` · ${a.flags.map((f) => tr(FLAG_LABELS[f] ?? f)).join(', ')}`}</div>
           <div className="flex flex-wrap gap-1.5">
-            {a.total_ms && <Small disabled={busy} onClick={() => decide(a.id, 'valido')}>{tr`Dar por válido`}</Small>}
-            {a.status === 'revision' && <Small danger disabled={busy} onClick={() => decide(a.id, 'no_valido')}>{tr`No válido`}</Small>}
-            <Small disabled={busy} onClick={() => decide(a.id, 'anulado')}>{tr`Devolver intento`}</Small>
+            {a.total_ms && a.status !== 'valido' && <Small disabled={busy} onClick={() => decide(a.id, 'valido')}>{tr`Dar por válido`}</Small>}
+            {(a.status === 'revision' || (closed && a.status === 'valido')) && <Small danger disabled={busy} onClick={() => decide(a.id, 'no_valido')}>{tr`No válido`}</Small>}
+            {!closed && <Small disabled={busy} onClick={() => decide(a.id, 'anulado')}>{tr`Devolver intento`}</Small>}
           </div>
         </div>
       ))}
@@ -334,6 +334,7 @@ function Prizes({ state }: { state: api.LeagueState }) {
   const { config } = state.league;
   const what = (m: api.Movement) => {
     const { detail: d } = m;
+    if (d.fix) return tr`Jornada ${d.day}: ajuste tras revisar un tiempo`;
     if (m.kind === 'puesto') return tr`Jornada ${d.day}: ${ordinal(d.pos!)} puesto${d.tied! > 1 ? tr` (empate entre ${d.tied})` : ''}`;
     if (m.kind === 'participacion') return tr`Jornada ${d.day}: tres intentos completados`;
     if (m.kind === 'mejora') return tr`${tr(getUpgrade(d.item as Upgrade).name)}, nivel ${d.level} · ${getCar(d.car!).name}`;
@@ -359,10 +360,10 @@ function Prizes({ state }: { state: api.LeagueState }) {
   );
 }
 
-function Calendar({ state }: { state: api.LeagueState }) {
+function Calendar({ state, reload: refresh, start }: { state: api.LeagueState; reload: () => void; start?: string }) {
   const { userId } = useOnline();
   const last = state.days.filter((d) => d.status === 'cerrada').at(-1);
-  const [picked, setPicked] = useState(last?.id ?? '');
+  const [picked, setPicked] = useState(start ?? last?.id ?? '');
   const chosen = state.days.find((d) => d.id === picked && d.status === 'cerrada');
   const { data, error, reload } = useLoad(() => (chosen ? api.leagueDay(chosen.id) : Promise.resolve(null)), chosen?.id ?? '');
   const { config: c } = state.league;
@@ -382,6 +383,7 @@ function Calendar({ state }: { state: api.LeagueState }) {
       </Panel>
       <div className="grid gap-4">
         {chosen && <Panel><h2 className="race-title mb-2 text-2xl">{tr`Final · jornada ${chosen.n}`}</h2><Problem text={error} retry={reload} />{!data && !error ? <Loading /> : <Ranking rows={data?.ranking ?? []} final me={userId} />}{!!data?.attempts.length && <Together day={chosen.id} waiting={0} />}</Panel>}
+        {state.admin && state.league.status !== 'cancelada' && chosen && data && Date.parse(state.now) < Date.parse(chosen.closed_at!) + 7 * 86400_000 && <Review key={chosen.id} list={data.attempts} closed reload={() => { reload(); refresh(); }} />}
         <Panel>
           <h2 className="race-title mb-2 text-2xl">{tr`Reglas`}</h2>
           <ul className="grid list-disc gap-1.5 pl-5 text-sm text-white/75">
@@ -414,6 +416,10 @@ export default function LeaguePage({ id }: { id: string }) {
   const now = useServerNow(state?.now);
   const [tab, setTab] = useState<Tab>('hoy');
   const [picked, setPicked] = useState('');
+  const [goto, setGoto] = useState('');
+  const pending = useLoad(() => (state?.admin ? api.leaguePending(id) : Promise.resolve([])), `${id}:${state?.now ?? ''}:${!!state?.admin}`);
+  const [kept, setKept] = useState(pending.data);
+  if (pending.data && pending.data !== kept) setKept(pending.data);
   const act = useAction();
   const [inviting, setInviting] = useState<boolean | null>(null);
   const today = state?.days.find((d) => d.status === 'abierta');
@@ -440,6 +446,12 @@ export default function LeaguePage({ id }: { id: string }) {
       <Problem text={error || act.error} retry={error ? reload : undefined} />
       {invite && <Invite league={league} onClose={() => setInviting(false)} />}
       {!state.joined && league.status === 'activa' && <JoinLeague state={state} reload={reload} />}
+      {!!kept?.length && (
+        <Panel className="mb-4 border-l-4 !border-l-ambar">
+          <p className="mb-2">{tr`Hay tiempos en revisión que no puntúan hasta que decidas:`}</p>
+          <div className="flex flex-wrap gap-1.5">{kept.map((d) => <Small key={d.day_id} onClick={() => { if (d.day_id === today?.id) setTab('hoy'); else { setGoto(d.day_id); setTab('calendario'); } }}>{tr`Jornada ${d.n} (${d.count})`}</Small>)}</div>
+        </Panel>
+      )}
       <nav aria-label={tr`Secciones`} className="mb-4 flex flex-wrap items-center gap-1.5">
         {trOptions(tabs).map(([t, text]) => <button key={t} type="button" aria-pressed={t === tab} onClick={() => setTab(t)} className={`cut race-label px-4 py-2 ${t === tab ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{text}</button>)}
         <span className="ml-auto flex items-center gap-3">
@@ -455,7 +467,7 @@ export default function LeaguePage({ id }: { id: string }) {
       {tab === 'garaje' && car && <Garage key={carId} state={state} carId={carId} reload={reload} locked={locked} />}
       {tab === 'taller' && car && <Workshop key={carId} state={state} carId={carId} reload={reload} now={now} locked={locked} />}
       {tab === 'premios' && <Prizes state={state} />}
-      {tab === 'calendario' && <Calendar state={state} />}
+      {tab === 'calendario' && <Calendar key={goto} state={state} reload={reload} start={goto || undefined} />}
       {state.admin && league.status === 'activa' && tab === 'calendario' && <Button tone="ghost" className="mt-6 !py-2" disabled={act.busy} onClick={() => { if (window.confirm(tr`La liga se dará por cancelada y no se podrá deshacer. ¿Seguro?`)) void act.run(async () => { await api.cancelLeague(id); reload(); }); }}>{tr`Cancelar la liga`}</Button>}
     </Screen>
   );

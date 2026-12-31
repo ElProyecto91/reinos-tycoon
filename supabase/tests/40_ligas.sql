@@ -16,6 +16,8 @@ declare a jsonb;
 begin
   a := public.league_start(test.day(d), car);
   perform test.put('ultimo', a ->> 'id');
+  perform test.pass(interval '20 seconds');
+  perform public.league_go((a ->> 'id')::uuid);
   perform test.pass(make_interval(secs => ms / 1000.0 + 4));
   return public.league_submit((a ->> 'id')::uuid, ms, 0, test.parts3(ms), flags, (a -> 'wear') || w);
 end $$;
@@ -214,6 +216,7 @@ select test.ok((test.car(502, 'peugiot-208-r4')).wear = test.wear('{"radiador":8
 -- Salir a las 23:59 y llegar pasada la medianoche cuenta.
 select test.at('2027-03-30 23:59:30+02');
 select test.put('tarde', public.league_start(test.day(5), 'bmv-m3-e30') ->> 'id');
+select public.league_go(test.get('tarde')::uuid) \g /dev/null
 select test.at('2027-03-31 00:00:40+02');
 select test.login(503);
 select public.league_state(test.get('l')::uuid) \g /dev/null

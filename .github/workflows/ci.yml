@@ -26,3 +26,38 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run test:db
+
+  # El juego entero en un navegador, con PostgreSQL y PostgREST locales y las migraciones reales: no toca ningún servidor.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DIST: /tmp/liga
+      POSTGREST: /tmp/postgrest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: PostgREST
+        run: |
+          curl -sSfLo /tmp/p.tar.xz https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz
+          echo "9f71269e61ac3a940281e93ff415760f5957e430e475ba4c3889f3ede7d5527c  /tmp/p.tar.xz" | sha256sum -c
+          tar -xJf /tmp/p.tar.xz -C /tmp
+      - name: Compilaciones
+        run: |
+          npx vite build
+          VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir "$DIST" --emptyOutDir
+      - name: Juego en móvil y en escritorio
+        run: printf '%s\n' movil escritorio | xargs -P 2 -I{} env PARTE={} npm run e2e
+      - name: Ligas
+        run: printf '%s\n' enlace gestion revision carrera | xargs -P 2 -I{} env PARTE={} node tests/e2e/liga.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: screenshots/tmp
+          retention-days: 5

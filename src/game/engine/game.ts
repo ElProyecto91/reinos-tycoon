@@ -43,6 +43,7 @@ import { Motes } from './motes';
 import { Rain } from './rain';
 import { SceneRenderer } from './renderer';
 import { Governor } from './governor';
+import { Meter } from './meter';
 import { detectQuality, QUALITY, type Quality } from './quality';
 import { STEP } from './session';
 import { Simulation } from './simulation';
@@ -54,6 +55,8 @@ export interface GameOptions {
   demo?: boolean;
   /** Metros que el piloto automático avanza antes de empezar a dibujar (solo demo). */
   skip?: number;
+  /** Mide el rendimiento durante estos segundos, con el piloto automático dando vueltas (solo demo). */
+  measure?: number;
   /** Intento de campeonato: fija coche, carretera y neumáticos, y no se puede repetir. */
   official?: OfficialAttempt | null;
   /** Solo ver una carrera grabada, propia o de otro piloto. */
@@ -137,6 +140,7 @@ export class Game {
   /** Alcance del decorado que se ve; sigue poco a poco al que pide el ajuste automático. */
   private reach = 1;
   private governor!: Governor;
+  private meter: Meter | null = null;
   private readonly cleanups: (() => void)[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options: GameOptions) {}
@@ -196,12 +200,12 @@ export class Game {
     this.listen(window, 'pointerdown', () => this.audio.start());
     this.listen(window, 'keydown', () => this.audio.start());
     this.listen(document, 'visibilitychange', () => {
-      if (document.hidden) this.setPaused(true);
+      if (document.hidden) this.setPaused(true, true);
     });
     this.listen(this.canvas, 'webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
-      this.setPaused(true);
+      this.setPaused(true, true);
       useHud.setState({ contextLost: true });
     });
     this.listen(this.canvas, 'webglcontextrestored', () => {
@@ -212,6 +216,10 @@ export class Game {
     this.resizeObserver.observe(this.canvas);
     this.resize();
 
+    if (this.options.demo && this.options.measure) {
+      this.meter = new Meter(this.options.measure);
+      this.renderer.count();
+    }
     if ((this.options.demo || TEST_DRIVER) && this.options.skip) this.fastForward(this.options.skip);
     if (replay) {
       if (!film) throw new Error('repetición vacía');
@@ -415,6 +423,8 @@ export class Game {
     while (this.copilot.update(this.sim.session.s, this.sim.vehicle.speed)) {
       // descarta las notas ya superadas
     }
+    // En las pruebas la salida ya se ha dado: se apunta igual que en una carrera normal.
+    if (this.options.official) markOfficialStarted(this.options.official);
     this.sim.events = [];
   }
 
@@ -444,7 +454,8 @@ export class Game {
 
   press: InputManager['press'] = (b, p) => this.input.press(b, p);
 
-  setPaused(paused: boolean) {
+  /** `cut`: no la pide quien juega, la impone el dispositivo. La primera se perdona. */
+  setPaused(paused: boolean, cut = false) {
     if (this.replay) {
       // La repetición se detiene sola al salir de la pantalla; nada que marcar en la carrera.
       if (paused) this.replayControl({ playing: false });
@@ -454,13 +465,15 @@ export class Game {
     if (paused && this.sim.session.phase === 'finished') return;
     this.paused = paused;
     if (paused) {
-      if (this.sim.session.phase === 'running') this.sim.session.telemetry.pauses++;
+      const { phase, telemetry } = this.sim.session;
+      if (phase === 'running' && !(cut && telemetry.cuts++ === 0)) telemetry.pauses++;
       this.audio.suspend();
       this.voice.stop();
     } else {
       this.audio.resume();
       this.last = performance.now();
       this.governor.settle();
+      this.meter?.settle();
     }
     this.input.clear();
     useHud.setState({ paused });
@@ -503,7 +516,7 @@ export class Game {
   private handleEvents() {
     for (const e of this.sim.events.splice(0)) {
       if (e.type === 'go') {
-        if (this.options.official) markOfficialStarted();
+        if (this.options.official) markOfficialStarted(this.options.official);
         this.audio.beep(true);
         this.say(tr`¡YA!`, 1);
       } else if (e.type === 'impact') {
@@ -529,6 +542,7 @@ export class Game {
   }
 
   private finish(retired?: RetireCause) {
+    if (this.meter) return this.restart();
     const r = this.sim.session.result!;
     const s = this.settings;
     const stageId = this.options.stageId;
@@ -611,7 +625,18 @@ export class Game {
     this.adapt(real);
     if (this.stale) this.resize();
     this.render(dt, now, input);
+    if (this.meter && !this.paused) this.measure(real, (performance.now() - now) / 1000);
   };
+
+  private measure(real: number, work: number) {
+    const { calls, triangles } = this.renderer.load;
+    const over = this.meter!.frame(real, work, calls, triangles);
+    if (!over) return;
+    const report = this.meter!.report();
+    this.meter = null;
+    this.setPaused(true);
+    useHud.setState({ paused: false, meter: { ...report, quality: this.quality.name, ratio: this.renderer.pixelRatio, reach: this.governor.detail.reach, width: this.canvas.width, height: this.canvas.height, gpu: this.renderer.gpu } });
+  }
 
   /** Avanza el plano de meta y, cuando termina, enseña los resultados. */
   private arrive(dt: number) {

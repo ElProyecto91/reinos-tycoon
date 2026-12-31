@@ -11,7 +11,7 @@ import { Game } from '../game/engine/game';
 import { PENALTY_RECOVER } from '../game/engine/session';
 import { PARTS, RETIRE, RETIRE_TEXTS, wearStage } from '../game/vehicles/damage';
 import { hasWebGL } from '../game/engine/quality';
-import { useHud } from '../stores/hud';
+import { useHud, type Hud } from '../stores/hud';
 import { useSettings } from '../stores/settings';
 import { FLAG_LABELS } from '../systems/anti-cheat/validate';
 import { getOfficial } from '../systems/online/official';
@@ -99,12 +99,41 @@ function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }
   );
 }
 
+/** Lo medido en este dispositivo, listo para mandarlo. */
+function Measured({ report: r }: { report: NonNullable<Hud['meter']> }) {
+  const [copied, setCopied] = useState(false);
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const n = (x: number) => Math.round(x);
+  const drop = r.end < r.start * 0.85;
+  const rows: [string, string][] = [
+    [tr`FPS medios`, `${n(r.fps)}`], [tr`FPS en los peores momentos`, `${n(r.low)}`], [tr`Del principio al final`, `${n(r.start)} → ${n(r.end)}`],
+    [tr`Calidad y nitidez`, `${tr(r.quality[0].toUpperCase() + r.quality.slice(1))} · ${r.width}×${r.height}`], [tr`Peor tirón`, `${n(r.worst)} ms`],
+  ];
+  const text = ['Rally Canarias · rendimiento', ...rows.map(([k, v]) => `${k}: ${v}`), `CPU ${r.cpu.toFixed(1)} ms · ${r.calls} draw · ${n(r.triangles / 1000)}k tri · ratio ${r.ratio} · alcance ${r.reach}`,
+    `${n(r.seconds)} s · ${r.heap ? `${n(r.heap)} MB · ` : ''}${nav.hardwareConcurrency ?? '?'} núcleos · ${nav.deviceMemory ?? '?'} GB · ${r.gpu}`, nav.userAgent].join('\n');
+  const send = async () => {
+    if (navigator.share) return navigator.share({ text }).catch(() => {});
+    await navigator.clipboard.writeText(text).then(() => setCopied(true), () => {});
+  };
+  return (
+    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/70 p-3">
+      <div className="w-full max-w-md border-t-4 border-ambar bg-panel/95 p-5" data-testid="medida">
+        <h2 className="race-title text-4xl">{r.low >= 28 && !drop ? tr`Va fluido` : r.fps >= 28 ? tr`Se puede jugar, con tirones` : tr`Va justo`}</h2>
+        {drop && <p className="text-sm text-ambar">{tr`Pierde fuerza con el tiempo: el dispositivo se calienta.`}</p>}
+        <dl className="race-label my-3 grid gap-1">{rows.map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-white/60">{k}</dt><dd className="tabnum text-right">{v}</dd></div>)}</dl>
+        <p className="mb-3 text-xs text-white/50">{tr`Nada se envía solo. Al compartirlo verás el texto, con el modelo de gráfica y el navegador.`}</p>
+        <div className="flex flex-wrap gap-2"><Button onClick={() => void send()}>{copied ? tr`Copiado` : tr`Compartir resultado`}</Button><Button tone="ghost" onClick={() => go('ajustes')}>{tr`Volver`}</Button></div>
+      </div>
+    </div>
+  );
+}
+
 /** Qué ha pasado con el tiempo en el servidor. */
 function Upload({ id, official }: { id: string; official: boolean }) {
   const outcome = useSync((s) => s.outcomes[id]);
   if (!outcome) return <p className="text-sm text-ambar">{tr`${official ? tr`Resultado oficial pendiente de envío` : tr`Pendiente de compartir con la sala`}: se enviará en cuanto haya conexión.`}</p>;
   if (outcome.error) return <p className="text-sm text-rojo">{tr`El servidor no lo ha aceptado. ${outcome.error}`}</p>;
-  const text = outcome.status === 'valido' ? tr`tiempo válido` : outcome.status === 'revision' ? tr`lo revisará quien administra la sala` : outcome.status === 'abandono' ? tr`abandono anotado, intento gastado` : tr`no válido`;
+  const text = outcome.status === 'valido' ? tr`tiempo válido` : outcome.status === 'revision' ? tr`no puntúa hasta que lo apruebe quien administra la sala` : outcome.status === 'abandono' ? tr`abandono anotado, intento gastado` : tr`no válido`;
   return <p className={`text-sm ${outcome.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>{official ? tr`Resultado oficial recibido` : tr`Compartido con la sala`}: {text}.</p>;
 }
 
@@ -170,7 +199,7 @@ function Results({ onRestart, onReplay, home }: { onRestart: () => void; onRepla
   );
 }
 
-export default function Race({ stageId, demo, skip, official: wantsOfficial }: { stageId: string; demo: boolean; skip: number; official: boolean }) {
+export default function Race({ stageId, demo, skip, measure, official: wantsOfficial }: { stageId: string; demo: boolean; skip: number; measure: number; official: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
   // Se lee una sola vez: al tomar la salida queda marcado como empezado y ya no se puede recargar.
@@ -188,7 +217,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
 
   useEffect(() => {
     if (blocked || !hasWebGL()) return;
-    const g = new Game(canvas.current!, { stageId, demo: demo && !official, skip, official });
+    const g = new Game(canvas.current!, { stageId, demo: demo && !official, skip, measure, official });
     game.current = g;
     g.start().catch((e: unknown) => {
       console.error(e);
@@ -198,7 +227,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
       g.dispose();
       game.current = null;
     };
-  }, [stageId, demo, skip, official, blocked]);
+  }, [stageId, demo, skip, measure, official, blocked]);
 
   const restart = () => game.current?.restart();
 
@@ -278,12 +307,13 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
           {!official && <Button className="w-64" tone="ghost" onClick={restart}>{tr`Reiniciar tramo`}</Button>}
           <Button className="w-64" tone="ghost" onClick={() => { game.current?.setPaused(false); game.current?.action('recover'); }} disabled={hud.phase !== 'running'}>{tr`Volver a la carretera`}</Button>
           <Button className="w-64" tone="ghost" onClick={() => { if (!official || hud.phase !== 'running' || window.confirm(tr`Abandonar gasta este intento oficial. ¿Seguro?`)) go(home ?? 'inicio'); }}>{tr`Abandonar`}</Button>
-          <p className="text-xs text-white/50">{tr`Una carrera con pausas queda marcada para revisión.`}</p>
+          <p className="text-xs text-white/50">{tr`Pausar deja el tiempo en revisión. Una llamada o un cambio de aplicación se perdonan una vez, si vuelves enseguida.`}</p>
         </div>
       )}
 
       {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? tr`Abandono` : tr`Meta`}{hud.retired && <div className="text-3xl text-white">{tr(RETIRE_TEXTS[hud.retired] ?? '')}</div>}</div>}
       {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit={tr`Volver a los resultados`} />}
+      {hud.meter && <Measured report={hud.meter} />}
       {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} home={home} />}
     </div>
   );

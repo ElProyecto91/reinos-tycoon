@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { ReplayCamera } from '../game/cameras/director';
 import type { FieldRow } from '../game/replay/field';
 import type { PaceNote } from '../game/copiloto/pacenotes';
+import type { MeterReport } from '../game/engine/meter';
 import type { Phase } from '../game/engine/session';
 import type { RetireCause, Wear } from '../game/vehicles/damage';
 import type { AttemptRecord } from '../systems/persistence/storage';
@@ -43,12 +44,14 @@ export interface Hud {
   boarding: boolean;
   /** Repetición conjunta: cómo van todos en este instante y a quién se sigue. */
   field: { rows: FieldRow[]; followed: string } | null;
+  /** Prueba de rendimiento terminada. */
+  meter: (MeterReport & { quality: string; ratio: number; reach: number; width: number; height: number; gpu: string }) | null;
   result: { record: AttemptRecord; saved: boolean; best: number | null; demo: boolean; won: Achievement[] } | null;
 }
 
 export const initialHud: Hud = {
   phase: 'loading', countdown: 3, x: 0, z: 0, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, boost: 0, splitMarks: [], progress: 0, remaining: 0,
-  notes: [], delta: null, rival: null, message: null, missed: false, boarding: false, replay: null, field: null, wear: null, retired: null, paused: false, contextLost: false, result: null,
+  notes: [], delta: null, rival: null, message: null, missed: false, boarding: false, replay: null, field: null, wear: null, retired: null, paused: false, contextLost: false, meter: null, result: null,
 };
 
 export const useHud = create<Hud>(() => initialHud);

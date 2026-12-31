@@ -65,7 +65,9 @@ wait $P1 || true; wait $P2 || true
 N=$("${SQL[@]}" -At -c "select count(*) from public.league_attempts where user_id = test.uid(502) and day_id = test.day(1)")
 [ "$N" = 3 ] && echo "ok  dos salidas simultáneas gastan un solo intento" || { echo "FALLO: salidas simultáneas ($N)"; exit 1; }
 "${SQL[@]}" <<'SQL' >/dev/null
-set role authenticated; select test.login(502); select test.pass('60 seconds');
+set role authenticated; select test.login(502);
+select public.league_go((select id from public.league_attempts where user_id = test.uid(502) and day_id = test.day(1) and status = 'en_curso'));
+select test.pass('60 seconds');
 select public.league_submit((select id from public.league_attempts where user_id = test.uid(502) and day_id = test.day(1) and status = 'en_curso'), 55200, 0, test.parts3(55200), '{}', test.wear());
 SQL
 as_user 502 "select public.league_vote(test.day(1), true)" & P1=$!

@@ -1,6 +1,6 @@
 // Recorrido completo de una liga con el navegador, contra un servidor local con las migraciones reales.
 //   VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir /tmp/liga
-//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono, PARTE=admin, PARTE=avisos y PARTE=idioma)
+//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono, PARTE=admin, PARTE=avisos, PARTE=revision y PARTE=idioma)
 // PostgREST se descarga de https://github.com/PostgREST/postgrest/releases (un solo archivo).
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { startBackend, uid } from './servidor-local.mjs';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const PART = process.env.PARTE ?? 'gestion';
-const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361, avisos: 54371, idioma: 54381 }[PART];
+const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361, avisos: 54371, idioma: 54381, revision: 54391 }[PART];
 const db = await startBackend({ port, postgrest: process.env.POSTGREST });
 const server = spawn('python3', ['-I', '-m', 'http.server', String(port + 5), '-d', process.env.DIST], { stdio: 'ignore' });
 const base = `http://localhost:${port + 5}/`;
@@ -60,10 +60,12 @@ async function race(p, label, { offline = false } = {}) {
   await button(p, label).click();
   await p.waitForURL(/#carrera\//);
   const at = p.url().split('#')[1];
-  db.advance('50 seconds');
   const length = Number(db.sql(`select length_m from public.sprints where id = '${at.split('/')[1].split('?')[0]}'`));
   await reopen(p, `${at}&skip=${length - 90}`);
   await p.getByText('Oficial', { exact: true }).waitFor({ timeout: 60000 });
+  // El servidor apunta la salida real; desde ahí pasa el tiempo que se ha saltado el piloto automático.
+  await until(() => db.sql("select count(*) from public.league_attempts where status = 'en_curso' and went_at is not null") === '1', 60);
+  db.advance('48 seconds');
   if (offline) {
     await p.context().setOffline(true);
     await p.getByText(/Resultado oficial pendiente de envío/).waitFor({ timeout: 180000 });
@@ -74,6 +76,7 @@ async function race(p, label, { offline = false } = {}) {
 const quick = (n, day, car, ms, wear = '{}') => db.as(n, `
   do $$ declare a jsonb; begin
     a := public.league_start((select id from public.league_days where n = ${day}), '${car}');
+    perform public.league_go((a ->> 'id')::uuid);
     perform set_config('t.id', a ->> 'id', false); perform set_config('t.wear', ((a -> 'wear') || '${wear}'::jsonb)::text, false);
   end $$; reset role; update test.shift set by = by + interval '60 seconds'; set role authenticated;
   select public.league_submit(current_setting('t.id')::uuid, ${ms}, 0, array[${Math.round(ms / 3)}, ${Math.round((ms * 2) / 3)}, ${ms}], '{}', current_setting('t.wear')::jsonb);`);
@@ -320,6 +323,42 @@ try {
   db.as(1, `select public.create_group('Los del Norte')`);
   db.sql(`insert into public.group_members (group_id, user_id, role) select id, u, 'jugador' from public.private_groups, unnest(array['${uid(2)}', '${uid(3)}']::uuid[]) u`);
 
+  if (PART === 'revision') {
+    // Un tiempo dudoso no puntúa; aprobarlo con la jornada ya cerrada rehace puestos y créditos, y se ve en pantalla.
+    const today = db.sql(`select (app.clock() at time zone 'Europe/Madrid')::date`);
+    const league = db.as(1, `select public.create_league((select id from public.private_groups), 'Juego limpio', 7, '${today}', '{"garage":1}')`);
+    for (const n of [1, 2, 3]) db.as(n, `select public.join_league('${league}', '{peugiot-208-r4}')`);
+    quick(2, 1, 'peugiot-208-r4', 30000);
+    quick(2, 1, 'peugiot-208-r4', 57000);
+    quick(3, 1, 'peugiot-208-r4', 55000);
+    const a = await person(1, { ...devices['Pixel 7'], deviceScaleFactor: 2 });
+    await reopen(a, `liga/${league}`);
+    const table = a.getByTestId('clasificacion-dia');
+    await table.getByText('· otro tiempo en revisión').waitFor();
+    ok((await table.locator('tr').count()) === 2 && /55[.,]000/.test(await table.locator('tr').first().innerText()), 'el tiempo dudoso no lidera la clasificación');
+    await a.screenshot({ path: `${out}revision-1-hoy.png`, fullPage: true });
+    db.advance('1 day');
+    await reopen(a, `liga/${league}`);
+    await a.getByText('Hay tiempos en revisión que no puntúan hasta que decidas:').waitFor();
+    await button(a, 'Jornada 1 (1)').click();
+    await button(a, 'Dar por válido').waitFor();
+    ok((await button(a, 'Devolver intento').count()) === 0, 'con la jornada cerrada no se ofrece devolver el intento');
+    await a.waitForTimeout(600);
+    await a.screenshot({ path: `${out}revision-2-cerrada.png`, fullPage: true });
+    await button(a, 'Dar por válido').click();
+    await until(async () => true, 1);
+    await a.getByText('Hay tiempos en revisión que no puntúan hasta que decidas:').waitFor({ state: 'detached' });
+    ok(db.sql(`select string_agg(p.display_name || ' ' || e.pos, ',' order by e.pos) from public.league_entries e join public.profiles p on p.id = e.user_id where e.day_id = (select id from public.league_days where n = 1) and e.pos is not null`).startsWith(db.sql(`select display_name from public.profiles where id = '${uid(2)}'`)), 'aprobado, sube al primer puesto');
+    const c = await person(3);
+    await reopen(c, `liga/${league}`);
+    await tab(c, 'Premios');
+    await c.getByText('Jornada 1: ajuste tras revisar un tiempo').waitFor();
+    await c.waitForTimeout(500);
+    await c.screenshot({ path: `${out}revision-3-ajuste.png` });
+    ok(db.as(3, `select public.league_state('${league}') ->> 'credits'`) === '350', 'y a quien baja se le ajusta el saldo a la vista');
+    ok(errors.length === 0, `sin errores de consola ${errors.join(' | ')}`);
+    throw 'fin';
+  }
   if (PART === 'idioma') {
     // Todas las pantallas en inglés: ni un texto en español ni nada que se salga, en móvil y en escritorio.
     const today = db.sql(`select (app.clock() at time zone 'Europe/Madrid')::date`);

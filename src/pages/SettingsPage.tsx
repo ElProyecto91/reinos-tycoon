@@ -1,4 +1,5 @@
 import { go } from '../app/router';
+import { enterFullscreen } from '../app/fullscreen';
 import { canInstall, install } from '../app/install';
 import { Button, Choice, Panel, Screen, Toggle } from '../components/ui';
 import { CAMERA_MODES, CAMERA_NAMES } from '../game/cameras/chaseCamera';
@@ -16,6 +17,11 @@ export default function SettingsPage() {
           <Choice label={tr`Idioma`} value={s.language} options={[['es', 'Español'], ['en', 'English']]} onChange={(language) => s.set({ language })} />
           <Choice label={tr`Calidad gráfica`} value={s.quality} options={[['auto', tr`Auto`], ['bajo', tr`Bajo`], ['medio', tr`Medio`], ['alto', tr`Alto`]]} onChange={(quality) => s.set({ quality })} />
           <Choice label={tr`Límite de FPS`} value={s.fpsCap} options={[[0, tr`Sin límite`], [60, '60'], [30, '30']]} onChange={(fpsCap) => s.set({ fpsCap })} />
+          <div className="mb-4">
+            <span className="race-label mb-1 block text-sm text-white/60">{tr`Probar el rendimiento de este dispositivo`}</span>
+            <div className="flex flex-wrap gap-2">{[3, 15].map((m) => <Button key={m} tone="ghost" className="!px-5 !py-2" onClick={() => { enterFullscreen(); go(`carrera/valleseco-artenara?demo&medir=${m * 60}`); }}>{tr`${m} minutos`}</Button>)}</div>
+            <p className="mt-1 text-xs text-white/50">{tr`Conduce solo y al final da un resultado para compartir. La de 15 minutos enseña si se calienta.`}</p>
+          </div>
           <Choice label={tr`Cámara`} value={s.camera} options={CAMERA_MODES.map((m) => [m, tr(CAMERA_NAMES[m])])} onChange={(camera) => s.set({ camera })} />
           <Toggle label={tr`Vibración y efectos de velocidad (quítalo si te mareas)`} value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
           <Toggle label={tr`Ver a la tripulación subir al coche en la primera salida`} value={s.boarding} onChange={(boarding) => s.set({ boarding })} />

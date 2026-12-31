@@ -70,6 +70,24 @@ export class SceneRenderer {
     return this.ratio;
   }
 
+  /** Para medir: cuenta el trabajo de todo el fotograma y no solo el de la última pasada. */
+  count() {
+    this.gl.info.autoReset = false;
+  }
+
+  /** Trabajo desde la última consulta. */
+  get load() {
+    const { calls, triangles } = this.gl.info.render;
+    this.gl.info.reset();
+    return { calls, triangles };
+  }
+
+  get gpu(): string {
+    const { gl } = this;
+    const more = gl.getContext().getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getContext().getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.getContext().RENDERER));
+  }
+
   setPixelRatio(ratio: number) {
     this.ratio = ratio; // se aplica en `resize`, para no reservar el lienzo dos veces
   }

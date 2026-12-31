@@ -19,7 +19,10 @@ export interface Telemetry {
   maxStepDistance: number;
   resets: number;
   impacts: number;
+  /** Pausas que cuentan para la revisión: todas las pedidas, y las forzadas a partir de la segunda. */
   pauses: number;
+  /** Veces que el dispositivo cortó la carrera: una llamada, otra aplicación, la pantalla apagada. */
+  cuts: number;
   /** Tiempo real transcurrido (s) mientras el cronómetro corría, sin contar pausas. */
   wallTime: number;
 }
@@ -40,7 +43,7 @@ export class RaceSession {
   private ticks = 0;
   readonly penalties: Penalty[] = [];
   readonly splits: number[] = [];
-  readonly telemetry: Telemetry = { maxSpeed: 0, maxStepDistance: 0, resets: 0, impacts: 0, pauses: 0, wallTime: 0 };
+  readonly telemetry: Telemetry = { maxSpeed: 0, maxStepDistance: 0, resets: 0, impacts: 0, pauses: 0, cuts: 0, wallTime: 0 };
   readonly checkpoints: number[] = [];
   s: number;
   result: RaceResult | null = null;

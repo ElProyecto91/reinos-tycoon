@@ -3,6 +3,7 @@ import type { Condition, Tyre } from '../../game/physics/surfaces';
 import type { DamageLevel, RetireRule, Wear } from '../../game/vehicles/damage';
 import type { Hour } from '../../game/world/hours';
 import { storage } from '../persistence/storage';
+import { supabase } from './client';
 
 /** Intento oficial concedido por el servidor. Solo se puede correr una vez. */
 export interface OfficialAttempt {
@@ -36,7 +37,22 @@ export interface OfficialAttempt {
 const KEY = 'official';
 export const getOfficial = () => storage.load<OfficialAttempt | null>(KEY, null);
 export const setOfficial = (o: OfficialAttempt | null) => storage.save(KEY, o);
-export function markOfficialStarted() {
-  const o = getOfficial();
-  if (o) setOfficial({ ...o, started: true });
+export function markOfficialStarted(o: OfficialAttempt) {
+  setOfficial({ ...o, started: true });
+  if (o.league) void confirmStart(o.attemptId);
+}
+
+/**
+ * Apunta en el servidor el momento de la salida. Con mala cobertura insiste tres segundos; después sería una hora falsa.
+ * Si no llega, la carrera sigue igual y el tiempo queda para revisar.
+ */
+async function confirmStart(id: string) {
+  const until = Date.now() + 3000;
+  while (Date.now() < until) {
+    try {
+      const { error } = await (await supabase()).rpc('league_go', { p_id: id });
+      if (!error) return;
+    } catch { /* sin red: se insiste */ }
+    await new Promise((done) => setTimeout(done, 700));
+  }
 }
