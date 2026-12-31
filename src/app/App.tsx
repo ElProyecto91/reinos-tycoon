@@ -13,7 +13,7 @@ const Race = lazyPage(() => import('../pages/Race'));
 const Replay = lazyPage(() => import('../pages/Replay'));
 const Prep = lazyPage(() => import('../pages/Prep'));
 const OnlinePages = lazyPage(() => import('../pages/online'));
-const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato', 'podio', 'liga', 'nueva-liga'];
+const ONLINE = ['sala', 'invitacion', 'entrar', 'campeonato', 'nuevo-campeonato', 'podio', 'liga', 'nueva-liga'];
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };

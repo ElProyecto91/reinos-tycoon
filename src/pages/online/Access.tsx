@@ -1,42 +1,61 @@
 import { useState, type FormEvent } from 'react';
 import { go } from '../../app/router';
 import { Button, Panel, Screen } from '../../components/ui';
-import { redeem, resetPassword, signUp } from '../../systems/online/api';
-import { refreshIdentity, signIn, useOnline } from '../../systems/online/session';
-import { Field, Problem, useAction } from './kit';
+import { DEFAULT_PLAYER, useSettings } from '../../stores/settings';
+import { claimEntry, preview, redeem, signUp } from '../../systems/online/api';
+import { leagues } from '../../systems/online/league';
+import { enter, refreshIdentity, useOnline } from '../../systems/online/session';
+import { Field, Loading, Problem, useAction, useLoad } from './kit';
 
 const send = (fn: () => void) => (e: FormEvent) => {
   e.preventDefault();
   fn();
 };
 
-export function SignIn({ onDone }: { onDone?: () => void }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const { busy, error, run } = useAction();
+/** El nombre que ya se usa en el juego, si se ha cambiado el de serie. */
+export function usePilotName() {
+  const player = useSettings((s) => s.player);
+  return useState(player === DEFAULT_PLAYER ? '' : player);
+}
+
+/** Tras entrar en una sala, directo a su liga si solo hay una en juego. */
+async function landing(group: string) {
+  const open = (await leagues()).filter((l) => l.group_id === group && l.status === 'activa');
+  return open.length === 1 ? `liga/${open[0].id}` : 'sala';
+}
+
+/** Para quien abre el juego instalado, que en iPhone no comparte sesión con el navegador. */
+function PasteLink() {
+  const [text, setText] = useState('');
+  const [bad, setBad] = useState(false);
+  const open = () => {
+    const found = /#((?:invitacion|entrar)\/[0-9A-Za-z_-]+)/.exec(text);
+    setBad(!found);
+    if (found) go(found[1]);
+  };
   return (
-    <form onSubmit={send(() => void run(() => signIn(email, password)).then((ok) => ok && onDone?.()))}>
-      <Field label="Correo" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-      <Field label="Contraseña" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-      <Problem text={error} />
-      <Button type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</Button>
+    <form onSubmit={send(open)}>
+      <Field label="Pega aquí el enlace" required value={text} onChange={(e) => setText(e.target.value)} />
+      <Problem text={bad ? 'Eso no parece un enlace de Rally Canarias.' : ''} />
+      <Button type="submit" tone="ghost" className="!py-2">Abrir</Button>
     </form>
   );
 }
 
-/** Pantalla sin sesión: entrar, o explicar que hace falta una invitación. */
+/** Pantalla sin sesión: crear una liga o entrar con un enlace. */
 export function Door() {
   return (
-    <Screen title="Campeonatos" kicker="Sala privada">
+    <Screen title="Ligas" kicker="Con tu gente">
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
-          <h2 className="race-title mb-3 text-3xl">Entrar</h2>
-          <SignIn />
+          <h2 className="race-title mb-1 text-3xl">Crea la tuya</h2>
+          <p className="mb-4 text-white/75">Un tramo corto distinto cada día y tres intentos por piloto. Pones un nombre, eliges los días y mandas el enlace. Sin correo ni contraseña.</p>
+          <Button onClick={() => go('nueva-liga')}>Crear liga</Button>
         </Panel>
         <Panel>
-          <h2 className="race-title mb-3 text-3xl">¿Aún no tienes cuenta?</h2>
-          <p className="mb-3 text-white/75">Solo se entra con invitación. Pide el enlace a quien administra tu sala y ábrelo en este dispositivo: ahí mismo creas la cuenta.</p>
-          <p className="text-sm text-white/50">Si has olvidado la contraseña, esa misma persona puede pedir un enlace para cambiarla. Todo lo demás del juego funciona sin cuenta.</p>
+          <h2 className="race-title mb-1 text-3xl">¿Te han invitado?</h2>
+          <p className="mb-3 text-white/75">Abre el enlace en este dispositivo. Si ya corrías en otro, crea allí tu enlace personal, en «Mi cuenta», y ábrelo aquí.</p>
+          <PasteLink />
         </Panel>
       </div>
     </Screen>
@@ -46,64 +65,58 @@ export function Door() {
 /** #invitacion/<código> */
 export function Invitation({ code }: { code: string }) {
   const { status, name: me } = useOnline();
-  const [existing, setExisting] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const inside = status === 'dentro';
+  const [name, setName] = usePilotName();
+  const { data, error: closed, reload } = useLoad(() => preview(code), code);
   const { busy, error, run } = useAction();
 
-  const enter = () => void run(async () => refreshIdentity(await redeem(code))).then((ok) => ok && go('sala'));
-  const create = () => void run(async () => {
-    await signUp(code, name, email, password);
-    await signIn(email, password);
-  }).then((ok) => ok && go('sala'));
+  const join = () => {
+    let to = 'sala';
+    void run(async () => {
+      if (inside) await refreshIdentity(await redeem(code));
+      else await enter(await signUp(name.trim(), code));
+      const { groupId } = useOnline.getState();
+      if (groupId) to = await landing(groupId).catch(() => 'sala');
+    }).then((ok) => ok && go(to));
+  };
 
+  const title = data?.name ?? 'Invitación';
   return (
-    <Screen title="Invitación" kicker="Sala privada">
+    <Screen title={title} kicker={data?.host ? `${data.host} te invita` : 'Rally Canarias'}>
       <Panel className="max-w-lg">
-        {status === 'dentro' ? (
-          <>
-            <p className="mb-3">Has entrado como <b>{me}</b>.</p>
-            <Problem text={error} />
-            <Button onClick={enter} disabled={busy}>Unirme a la sala</Button>
-          </>
-        ) : existing ? (
-          <>
-            <SignIn />
-            <button type="button" className="mt-4 text-sm underline" onClick={() => setExisting(false)}>Prefiero crear una cuenta</button>
-          </>
-        ) : (
-          <form onSubmit={send(create)}>
-            <h2 className="race-title mb-3 text-3xl">Crea tu cuenta</h2>
-            <Field label="Nombre de piloto" required maxLength={20} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} hint="Lo verá el resto de la sala." />
-            <Field label="Correo" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} hint="Solo sirve para entrar. No se envían mensajes ni lo ve nadie de la sala." />
-            <Field label="Contraseña" type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="Mínimo 8 caracteres. No reutilices la de otra web." />
-            <Problem text={error} />
-            <Button type="submit" disabled={busy}>{busy ? 'Creando…' : 'Crear cuenta y entrar'}</Button>
-            <button type="button" className="mt-4 block text-sm underline" onClick={() => setExisting(true)}>Ya tengo cuenta</button>
-          </form>
+        {!data && !closed && <Loading />}
+        {data?.name && (
+          <p className="mb-4 text-white/75">{data.league ? `Liga de ${data.days} días: un tramo corto cada día, tres intentos y gana el mejor tiempo.` : 'Sala privada con campeonatos y ligas.'} {data.players === 1 ? 'Ya hay una persona dentro.' : `Ya hay ${data.players} personas dentro.`}</p>
         )}
+        {inside ? (
+          <>
+            {/* Quien ya está dentro puede volver con un enlace agotado. */}
+            <Problem text={error || (data ? '' : closed)} />
+            {(data || closed) && <Button onClick={join} disabled={busy}>{busy ? 'Entrando…' : `Entrar como ${me}`}</Button>}
+          </>
+        ) : data ? (
+          <form onSubmit={send(join)}>
+            <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} hint="Es lo único que hace falta. Lo verá el resto." />
+            <Problem text={error} />
+            <Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Entrando…' : 'Entrar'}</Button>
+          </form>
+        ) : <Problem text={closed} retry={reload} />}
       </Panel>
     </Screen>
   );
 }
 
-/** #recuperar/<código> */
-export function Recover({ code }: { code: string }) {
-  const [password, setPassword] = useState('');
+/** #entrar/<código>: la misma cuenta en otro dispositivo. Espera al botón para no gastar el enlace al previsualizarlo. */
+export function Enter({ code }: { code: string }) {
+  const { status, name } = useOnline();
   const { busy, error, run } = useAction();
-  const save = () => void run(async () => {
-    const { email } = await resetPassword(code, password);
-    await signIn(email!, password);
-  }).then((ok) => ok && go('sala'));
   return (
-    <Screen title="Contraseña nueva" kicker="Sala privada">
+    <Screen title="Entrar aquí" kicker="Enlace personal">
       <Panel className="max-w-lg">
-        <form onSubmit={send(save)}>
-          <Field label="Contraseña nueva" type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="Mínimo 8 caracteres." />
-          <Problem text={error} />
-          <Button type="submit" disabled={busy}>Guardar y entrar</Button>
-        </form>
+        <p className="mb-3 text-white/75">Este dispositivo quedará con tu cuenta: tus ligas, tu garaje y tus créditos. El enlace vale una sola vez; el otro dispositivo sigue como estaba.</p>
+        {status === 'dentro' && <p className="mb-3 text-ambar">Ahora mismo aquí está <b>{name}</b>. Al seguir, dejará de estarlo.</p>}
+        <Problem text={error} />
+        <Button disabled={busy} onClick={() => void run(async () => enter(await claimEntry(code))).then((ok) => ok && go('sala'))}>{busy ? 'Entrando…' : 'Entrar en este dispositivo'}</Button>
       </Panel>
     </Screen>
   );

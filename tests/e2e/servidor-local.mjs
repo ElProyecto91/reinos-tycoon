@@ -1,7 +1,7 @@
 // Servidor de pruebas en este equipo: PostgreSQL con las migraciones reales, PostgREST (el mismo servicio que usa
-// Supabase) y una entrada mínima con contraseña. Así se prueba la aplicación entera sin gastar cuota ni tocar datos.
+// Supabase) y una imitación de la entrada y de la función «cuentas» con sus mismos pasos. Así se prueba la aplicación entera sin gastar cuota ni tocar datos.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { chmodSync, cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,8 +15,7 @@ const jwt = (claims) => {
 };
 export const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-/** `people`: correo → número de persona. Cualquier contraseña vale. */
-export async function startBackend({ port = 54321, postgrest, people }) {
+export async function startBackend({ port = 54321, postgrest }) {
   const pgbin = process.env.PGBIN ?? join('/usr/lib/postgresql', readdirSync('/usr/lib/postgresql').at(-1), 'bin');
   const dir = mkdtempSync(join(tmpdir(), 'rally-'));
   const root = process.getuid() === 0;
@@ -39,20 +38,46 @@ export async function startBackend({ port = 54321, postgrest, people }) {
   const rest = spawn(postgrest, [join(dir, 'rest.conf')], { stdio: 'ignore' });
 
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
-  const session = (n, email) => {
+  const session = (id) => {
     const exp = Math.floor(Date.now() / 1000) + 86400;
-    const user = { id: uid(n), aud: 'authenticated', role: 'authenticated', email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
-    return { access_token: jwt({ sub: uid(n), role: 'authenticated', aud: 'authenticated', exp }), token_type: 'bearer', expires_in: 86400, expires_at: exp, refresh_token: `r-${n}`, user };
+    const user = { id, aud: 'authenticated', role: 'authenticated', email: `${id}@piloto.invalid`, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+    return { access_token: jwt({ sub: id, role: 'authenticated', aud: 'authenticated', exp }), token_type: 'bearer', expires_in: 86400, expires_at: exp, refresh_token: `r-${id}`, user };
+  };
+  // Los mismos pasos que supabase/functions/cuentas/index.ts.
+  const passes = new Map();
+  const quote = (v) => `'${String(v).replaceAll("'", "''")}'`;
+  const server_ = (q) => sql(`set role service_role; ${q}`);
+  const cuentas = (body) => {
+    const pass = (id) => { const token = randomUUID(); passes.set(token, id); return { token }; };
+    if (body.action === 'mirar') {
+      const seen = server_(`select public.signup_preview(${quote(body.code)})`);
+      if (!seen) throw new Error('invitacion_no_valida');
+      return JSON.parse(seen);
+    }
+    if (body.action === 'entrar') return pass(server_(`select public.recovery_claim(${quote(body.code)})`));
+    if (body.code !== undefined && server_(`select public.signup_code_ok(${quote(body.code)})`) !== 't') throw new Error('invitacion_no_valida');
+    if (body.code === undefined) server_('select public.open_signup()');
+    const id = randomUUID();
+    sql(`insert into auth.users (id, raw_user_meta_data) values ('${id}', jsonb_build_object('display_name', ${quote(body.name)}))`);
+    if (body.code !== undefined) server_(`select public.signup_claim(${quote(body.code)}, '${id}')`);
+    return pass(id);
   };
   const server = createServer((req, res) => {
     const reply = (code, body) => { res.writeHead(code, { ...cors, 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (req.method === 'OPTIONS') return reply(200, {});
-    if (req.url.startsWith('/auth/v1/token')) {
+    if (/^\/(auth\/v1\/verify|functions\/v1\/cuentas)/.test(req.url)) {
       let body = '';
       req.on('data', (c) => { body += c; });
       req.on('end', () => {
-        const { email } = JSON.parse(body);
-        return people[email] ? reply(200, session(people[email], email)) : reply(400, { message: 'Invalid login credentials' });
+        const data = JSON.parse(body);
+        try {
+          if (req.url.startsWith('/functions')) return reply(200, cuentas(data));
+          const id = passes.get(data.token_hash);
+          passes.delete(data.token_hash);
+          return id ? reply(200, session(id)) : reply(403, { code: 'otp_expired', message: 'Token has expired or is invalid' });
+        } catch (e) {
+          return reply(400, { error: /ERROR:\s+(\w+)/.exec(e.message)?.[1] ?? e.message });
+        }
       });
       return;
     }

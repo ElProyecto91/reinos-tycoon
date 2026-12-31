@@ -57,8 +57,10 @@ export const DEFAULT_LOOKS: Record<string, CarLook> = {
   'mitsubichi-evo-n4': { body: '#e6e7e6', accent: '#d2231a', rims: '#eceff1', livery: 'bicolor', number: 9 },
 };
 
+export const DEFAULT_PLAYER = 'Piloto';
+
 const DEFAULTS: Settings = {
-  player: 'Piloto',
+  player: DEFAULT_PLAYER,
   carId: CARS[0].id,
   favorite: null,
   lastCar: null,

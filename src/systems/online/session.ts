@@ -16,7 +16,7 @@ interface Identity {
   name: string;
   groups: Group[];
   groupId: string | null;
-  /** Puede crear salas y dar enlaces de contraseña nueva. */
+  /** Puede crear salas sueltas, sin liga. */
   owner: boolean;
 }
 
@@ -79,10 +79,13 @@ export async function refreshIdentity(preferred?: string) {
   if (useSettings.getState().player !== name) useSettings.getState().set({ player: name });
 }
 
-export async function signIn(email: string, password: string) {
+/** Cambia el pase de un solo uso por la sesión de este dispositivo. */
+export async function enter(token: string) {
   const db = await supabase();
-  const { error } = await db.auth.signInWithPassword({ email: email.trim(), password });
+  const { error } = await db.auth.verifyOtp({ type: 'magiclink', token_hash: token });
   if (error) throw error;
+  // La cuenta vive aquí: se pide al navegador que no la borre para hacer sitio.
+  void navigator.storage?.persist?.().catch(() => {});
   await refreshIdentity();
   void syncPending();
 }

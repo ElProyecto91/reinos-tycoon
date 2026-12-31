@@ -18,7 +18,7 @@ import { storage } from '../../systems/persistence/storage';
 import { formatDelta, formatTime } from '../../utils/math';
 import { Door } from './Access';
 import { Chat } from './Chat';
-import { day, Loading, Problem, Small, useAction, useLive, useLoad } from './kit';
+import { day, Loading, Problem, ShareLink, Small, useAction, useLive, useLoad } from './kit';
 import { CarPicker, clock, EXTRAS, Garage, Workshop } from './LeagueGarage';
 import { sectors, Sectors } from './Sectors';
 import { StageShot } from './StageShot';
@@ -47,6 +47,21 @@ const facts = (d: api.LeagueDay) => {
   const s = getStage(d.sprint_id);
   return `${s.lengthM} m · ${d.condition} · ${HOURS.find(([h]) => h === d.hour)![1].toLowerCase()}`;
 };
+
+/** El enlace para el grupo de WhatsApp. Lo ve quien administra; se abre solo mientras no haya nadie más. */
+function Invite({ league, onClose }: { league: api.League; onClose: () => void }) {
+  const [turn, setTurn] = useState(0);
+  const { data, error, reload } = useLoad(() => api.inviteLink(league.group_id, turn > 0), `${league.id}:${turn}`);
+  return (
+    <Panel className="mb-4 border-l-4 !border-l-rojo">
+      <h2 className="race-title text-3xl">Invita a tu gente</h2>
+      <Problem text={error} retry={reload} />
+      {!data && !error && <Loading />}
+      {data && <ShareLink page="invitacion" code={data} once={false} message={`Te invito a «${league.name}», mi liga de Rally Canarias. Solo tienes que poner tu nombre de piloto:`} text="Mándalo al grupo. Quien lo abra pone su nombre y ya está dentro. Vale para 50 personas y 30 días." onClose={onClose} />}
+      {data && <button type="button" className="text-sm text-white/60 underline" onClick={() => setTurn((t) => t + 1)}>Crear otro enlace</button>}
+    </Panel>
+  );
+}
 
 function Join({ state, reload }: { state: api.LeagueState; reload: () => void }) {
   const [cars, setCars] = useState<string[]>([]);
@@ -289,7 +304,7 @@ function General({ state, reload }: { state: api.LeagueState; reload: () => void
         {!state.standings.length && <p className="text-white/50">Aún no se ha apuntado nadie.</p>}
         {state.admin && <p className="mt-3 text-xs text-white/50">Quien esté inactivo deja de contar en la votación desde la próxima jornada, nunca en la de hoy.</p>}
       </Panel>
-      <Chat groupId={state.league.group_id} admin={state.admin} title="Charla de la sala" />
+      <Chat groupId={state.league.group_id} admin={state.admin} title="Charla" />
     </div>
   );
 }
@@ -379,13 +394,14 @@ export default function LeaguePage({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>('hoy');
   const [picked, setPicked] = useState('');
   const act = useAction();
+  const [inviting, setInviting] = useState<boolean | null>(null);
   const today = state?.days.find((d) => d.status === 'abierta');
   // En cuanto vence un plazo se pide el estado nuevo, sin esperar al siguiente repaso.
   const due = state ? Math.min(...[today?.closes_at, ...state.cars.map((c) => c.repair_until), state.days.find((d) => d.status === 'pendiente' && !today)?.starts_at].filter((x): x is string => !!x).map((x) => Date.parse(x)).filter((x) => x > Date.parse(state.now))) : Infinity;
   const late = now >= due + 1000;
   useEffect(() => { if (late) reload(); }, [late, reload]);
   if (status === 'fuera') return <Door />;
-  if (!state) return <Screen title="Liga" kicker="Sala privada" back="sala"><Problem text={error} retry={reload} />{!error && <Loading />}</Screen>;
+  if (!state) return <Screen title="Liga" kicker="Con tu gente" back="sala"><Problem text={error} retry={reload} />{!error && <Loading />}</Screen>;
 
   const { league } = state;
   const entry = state.today?.players.find((p) => p.user_id === userId);
@@ -396,13 +412,19 @@ export default function LeaguePage({ id }: { id: string }) {
   const locked = league.status !== 'activa' ? 'La liga ha terminado.' : entry?.car_id === carId && !entry.settled ? 'Está corriendo la jornada de hoy: podrás tocarlo al completar tus tres intentos.' : car?.repair_until ? 'Está en el taller.' : '';
   const next = state.days.find((d) => d.status === 'pendiente');
   const tabs = TABS.filter(([t]) => state.joined || !['garaje', 'taller', 'premios'].includes(t));
+  const canInvite = state.admin && league.status === 'activa';
+  const invite = canInvite && (inviting ?? !state.standings.some((s) => s.user_id !== userId));
   return (
     <Screen title={league.name} kicker={league.status === 'activa' ? 'Liga en juego' : league.status === 'finalizada' ? 'Liga finalizada' : 'Liga cancelada'} back="sala">
       <Problem text={error || act.error} retry={error ? reload : undefined} />
+      {invite && <Invite league={league} onClose={() => setInviting(false)} />}
       {!state.joined && league.status === 'activa' && <Join state={state} reload={reload} />}
       <nav aria-label="Secciones" className="mb-4 flex flex-wrap items-center gap-1.5">
         {tabs.map(([t, text]) => <button key={t} type="button" aria-pressed={t === tab} onClick={() => setTab(t)} className={`cut race-label px-4 py-2 ${t === tab ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{text}</button>)}
-        {state.joined && <span className="race-label ml-auto text-ambar">{state.credits} créditos</span>}
+        <span className="ml-auto flex items-center gap-3">
+          {state.joined && <span className="race-label text-ambar">{state.credits} créditos</span>}
+          {canInvite && !invite && <button type="button" className="cut race-label bg-rojo px-4 py-2 hover:brightness-110" onClick={() => setInviting(true)}>Invitar</button>}
+        </span>
       </nav>
       {tab === 'hoy' && (today ? <Today key={today.id} state={state} today={today} now={now} reload={reload} openWorkshop={() => setTab('taller')} /> : (
         <Panel>{league.status === 'activa' && next ? <><div className="race-label text-sm text-ambar">Empieza en</div><div className="race-title tabnum text-6xl">{clock(Date.parse(next.starts_at) - now)}</div><p className="mt-2 text-white/70">Primera jornada: {getStage(next.sprint_id).name}, {dateOf(next)}.</p></> : <><h2 className="race-title text-3xl">{league.status === 'cancelada' ? 'Esta liga se canceló' : `Ha ganado ${state.standings.filter((s) => s.pos === 1).map((s) => s.name).join(' y ') || 'nadie'}`}</h2><p className="mt-2 text-white/65">Los resultados siguen en General y en Calendario.</p></>}</Panel>

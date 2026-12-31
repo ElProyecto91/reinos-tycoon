@@ -2,7 +2,8 @@ import type { Levels, Upgrade } from '../../data/cars/upgrades';
 import type { Condition, Tyre } from '../../game/physics/surfaces';
 import type { DamageLevel, Part, RetireCause, RetireRule, Wear } from '../../game/vehicles/damage';
 import type { Hour } from '../../game/world/hours';
-import { get, rpc } from './api';
+import { storage } from '../persistence/storage';
+import { createInvitation, get, invitations, rpc } from './api';
 import { supabase } from './client';
 
 export type Severity = 'leve' | 'moderado' | 'importante' | 'grave' | 'critico';
@@ -39,10 +40,28 @@ export interface LeagueAttempt {
 export interface DayResult { ranking: DayRow[]; attempts: LeagueAttempt[] }
 export interface Grant { id: string; sprint_id: string; condition: Condition; hour: Hour; car_id: string; wear: Wear; levels: Levels; damage: DamageLevel; retire: RetireRule }
 
-export const leagues = async (group: string) =>
-  get<League[]>((await supabase()).from('leagues').select('id, group_id, name, status, starts_on, config').eq('group_id', group).order('created_at', { ascending: false }));
+/** Todas las ligas de mis salas, la más reciente primero. */
+export const leagues = async () =>
+  get<League[]>((await supabase()).from('leagues').select('id, group_id, name, status, starts_on, config').order('created_at', { ascending: false }));
 export const createLeague = (group: string, name: string, days: number, startsOn: string, config: Partial<LeagueConfig>) =>
   rpc<string>('create_league', { p_group: group, p_name: name, p_days: days, p_starts_on: startsOn, p_config: config });
+/** Con sala propia: quien la crea la administra e invita con un enlace. */
+export const newLeague = (name: string, days: number, startsOn: string, config: Partial<LeagueConfig>) =>
+  rpc<string>('new_league', { p_name: name, p_days: days, p_starts_on: startsOn, p_config: config });
+
+interface Kept { code: string; until: number }
+const LINKS = 'enlaces';
+/** Enlace de invitación de una liga: 50 usos y 30 días. Se guarda en este dispositivo para poder volver a compartirlo. */
+export async function inviteLink(group: string, fresh = false): Promise<string> {
+  const kept = storage.load<Record<string, Kept>>(LINKS, {});
+  const now = Date.now();
+  // Si en la sala ya no queda ninguna invitación viva, la guardada tampoco vale.
+  if (!fresh && kept[group]?.until > now && (await invitations(group)).some((i) => i.uses < i.max_uses)) return kept[group].code;
+  const code = await createInvitation(group, 50, 720);
+  storage.save(LINKS, { ...Object.fromEntries(Object.entries(kept).filter(([, k]) => k.until > now)), [group]: { code, until: now + 29 * 86400_000 } });
+  return code;
+}
+
 export const joinLeague = (league: string, cars: string[]) => rpc('join_league', { p_league: league, p_cars: cars });
 export const cancelLeague = (league: string) => rpc('cancel_league', { p_league: league });
 export const setActive = (league: string, user: string, active: boolean) => rpc('league_set_active', { p_league: league, p_user: user, p_active: active });
@@ -56,5 +75,6 @@ export const leagueExtra = (league: string, item: string) => rpc('league_extra',
 export const leagueVote = (day: string, yes: boolean) => rpc<boolean>('league_vote', { p_day: day, p_yes: yes });
 export const reviewLeague = (id: string, status: 'valido' | 'no_valido' | 'anulado') => rpc('review_league_attempt', { p_id: id, p_status: status });
 
-/** Fecha de hoy en Madrid, la que manda en las ligas, como AAAA-MM-DD. */
+/** Fecha en Madrid, la que manda en las ligas, como AAAA-MM-DD. */
 export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
+export const madridHour = (now = new Date()) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', hourCycle: 'h23' }).format(now));

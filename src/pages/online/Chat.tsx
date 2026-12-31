@@ -20,7 +20,7 @@ export function Chat({ groupId, champId = null, admin, title }: { groupId: strin
     <Panel>
       <h2 className="race-title mb-3 text-2xl">{title}</h2>
       <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input aria-label="Mensaje" maxLength={300} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Escribe a la sala…" className="min-w-0 flex-1 border border-line bg-carbon px-3 py-2" />
+        <input aria-label="Mensaje" maxLength={300} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Escribe a tu gente…" className="min-w-0 flex-1 border border-line bg-carbon px-3 py-2" />
         <Button type="submit" className="!px-5 !py-2" disabled={busy || !draft.trim()}>Enviar</Button>
       </form>
       <Problem text={failed || error} retry={error ? reload : undefined} />

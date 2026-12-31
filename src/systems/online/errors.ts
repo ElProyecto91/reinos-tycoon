@@ -15,15 +15,14 @@ const TEXTS: Record<string, string> = {
   sin_tramos: 'Añade al menos un tramo antes de publicarlo.',
   caducidad_no_valida: 'La caducidad debe estar entre 1 hora y 30 días.',
   nombre_no_valido: 'Escribe un nombre de piloto de hasta 20 letras.',
-  correo_no_valido: 'Ese correo no parece correcto.',
-  correo_en_uso: 'Ya hay una cuenta con ese correo. Entra con ella y luego usa la invitación.',
   coche_bloqueado: 'Ya has corrido con este coche: no se puede cambiar hasta el próximo campeonato.',
   sin_tiempo_asistencia: 'No queda tiempo de asistencia para esa reparación.',
   repeticion_no_valida: 'La repetición está dañada y no se ha podido guardar.',
   demasiados_mensajes: 'Vas muy rápido. Espera un minuto antes de escribir más.',
   sin_espacio: 'No queda espacio en este dispositivo para guardar la repetición.',
-  contrasena_corta: 'La contraseña debe tener entre 8 y 72 caracteres.',
-  contrasena_debil: 'Esa contraseña es demasiado fácil. Prueba con otra más larga.',
+  demasiadas_altas: 'Hoy ya se han creado muchas cuentas nuevas. Prueba mañana o entra con el enlace de otra liga.',
+  demasiadas_ligas: 'Ya tienes cinco ligas en juego. Termina o cancela alguna antes de crear otra.',
+  version_antigua: 'Esta versión del juego es antigua. Ciérralo del todo y vuelve a abrirlo.',
   enlace_no_valido: 'Este enlace no vale: ha caducado o ya se usó. Pide otro.',
   reglas_no_validas: 'Alguna regla está fuera de los límites permitidos.',
   duracion_no_valida: 'La liga debe durar entre 3 jornadas y tantas como tramos cortos hay.',
@@ -43,7 +42,6 @@ const TEXTS: Record<string, string> = {
   limite_de_mejoras: 'Has llegado al límite de mejoras de esta fase de la liga. Subirá con las jornadas.',
   sin_creditos: 'No tienes créditos suficientes.',
   faltan_intentos: 'Se podrá votar cuando todo el mundo haya completado sus tres intentos.',
-  'Invalid login credentials': 'Correo o contraseña incorrectos.',
 };
 
 interface Raw { message?: string; code?: string; status?: number }

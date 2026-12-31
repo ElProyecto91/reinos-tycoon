@@ -80,10 +80,12 @@ export function Small({ children, danger, ...props }: { children: ReactNode; dan
 
 export const Loading = () => <p className="py-6 text-center text-white/50">Cargando…</p>;
 
-/** Enlace que solo se puede ver una vez: en la base de datos queda únicamente su resumen. */
-export function ShareLink({ page, code, text, onClose }: { page: string; code: string; text: string; onClose: () => void }) {
+export const linkTo = (page: string, code: string) => `${location.origin}${location.pathname}#${page}/${code}`;
+
+/** Enlace para compartir. `message` acompaña al enlace al mandarlo; `once` avisa de que no se podrá volver a ver. */
+export function ShareLink({ page, code, text, message = 'Rally Canarias', once = true, onClose }: { page: string; code: string; text: string; message?: string; once?: boolean; onClose?: () => void }) {
   const [copied, setCopied] = useState(false);
-  const url = `${location.origin}${location.pathname}#${page}/${code}`;
+  const url = linkTo(page, code);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -94,12 +96,13 @@ export function ShareLink({ page, code, text, onClose }: { page: string; code: s
   };
   return (
     <div className="my-3 border border-ambar/60 bg-ambar/10 p-3">
-      <p className="mb-2 text-sm">{text} <b>Cópialo ahora: no se puede volver a consultar.</b></p>
+      <p className="mb-2 text-sm">{text} {once && <b>Cópialo ahora: no se puede volver a consultar.</b>}</p>
       <input readOnly aria-label="Enlace" value={url} onFocus={(e) => e.target.select()} className="mb-2 w-full border border-line bg-carbon px-2 py-1.5 text-sm" />
       <div className="flex flex-wrap gap-2">
-        <Button className="!py-2" onClick={() => void copy()}>{copied ? 'Copiado' : 'Copiar enlace'}</Button>
-        {'share' in navigator && <Button tone="ghost" className="!py-2" onClick={() => void navigator.share({ title: 'Rally Canarias', url }).catch(() => {})}>Compartir</Button>}
-        <Button tone="ghost" className="!py-2" onClick={onClose}>Cerrar</Button>
+        <a className="cut race-title bg-rojo px-7 py-2 text-xl hover:brightness-110" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${message}\n${url}`)}`}>WhatsApp</a>
+        <Button tone="ghost" className="!py-2" onClick={() => void copy()}>{copied ? 'Copiado' : 'Copiar enlace'}</Button>
+        {'share' in navigator && <Button tone="ghost" className="!py-2" onClick={() => void navigator.share({ title: 'Rally Canarias', text: message, url }).catch(() => {})}>Otra aplicación</Button>}
+        {onClose && <Button tone="ghost" className="!py-2" onClick={onClose}>Cerrar</Button>}
       </div>
     </div>
   );

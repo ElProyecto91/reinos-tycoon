@@ -27,6 +27,7 @@ Premios, puntos, minutos, topes, coches por piloto, daños, abandono y lluvia se
 
 ## Cómo se protege
 
+- Se crea con un nombre y se invita con un enlace, sin correo: `new_league` hace la liga y su grupo, con quien la crea como administrador (`20261231000500_ligas_con_enlace.sql`).
 - Las tablas solo se leen, y solo desde la sala; el garaje y el saldo, solo los propios. Todo cambio pasa por una función que comprueba quién llama.
 - Cada función bloquea la fila de la liga: dos peticiones a la vez se atienden una detrás de otra.
 - No hay tareas programadas. `app.league_tick` pone la liga al día en cada consulta, con el reloj del servidor. Un taller que acabó o un día que cerró con el juego cerrado quedan registrados a su hora.

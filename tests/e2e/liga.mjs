@@ -1,6 +1,6 @@
 // Recorrido completo de una liga con el navegador, contra un servidor local con las migraciones reales.
 //   VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir /tmp/liga
-//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=gestion y PARTE=abandono)
+//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion y PARTE=abandono)
 // PostgREST se descarga de https://github.com/PostgREST/postgrest/releases (un solo archivo).
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -10,8 +10,8 @@ import { startBackend, uid } from './servidor-local.mjs';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const PART = process.env.PARTE ?? 'gestion';
-const port = { carrera: 54321, gestion: 54331, abandono: 54341 }[PART];
-const db = await startBackend({ port, postgrest: process.env.POSTGREST, people: { 'dacil@example.com': 1, 'nira@example.com': 2, 'yeray@example.com': 3 } });
+const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351 }[PART];
+const db = await startBackend({ port, postgrest: process.env.POSTGREST });
 const server = spawn('python3', ['-I', '-m', 'http.server', String(port + 5), '-d', process.env.DIST], { stdio: 'ignore' });
 const base = `http://localhost:${port + 5}/`;
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -23,7 +23,7 @@ const ok = (c, label) => {
 const errors = [];
 const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' });
 const tab = (p, name) => p.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name, exact: true }).click();
-async function person(email, options = {}) {
+async function visitor(options = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block', ...options });
   // La compilación apunta a un puerto; cada mitad tiene su propio servidor.
   if (port !== 54321) await ctx.route('http://localhost:54321/**', (r) => r.continue({ url: r.request().url().replace(':54321', `:${port}`) }));
@@ -33,11 +33,14 @@ async function person(email, options = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('dialog', (d) => void d.accept());
   await page.addInitScript(() => localStorage.getItem('rc:v1:settings') ?? localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true })));
-  await page.goto(`${base}#sala`);
-  await page.getByLabel('Correo').fill(email);
-  await page.getByLabel('Contraseña').fill('da-igual-aqui');
-  await button(page, 'Entrar').click();
-  await page.getByRole('heading', { name: 'Los del Norte' }).waitFor();
+  return page;
+}
+/** Entra con el enlace personal de alguien que ya tiene cuenta. */
+async function person(n, options) {
+  const page = await visitor(options);
+  await page.goto(`${base}#entrar/${db.as(n, 'select public.entry_link()')}`);
+  await button(page, 'Entrar en este dispositivo').click();
+  await button(page, 'Crear liga').waitFor();
   return page;
 }
 let turn = 0;
@@ -66,17 +69,115 @@ const quick = (n, day, car, ms, wear = '{}') => db.as(n, `
   select public.league_submit(current_setting('t.id')::uuid, ${ms}, 0, array[${Math.round(ms / 3)}, ${Math.round((ms * 2) / 3)}, ${ms}], '{}', current_setting('t.wear')::jsonb);`);
 
 try {
+  // El recorrido no debe cruzar la medianoche real de Madrid.
+  db.sql(`update test.shift set by = (date_trunc('day', now() at time zone 'Europe/Madrid') + interval '10 hours') at time zone 'Europe/Madrid' - now()`);
+  if (PART === 'enlace') {
+    const host = await visitor({ ...devices['Pixel 7'], deviceScaleFactor: 2 });
+    await host.goto(base);
+    await button(host, /^Ligas/).click();
+    await host.getByRole('heading', { name: 'Crea la tuya' }).waitFor();
+    await host.waitForTimeout(700);
+    await host.screenshot({ path: `${out}enlace-1-puerta.png` });
+    await button(host, 'Crear liga').click();
+    await host.getByLabel('Tu nombre de piloto').fill('Dácil');
+    await host.getByLabel('Nombre de la liga').fill('Los del Norte');
+    await button(host, '7 días').click();
+    await button(host, 'Hoy').click();
+    await button(host, 'Con daños críticos').click();
+    await host.waitForTimeout(700);
+    await host.screenshot({ path: `${out}enlace-2-crear.png`, fullPage: true });
+    ok(!(await host.locator('input[type=email], input[type=password]').count()), 'no se pide correo ni contraseña');
+    await button(host, 'Crear liga').click();
+    await host.getByRole('heading', { name: 'Invita a tu gente' }).waitFor();
+    const link = await host.getByLabel('Enlace').inputValue();
+    ok(/#invitacion\/[0-9a-f]{64}$/.test(link), 'liga creada y enlace a la vista en el mismo paso');
+    const wa = await host.getByRole('link', { name: 'WhatsApp' }).getAttribute('href');
+    ok(decodeURIComponent(wa).endsWith(link) && wa.startsWith('https://wa.me/?text='), 'el botón de WhatsApp lleva el enlace');
+    await host.waitForTimeout(700);
+    await host.screenshot({ path: `${out}enlace-3-invitar.png` });
+    const league = host.url().split('#')[1];
+    await reopen(host, league);
+    await host.getByRole('heading', { name: 'Invita a tu gente' }).waitFor();
+    ok((await host.getByLabel('Enlace').inputValue()) === link, 'al volver a la liga sigue siendo el mismo enlace');
+    await button(host, /Toyoda Yariz/).click();
+    await button(host, /BMV M3/).click();
+    await button(host, 'Entrar en la liga').click();
+    await button(host, 'Correr intento 1 de 3').waitFor();
+
+    const guest = await visitor({ ...devices['Pixel 7'], deviceScaleFactor: 2 });
+    await guest.goto(link);
+    await guest.getByRole('heading', { name: 'Los del Norte' }).waitFor();
+    await guest.getByText('Dácil te invita').waitFor();
+    await guest.getByLabel('Tu nombre de piloto').fill('Nira');
+    await guest.waitForTimeout(700);
+    await guest.screenshot({ path: `${out}enlace-4-invitada.png` });
+    await button(guest, 'Entrar').click();
+    await guest.getByRole('heading', { name: 'Monta tu garaje' }).waitFor();
+    ok(guest.url().endsWith(league), 'con el enlace y un nombre se llega a la liga');
+    await button(guest, /Peugiot 208/).click();
+    await button(guest, /Skoba Favia/).click();
+    await button(guest, 'Entrar en la liga').click();
+    await button(guest, 'Correr intento 1 de 3').waitFor();
+    ok(!(await button(guest, 'Invitar').count()), 'invita solo quien administra');
+    await reopen(host, league);
+    await button(host, 'Invitar').waitFor();
+    ok(!(await host.getByRole('heading', { name: 'Invita a tu gente' }).count()), 'cuando ya hay alguien, el enlace se pliega en un botón');
+
+    await reopen(guest, 'sala');
+    await button(guest, 'Mi cuenta').click();
+    await button(guest, 'Crear mi enlace').click();
+    const mine = await guest.getByLabel('Enlace').inputValue();
+    await guest.waitForTimeout(500);
+    await guest.screenshot({ path: `${out}enlace-5-cuenta.png` });
+    const other = await visitor();
+    await other.goto(`${base}#sala`);
+    await other.getByLabel('Pega aquí el enlace').fill(`mira: ${mine}`);
+    await button(other, 'Abrir').click();
+    await button(other, 'Entrar en este dispositivo').click();
+    await other.getByText('Hola, Nira').waitFor();
+    await button(other, /Los del Norte/).click();
+    await button(other, 'Correr intento 1 de 3').waitFor();
+    ok(true, 'el enlace personal lleva la cuenta y el garaje a otro dispositivo');
+    const thief = await visitor();
+    await thief.goto(mine);
+    await button(thief, 'Entrar en este dispositivo').click();
+    await thief.getByRole('alert').getByText(/ya se usó/).waitFor();
+    ok(true, 'y no vale dos veces');
+
+    await reopen(host, 'sala');
+    await button(host, 'Pilotos').click();
+    await button(host, 'Ha perdido el acceso').click();
+    const rescue = await host.getByLabel('Enlace').inputValue();
+    await button(host, 'Revocar').click();
+    await host.getByText(/de 50 usos/).waitFor({ state: 'detached' });
+    await button(host, 'Charla').click();
+    await host.getByText(/para que Nira vuelva a entrar/).waitFor();
+    await thief.goto(rescue);
+    await button(thief, 'Entrar en este dispositivo').click();
+    await thief.getByText('Hola, Nira').waitFor();
+    ok(true, 'quien administra puede devolver el acceso, y queda anunciado');
+    const late = await visitor();
+    await late.goto(link);
+    await late.getByRole('alert').getByText(/no vale/).waitFor();
+    ok(true, 'una invitación revocada ya no sirve');
+    await reopen(host, league);
+    await button(host, 'Invitar').click();
+    await host.getByLabel('Enlace').waitFor();
+    ok((await host.getByLabel('Enlace').inputValue()) !== link, 'y la liga da un enlace nuevo');
+    const wide = await host.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    ok(!wide, 'en el móvil nada se sale de la pantalla');
+    throw 'fin';
+  }
   db.sql(`insert into auth.users (id, raw_user_meta_data) values ('${uid(1)}', '{"display_name":"Dácil"}'), ('${uid(2)}', '{"display_name":"Nira"}'), ('${uid(3)}', '{"display_name":"Yeray"}');
     insert into public.app_admins values ('${uid(1)}');`);
   db.as(1, `select public.create_group('Los del Norte')`);
   db.sql(`insert into public.group_members (group_id, user_id, role) select id, u, 'jugador' from public.private_groups, unnest(array['${uid(2)}', '${uid(3)}']::uuid[]) u`);
-  // El recorrido no debe cruzar la medianoche real de Madrid.
-  db.sql(`update test.shift set by = (date_trunc('day', now() at time zone 'Europe/Madrid') + interval '10 hours') at time zone 'Europe/Madrid' - now()`);
 
-  const a = await person('dacil@example.com');
+  const a = await person(1);
   await button(a, 'Crear liga').click();
-  await a.getByLabel('Nombre').fill('Liga de Reyes');
+  await a.getByLabel('Nombre de la liga').fill('Liga de Reyes');
   await button(a, '7 días').click();
+  await button(a, 'Hoy').click();
   if (PART === 'abandono') await button(a, 'Con daños críticos').click();
   await a.screenshot({ path: `${out}liga-nueva.png`, fullPage: true });
   await button(a, 'Crear liga').click();
@@ -121,7 +222,7 @@ try {
     throw 'fin';
   }
 
-  const b = await person('nira@example.com', { ...devices['Pixel 7'], deviceScaleFactor: 1 });
+  const b = await person(2, { ...devices['Pixel 7'], deviceScaleFactor: 1 });
   await b.getByText('Liga de Reyes').click();
   await button(b, /Peugiot 208/).click();
   await button(b, /Skoba Favia/).click();
@@ -215,7 +316,7 @@ try {
 
     await a.close();
     db.advance('61 minutes');
-    const again = await person('dacil@example.com');
+    const again = await person(1);
     await reopen(again, league);
     await tab(again, 'Taller');
     await again.getByText('Este coche está como nuevo.').waitFor();

@@ -1,14 +1,13 @@
 // Recorrido completo contra un proyecto Supabase real: dos cuentas, sala, campeonato y carrera oficial.
 // Necesita una compilación con VITE_TEST_DRIVER=1 (conduce el piloto automático) y un código de dueño.
 //   VITE_TEST_DRIVER=1 npx vite build --outDir /tmp/prueba && DIST=/tmp/prueba CODIGO=... node tests/e2e/online.mjs
-// Crea cuentas @example.com que hay que borrar después desde Supabase.
+// Crea tres cuentas «Prueba …» que hay que borrar después desde Supabase.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
-const tag = Date.now().toString(36);
 const base = 'http://localhost:4190/';
 const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', '4190', '--strictPort', '--outDir', process.env.DIST], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
@@ -30,20 +29,19 @@ async function person(options = {}) {
   return page;
 }
 const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' });
-async function join(p, url, name, email, password) {
+async function join(p, url, name) {
   await p.goto(url);
-  await p.getByLabel('Nombre de piloto').fill(name);
-  await p.getByLabel('Correo').fill(email);
-  await p.getByLabel('Contraseña').fill(password);
-  await button(p, 'Crear cuenta y entrar').click();
+  await p.getByLabel('Tu nombre de piloto').fill(name);
+  await button(p, 'Entrar').click();
 }
 
 try {
   const a = await person({ viewport: { width: 640, height: 480 } });
-  await join(a, `${base}#invitacion/${process.env.CODIGO}`, 'Prueba Admin', `admin-${tag}@example.com`, `clave-admin-${tag}`);
+  await join(a, `${base}#invitacion/${process.env.CODIGO}`, 'Prueba Admin');
+  await button(a, 'Mi cuenta').click();
   await a.getByLabel('Nombre de la sala').fill('Sala de prueba');
   await button(a, 'Crear sala').click();
-  await a.getByRole('heading', { name: 'Sala de prueba' }).waitFor();
+  await button(a, 'Pilotos').waitFor();
   ok(true, 'alta con código de dueño y sala creada');
 
   await button(a, 'Pilotos').click();
@@ -64,12 +62,13 @@ try {
   ok(true, 'campeonato creado y publicado');
 
   const again = await person();
-  await join(again, `${base}#invitacion/${process.env.CODIGO}`, 'Colado', `colado-${tag}@example.com`, 'clave-colado-1');
+  await again.goto(`${base}#invitacion/${process.env.CODIGO}`);
   await again.getByRole('alert').getByText(/no vale/).waitFor();
   ok(true, 'el código de dueño no se puede reutilizar');
 
   const b = await person({ ...devices['Pixel 7 landscape'], viewport: { width: 640, height: 300 }, deviceScaleFactor: 1 });
-  await join(b, link, 'Prueba Piloto', `piloto-${tag}@example.com`, `clave-piloto-${tag}`);
+  await join(b, link, 'Prueba Piloto');
+  await button(b, 'Campeonatos').click();
   await b.getByText('Copa de prueba').click();
   await button(b, 'Inscribirme').click();
   await button(b, 'Correr intento oficial').click();
@@ -168,14 +167,14 @@ try {
 
   await a.goto(`${base}?5#sala`);
   await button(a, 'Pilotos').click();
-  await button(a, 'Contraseña nueva').click();
+  await button(a, 'Ha perdido el acceso').click();
   const recovery = await a.getByLabel('Enlace').inputValue();
   const c = await person();
   await c.goto(recovery);
-  await c.getByLabel('Contraseña nueva').fill(`otra-clave-${tag}`);
-  await button(c, 'Guardar y entrar').click();
+  await button(c, 'Entrar en este dispositivo').click();
+  await button(c, 'Campeonatos').click();
   await c.getByText('Copa de prueba').waitFor();
-  ok(true, 'enlace de contraseña nueva');
+  ok(true, 'enlace para recuperar el acceso');
   ok(errors.length === 0, `sin errores de página ${errors.slice(0, 3).join(' | ')}`);
 } catch (e) {
   console.error(e.message);

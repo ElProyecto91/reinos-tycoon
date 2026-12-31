@@ -22,16 +22,19 @@ export async function get<T>(q: PromiseLike<Reply>): Promise<T> {
 }
 export const rpc = async <T = void>(fn: string, args: Record<string, unknown> = {}) => get<T>((await supabase()).rpc(fn, args));
 
-/** Alta y contraseña nueva: las atiende la función "cuentas", que exige un código válido. */
-async function account(body: Record<string, unknown>): Promise<{ email?: string }> {
+/** Altas y entradas, sin correo ni contraseña: las atiende la función "cuentas". */
+async function account<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await (await supabase()).functions.invoke('cuentas', { body });
-  if (!error) return data as { email?: string };
+  if (!error) return data as T;
   const context = (error as { context?: unknown }).context;
   const detail = context instanceof Response ? ((await context.json().catch(() => null)) as { error?: string } | null) : null;
   throw detail?.error ? { message: detail.error } : error;
 }
-export const signUp = (code: string, name: string, email: string, password: string) => account({ action: 'alta', code, name, email, password });
-export const resetPassword = (code: string, password: string) => account({ action: 'recuperar', code, password });
+export interface Preview { name?: string; host?: string; league?: boolean; days?: number; starts_on?: string; players?: number }
+/** Cuenta nueva: con código entra en su sala; sin él, sirve para crear una liga. Devuelve un pase para `enter`. */
+export const signUp = async (name: string, code?: string) => (await account<{ token: string }>({ action: 'alta', name, code })).token;
+export const claimEntry = async (code: string) => (await account<{ token: string }>({ action: 'entrar', code })).token;
+export const preview = (code: string) => account<Preview>({ action: 'mirar', code });
 
 export const createGroup = (name: string) => rpc<string>('create_group', { p_name: name });
 export const redeem = (code: string) => rpc<string>('redeem_invitation', { p_code: code });
@@ -39,7 +42,8 @@ export const createInvitation = (group: string, uses: number, hours: number) => 
 export const revokeInvitation = (id: string) => rpc('revoke_invitation', { p_id: id });
 export const setRole = (group: string, user: string, role: Member['role']) => rpc('set_member_role', { p_group: group, p_user: user, p_role: role });
 export const expel = (group: string, user: string) => rpc('expel_member', { p_group: group, p_user: user });
-export const createRecovery = (user: string) => rpc<string>('create_recovery', { p_user: user });
+/** Enlace de un solo uso para entrar con una cuenta desde otro dispositivo. Sin `user`, la propia. */
+export const entryLink = (user?: string) => rpc<string>('entry_link', { p_user: user ?? null });
 
 export const members = async (group: string) =>
   get<Member[]>((await supabase()).from('group_members').select('user_id, role, joined_at, profiles(display_name)').eq('group_id', group).order('joined_at'));

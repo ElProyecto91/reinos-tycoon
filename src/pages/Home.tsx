@@ -5,7 +5,7 @@ import { crewLook, homeCar, useSettings } from '../stores/settings';
 import { HomeCar } from './HomeCar';
 
 const ITEMS = [
-  { to: 'sala', title: 'Campeonatos', text: 'Compite con tu sala privada' },
+  { to: 'sala', title: 'Ligas', text: 'Crea la tuya e invita con un enlace' },
   { to: 'garaje', title: 'Garaje', text: 'Coche, colores y tripulación' },
   { to: 'clasificacion', title: 'Tiempos', text: 'Récords e historial' },
   { to: 'ajustes', title: 'Ajustes', text: 'Piloto, gráficos, sonido y controles' },
