@@ -107,6 +107,31 @@ def open_corners(pts, radius):
     return pts
 
 
+def open_hairpins(pts, radius=8.0, ring=9.5):
+    """Horquillas con las ramas tan juntas que no cabe el giro: se abren en bulbo, como se ensanchan las de verdad."""
+    for _ in range(40):
+        h = np.unwrap(np.arctan2(*np.diff(pts, axis=0).T))
+        k = np.abs(h[12:] - h[:-12]) / 12
+        i = int(k.argmax())
+        if k[i] <= 1 / radius:
+            break
+        # Centro del giro: la media de los puntos del vértice, hacia dentro de la curva.
+        apex = pts[i:i + 13]
+        inside = (apex[0] + apex[-1]) / 2 - apex[6]
+        centre = apex[6] + inside / np.hypot(*inside) * ring * 0.9
+        around = np.arange(max(1, i - 25), min(len(pts) - 1, i + 38))
+        off = pts[around] - centre
+        d = np.hypot(*off.T)
+        push = np.maximum(0, ring - d) * 0.5
+        pts = pts.copy()
+        pts[around] += off / np.maximum(d, 1e-6)[:, None] * push[:, None]
+        w = np.zeros(len(pts))
+        w[around] = 1
+        w = gauss(w, 6)[:, None]
+        pts, _s = resample(pts * (1 - w) + np.stack([gauss(pts[:, 0], 2), gauss(pts[:, 1], 2)], 1) * w, 1.0)
+    return pts
+
+
 def limit_grade(y, step):
     """Rasante con pendiente máxima que menos se aparta del terreno: media de sus dos envolventes."""
     up, lo = y.copy(), y.copy()
@@ -133,7 +158,7 @@ def tramo(isla, cfg):
     pts = np.stack(to_xz(route[:, 0], route[:, 1]), 1)
     fine, s = resample(pts, 1.0)
     fine = np.stack([gauss(fine[:, 0], 3.5), gauss(fine[:, 1], 3.5)], 1)
-    fine = open_corners(resample(fine, 1.0)[0], 9.5)
+    fine = open_hairpins(open_corners(resample(fine, 1.0)[0], 9.5))
     fine, s = resample(fine, 1.0)
     # Al suavizar se pierden unos metros; se recorta el arranque antes que la longitud.
     start = min(cfg['desde'], s[-1] - length - RUN_OUT - 1)

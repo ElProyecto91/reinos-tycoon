@@ -49,7 +49,7 @@ insert into public.sprints (id, stage_id, length_m, splits, ref_ms) values
   ('valverde-san-andres.950', 'valverde-san-andres', 1010, 3, 49400),
   ('tazacorte-los-llanos.1700', 'tazacorte-los-llanos', 850, 3, 49700),
   ('brena-baja.2000', 'brena-baja', 940, 3, 50200),
-  ('santa-cruz-de-la-palma.1350', 'santa-cruz-de-la-palma', 1020, 3, 49500),
+  ('santa-cruz-de-la-palma.150', 'santa-cruz-de-la-palma', 1020, 3, 49500),
   ('la-asomada-tias.9400', 'la-asomada-tias', 1400, 3, 51900),
   ('la-asomada-tias.11200', 'la-asomada-tias', 900, 3, 50200),
   ('la-candelaria-san-bartolome.150', 'la-candelaria-san-bartolome', 1200, 3, 50100),

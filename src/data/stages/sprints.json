@@ -69,7 +69,7 @@
   {"id":"valverde-san-andres.950","base":"valverde-san-andres","from":950,"lengthM":1010,"refS":49.4},
   {"id":"tazacorte-los-llanos.1700","base":"tazacorte-los-llanos","from":1700,"lengthM":850,"refS":49.7},
   {"id":"brena-baja.2000","base":"brena-baja","from":2000,"lengthM":940,"refS":50.2},
-  {"id":"santa-cruz-de-la-palma.1350","base":"santa-cruz-de-la-palma","from":1350,"lengthM":1020,"refS":49.5},
+  {"id":"santa-cruz-de-la-palma.150","base":"santa-cruz-de-la-palma","from":150,"lengthM":1020,"refS":49.5},
   {"id":"la-asomada-tias.9400","base":"la-asomada-tias","from":9400,"lengthM":1400,"refS":51.9},
   {"id":"la-asomada-tias.11200","base":"la-asomada-tias","from":11200,"lengthM":900,"refS":50.2},
   {"id":"la-candelaria-san-bartolome.150","base":"la-candelaria-san-bartolome","from":150,"lengthM":1200,"refS":50.1},
