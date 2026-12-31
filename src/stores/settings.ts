@@ -23,6 +23,8 @@ export interface Settings {
   camera: CameraMode;
   cameraShake: boolean;
   volume: number;
+  /** Volumen del copiloto, aparte del volumen del juego. */
+  voiceVolume: number;
   muted: boolean;
   voice: boolean;
   ghost: boolean;
@@ -55,6 +57,7 @@ const DEFAULTS: Settings = {
   camera: 'media',
   cameraShake: true,
   volume: 0.7,
+  voiceVolume: 1,
   muted: false,
   voice: true,
   ghost: true,

@@ -164,13 +164,13 @@ function tuft(cells: Cell[], planes: number, size: number, seed: number, tilt: n
 }
 
 /** Cardón: candelabro de tallos con aristas que arrancan del mismo pie. */
-function cactus(seed: number, stems: number): THREE.BufferGeometry {
+function cactus(seed: number, stems: number, segments: number): THREE.BufferGeometry {
   const r = rng(seed);
   return mergeGeometries(Array.from({ length: stems }, (_, i) => {
     const out = Math.sqrt((i + 0.3) / stems);
     const yaw = i * 2.39996 + r() * 0.4;
     const h = (1.75 - out * 0.7) * (0.75 + r() * 0.4);
-    const g = new THREE.CylinderGeometry(0.055, 0.075, h, 5, 4, false).toNonIndexed();
+    const g = new THREE.CylinderGeometry(0.055, 0.075, h, 5, segments, segments < 4).toNonIndexed();
     const pos = g.getAttribute('position');
     const col = new Float32Array(pos.count * 3);
     for (let k = 0; k < pos.count; k++) {
@@ -200,7 +200,7 @@ function patch(k: number, count: number): THREE.BufferGeometry {
 }
 
 /** Silueta lejana: el propio árbol cercano fotografiado en una textura. */
-function impostor(gl: THREE.WebGLRenderer, plant: Plant, leaf: THREE.MeshLambertMaterial, wood: THREE.MeshLambertMaterial, keep: Keep) {
+function impostor(gl: THREE.WebGLRenderer, plant: Plant, leaf: THREE.MeshLambertMaterial, wood: THREE.MeshLambertMaterial, smooth: boolean, keep: Keep) {
   const scene = new THREE.Scene();
   scene.background = null;
   scene.add(new THREE.HemisphereLight('#ffffff', '#55534a', 2.5));
@@ -233,6 +233,7 @@ function impostor(gl: THREE.WebGLRenderer, plant: Plant, leaf: THREE.MeshLambert
     strip(full, new THREE.Vector3(), UP, new THREE.Vector3(i ? 0 : 1, 0, i ? 1 : 0), box.max.y, half * 2, 0, 1, crown, 1.25)))!);
   const mat = keep(new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.32, side: THREE.DoubleSide, vertexColors: true }));
   mat.color.setScalar(1.7);
+  mat.alphaToCoverage = smooth;
   leafLight(mat);
   return [geo, mat] as [THREE.BufferGeometry, THREE.Material];
 }
@@ -243,12 +244,14 @@ const DETAIL = 170;
 
 export function buildVegetation(props: Prop[], lib: Library, quality: Quality, gl: THREE.WebGLRenderer, keep: Keep): Sector[] {
   const low = quality.name === 'bajo';
+  const high = quality.name === 'alto';
   const barkTex = keep(lib.tex.corteza.clone());
   barkTex.repeat.set(2, 5);
   const trunkMat = keep(new THREE.MeshLambertMaterial({ map: barkTex, color: '#d8cfc6' }));
   const leafMat = (atlas: 'ramas' | 'matas', tint: string, gain: number, bend: number, cut: number) => {
     const m = keep(new THREE.MeshLambertMaterial({ map: lib.tex[`${atlas}_c`], alphaMap: lib.tex[`${atlas}_a`], alphaTest: cut, side: THREE.DoubleSide, vertexColors: true, color: tint }));
     m.color.multiplyScalar(gain);
+    m.alphaToCoverage = quality.antialias;
     sway(m, bend);
     leafLight(m);
     return m;
@@ -262,12 +265,12 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
   const cactusMat = keep(new THREE.MeshLambertMaterial({ color: '#7d9160', vertexColors: true }));
 
   const plants: Partial<Record<PropKind, { plants: Plant[]; leaf: THREE.MeshLambertMaterial; far?: [THREE.BufferGeometry, THREE.Material] }>> = {
-    pino: { plants: [pine(1, low ? 20 : 46, 11, 2.5, 0.24), pine(2, low ? 18 : 40, 9, 2.7, 0.16)], leaf: needles },
+    pino: { plants: [pine(1, low ? 20 : high ? 46 : 34, 11, 2.5, 0.24), pine(2, low ? 18 : high ? 40 : 30, 9, 2.7, 0.16)], leaf: needles },
     laurel: { plants: [broadleaf(3, low ? 16 : 34, 1.5, 2.5), broadleaf(4, low ? 14 : 30, 1.9, 2.1)], leaf: laurel },
     brezo: { plants: [{ leaves: tuft(BUSH, low ? 3 : 6, 2.7, 5, 0.7) }, { leaves: tuft(BUSH, low ? 3 : 6, 2.2, 6, 0.8) }], leaf: heath },
     retama: { plants: [{ leaves: tuft(BUSH, low ? 3 : 5, 1.5, 7, 0.9) }], leaf: broom },
     arbusto: { plants: [{ leaves: tuft(BUSH, low ? 3 : 5, 1.15, 9, 1) }, { leaves: tuft(BUSH, low ? 2 : 4, 0.85, 10, 1) }], leaf: heath },
-    cardon: { plants: [cactus(5, low ? 9 : 17), cactus(6, low ? 7 : 12)].map((leaves) => ({ leaves })), leaf: cactusMat },
+    cardon: { plants: (high ? [cactus(5, 17, 4), cactus(6, 12, 4)] : [cactus(5, low ? 9 : 13, 2), cactus(6, low ? 7 : 10, 2)]).map((leaves) => ({ leaves })), leaf: cactusMat },
     hierba: { plants: [0, 1, 2, 3].map((k) => ({ leaves: patch(k, low ? 4 : 9) })), leaf: grass },
   };
   for (const def of Object.values(plants)) {
@@ -276,7 +279,7 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
       if (p.trunk) keep(p.trunk);
     }
   }
-  for (const kind of ['pino', 'laurel'] as const) plants[kind]!.far = impostor(gl, plants[kind]!.plants[0], plants[kind]!.leaf, trunkMat, keep);
+  for (const kind of ['pino', 'laurel'] as const) plants[kind]!.far = impostor(gl, plants[kind]!.plants[0], plants[kind]!.leaf, trunkMat, quality.antialias, keep);
 
   // Rocas escaneadas, en dos niveles de detalle.
   const rockGeos = lib.rocks.map((r) => {
@@ -296,6 +299,7 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
   const frondTex = keep(palmFrond());
   frondTex.anisotropy = 4;
   const palmLeaf = keep(new THREE.MeshLambertMaterial({ map: frondTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true }));
+  palmLeaf.alphaToCoverage = quality.antialias;
   leafLight(palmLeaf);
   const count = low ? 26 : 46;
   const fronds = keep(mergeGeometries(Array.from({ length: count }, (_, i) => {
@@ -330,12 +334,18 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
       const def = plants[kind];
       const near = new THREE.Group();
       let far: THREE.Group | undefined;
+      let detail: number | undefined;
       if (kind === 'roca') {
         for (const v of [0, 1]) {
           const subset = items.filter((p) => p.variant % 2 === v);
           if (!subset.length) continue;
           const [fine, coarse] = [rockGeos[v * 2], rockGeos[v * 2 + 1]];
-          near.add(instanced(subset, low ? coarse : fine, rockMat, { ...opts, cast: quality.shadows, receive: quality.shadows }));
+          const rocks = (geo: THREE.BufferGeometry, cast: boolean) => instanced(subset, geo, rockMat, { ...opts, cast, receive: quality.shadows });
+          near.add(rocks(low ? coarse : fine, quality.shadows));
+          if (low) continue;
+          far ??= new THREE.Group();
+          far.add(rocks(coarse, quality.shadows));
+          detail = high ? 60 : 15;
         }
       }
       else if (kind === 'palmera') near.add(instanced(items, palmStem, trunkMat, { ...opts, cast: true }), instanced(items, fronds, palmLeaf, { ...opts, cast: true }));
@@ -354,7 +364,7 @@ export function buildVegetation(props: Prop[], lib: Library, quality: Quality, g
         }
       }
       const reach = kind === 'hierba' ? 0.16 : def && !def.far ? (kind === 'brezo' ? 0.7 : kind === 'cardon' ? 0.55 : 0.38) : 1;
-      sectors.push({ near, far, ...c, reach });
+      sectors.push({ near, far, detail, ...c, reach });
     }
   }
   return sectors;

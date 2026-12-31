@@ -5,8 +5,14 @@ import { SHOULDER, type Track } from './track';
 /** Trozo cercano: 80 m de lado; coincide con 4 celdas del relieve de 20 m. */
 export const CHUNK = 80;
 export const NEAR_CELL = 4;
-/** Cuneta: hasta aquí (desde el arcén) el terreno puede empezar a caer. */
-const DROP_MARGIN = 1.6;
+/**
+ * Terraplén: llano junto al arcén, luego una rampa que un coche puede volver a subir
+ * y, más lejos, la caída fuerte. El llano es más ancho que la diagonal de una celda:
+ * así la malla de 4 m nunca deja un escalón en el borde de la carretera.
+ */
+const DROP_MARGIN = 5;
+const RAMP = 9;
+const fall = (out: number) => Math.max(0, Math.min(out, DROP_MARGIN + RAMP) - DROP_MARGIN) * 0.3 + Math.max(0, out - DROP_MARGIN - RAMP) * 0.95;
 /** Los taludes de subida empiezan más lejos: así la malla de 4 m nunca asoma sobre el asfalto. */
 const CUT_MARGIN = 4.8;
 const REACH = 60;
@@ -54,7 +60,7 @@ export class Terrain {
       if (out < edge) edge = out;
       if (out > 48) return;
       const base = p.y - 0.14;
-      lower = Math.max(lower, base - Math.max(0, out - DROP_MARGIN) * 0.95);
+      lower = Math.max(lower, base - fall(out));
       upper = Math.min(upper, base + Math.max(0, out - CUT_MARGIN) * 2.2);
     });
     let h = this.dem.height(x, z);
@@ -146,7 +152,7 @@ export class Terrain {
   }
 
   /** Triángulos a menos de `margin` metros del eje, para la física. */
-  collisionMesh(margin = 22): { positions: Float32Array; indices: Uint32Array } {
+  collisionMesh(margin = 36): { positions: Float32Array; indices: Uint32Array } {
     const positions: number[] = [];
     const indices: number[] = [];
     const index = new Map<string, number>();

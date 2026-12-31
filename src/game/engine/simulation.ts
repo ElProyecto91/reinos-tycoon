@@ -5,7 +5,7 @@ import { Recorder, REPLAY_EVERY } from '../replay/recorder';
 import { SHOULDER } from '../stages/track';
 import { NO_INPUT, Vehicle, type DriveInput } from '../vehicles/vehicleSim';
 import { PENALTY_CUT, PENALTY_RECOVER, RaceSession, STEP } from './session';
-import { buildPhysicsWorld, type StageData } from './world';
+import { buildPhysicsWorld, Obstacles, type StageData } from './world';
 
 export interface SimConfig {
   data: StageData;
@@ -34,8 +34,10 @@ export class Simulation {
   trackIndex = 0;
   offset = 0;
   private queue!: RAPIER.EventQueue;
+  private obstacles!: Obstacles;
   private safeIndex = 0;
   private troubleTime = 0;
+  private farTime = 0;
   private tick = 0;
   private cutSpan = -1;
   private prevPos = { x: 0, y: 0, z: 0 };
@@ -54,6 +56,7 @@ export class Simulation {
     const track = data.track;
     this.world = buildPhysicsWorld(data);
     this.world.timestep = STEP;
+    this.obstacles = new Obstacles(this.world, data);
     this.queue = new RAPIER.EventQueue(true);
     this.session = new RaceSession(track);
     this.session.telemetry.resets = resets;
@@ -71,7 +74,7 @@ export class Simulation {
     this.recorder = new Recorder();
     this.events = [];
     this.tick = 0;
-    this.troubleTime = 0;
+    this.troubleTime = this.farTime = 0;
     this.cutSpan = -1;
   }
 
@@ -89,9 +92,20 @@ export class Simulation {
     this.vehicle.place(p.x, p.y, p.z, p.h);
     this.trackIndex = this.safeIndex;
     this.prevPos = { ...this.vehicle.body.translation() };
-    this.troubleTime = 0;
+    this.troubleTime = this.farTime = 0;
     this.session.addPenalty('recuperacion', PENALTY_RECOVER);
     this.events.push({ type: 'penalty', reason: 'recuperacion', seconds: PENALTY_RECOVER });
+  }
+
+  /** Red de seguridad: si el centro del coche queda bajo el suelo, lo deja encima, sin penalizar. */
+  private keepAboveGround() {
+    const { body, spec } = this.vehicle;
+    const p = body.translation();
+    const ground = this.vehicle.groundBelow(3);
+    if (ground === null || p.y > ground + 0.05) return;
+    body.setTranslation({ x: p.x, y: ground + spec.cogHeight, z: p.z }, true);
+    const v = body.linvel();
+    body.setLinvel({ x: v.x * 0.6, y: Math.max(0, v.y), z: v.z * 0.6 }, true);
   }
 
   step(input: DriveInput = NO_INPUT) {
@@ -100,8 +114,11 @@ export class Simulation {
     const hold = before === 'countdown';
     const effective = before === 'finished' ? { throttle: 0, brake: 0.55, steer: this.followSteer(), handbrake: false } : input;
     this.vehicle.update(effective, STEP, hold);
+    const from = this.vehicle.body.translation();
+    this.obstacles.update(from.x, from.z);
     this.world.step(this.queue);
     this.tick++;
+    this.keepAboveGround();
 
     this.queue.drainContactForceEvents((e) => {
       const strength = e.totalForceMagnitude() / (this.vehicle.spec.mass * 9.81);
@@ -154,10 +171,11 @@ export class Simulation {
       this.safeIndex = Math.max(this.safeIndex, q.index - 4);
     }
 
-    const lost = q.dist > half + 22 || pos.y < sample.y - 7;
-    const trouble = q.dist > half + 9 || upY < 0.35;
-    this.troubleTime = trouble ? this.troubleTime + STEP : 0;
-    if (lost || this.troubleTime > 2.2) this.recover();
+    // Se puede volver conduciendo: solo se rescata al que ha volcado, ha caído lejos o se aleja del tramo.
+    const lost = q.dist > half + 28 || pos.y < sample.y - 12;
+    this.farTime = q.dist > half + 16 ? this.farTime + STEP : 0;
+    this.troubleTime = upY < 0.35 ? this.troubleTime + STEP : 0;
+    if (lost || this.troubleTime > 2.2 || this.farTime > 6) this.recover();
   }
 
   private followSteer(): number {

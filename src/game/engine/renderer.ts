@@ -17,7 +17,7 @@ const GRADE = {
     void main(){
       vec2 dir = vUv - vec2(0.5, 0.52);
       float r = length(dir * vec2(min(aspect, 1.6), 1.0));
-      float amt = speed * smoothstep(0.22, 0.75, r) * 0.028;
+      float amt = speed * smoothstep(0.22, 0.75, r) * 0.013;
       vec3 col = vec3(0.0);
       for (int i = 0; i < 6; i++) col += texture2D(tDiffuse, vUv - dir * amt * float(i) / 5.0).rgb;
       col /= 6.0;
@@ -46,7 +46,7 @@ export class SceneRenderer {
     this.gl.shadowMap.type = THREE.PCFShadowMap;
   }
 
-  setup(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop) {
+  setup(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop, effects: THREE.Scene) {
     if (!this.quality.post) return;
     const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
     const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
@@ -55,9 +55,11 @@ export class SceneRenderer {
     const main = new RenderPass(scene, camera);
     main.clear = false;
     main.clearDepth = true;
+    const dust = new RenderPass(effects, camera);
+    dust.clear = false;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.5, 1.15);
     this.grade = new ShaderPass(GRADE);
-    for (const pass of [far, main, this.bloom, this.grade, new OutputPass()]) composer.addPass(pass);
+    for (const pass of [far, main, dust, this.bloom, this.grade, new OutputPass()]) composer.addPass(pass);
     this.composer = composer;
   }
 
@@ -77,18 +79,25 @@ export class SceneRenderer {
     if (this.grade) this.grade.uniforms.aspect.value = w / h;
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop, speed: number) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop, effects: THREE.Scene, speed: number) {
     backdrop.update(camera);
     if (this.composer) {
       this.grade!.uniforms.speed.value = Math.min(1, Math.max(0, (speed - 14) / 34));
       this.composer.render();
       return;
     }
+    // Primero lo cercano y después el cielo y las montañas, en una franja de profundidad propia:
+    // así solo se pintan los píxeles del fondo que se van a ver.
+    const ctx = this.gl.getContext();
     this.gl.autoClear = false;
     this.gl.clear();
-    this.gl.render(backdrop.scene, backdrop.camera);
-    this.gl.clearDepth();
+    ctx.depthRange(0, 0.98);
     this.gl.render(scene, camera);
+    ctx.depthRange(0.98, 1);
+    this.gl.render(backdrop.scene, backdrop.camera);
+    ctx.depthRange(0, 0.98);
+    this.gl.render(effects, camera);
+    ctx.depthRange(0, 1);
   }
 
   dispose() {

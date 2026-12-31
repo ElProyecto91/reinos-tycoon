@@ -43,7 +43,15 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
         `#include <common>
         uniform sampler2D satMap, soilMap, soilNormal, grassMap, rockMap, rockNormal; uniform vec4 satRect; uniform float wetness, ash;
         varying vec3 vW; varying vec3 vWN;
-        float gLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }`,
+        float gLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+        vec3 tri(sampler2D m, vec3 p, vec3 dX, vec3 dY, float size, vec3 w){
+          p /= size; dX /= size; dY /= size;
+          vec3 c = vec3(0.0);
+          if (w.x > 0.02) c += textureGrad(m, p.zy, dX.zy, dY.zy).rgb * w.x;
+          if (w.y > 0.02) c += textureGrad(m, p.xz, dX.xz, dY.xz).rgb * w.y;
+          if (w.z > 0.02) c += textureGrad(m, p.xy, dX.xy, dY.xy).rgb * w.z;
+          return c;
+        }`,
       )
       .replace(
         '#include <map_fragment>',
@@ -68,14 +76,18 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
         ground *= mix(vec3(1.0), vec3(0.62, 0.56, 0.53), ash * (1.0 - green * 0.6));
 
         vec3 bw = pow(abs(n), vec3(6.0)); bw /= (bw.x + bw.y + bw.z);
-        vec3 stone = texture2D(rockMap, vW.zy / 6.5).rgb * bw.x + texture2D(rockMap, vW.xz / 6.5).rgb * bw.y + texture2D(rockMap, vW.xy / 6.5).rgb * bw.z;
-        vec3 stoneFar = texture2D(rockMap, vW.zy / 37.0 + 0.3).rgb * bw.x + texture2D(rockMap, vW.xz / 37.0).rgb * bw.y + texture2D(rockMap, vW.xy / 37.0 + 0.6).rgb * bw.z;
-        stone = stone * (0.45 + 3.4 * gLum(stoneFar));
-        // Basalto y toba: menos naranja y más oscuro que la muestra original.
-        stone = mix(vec3(gLum(stone)), stone, 0.5) * vec3(0.92, 0.86, 0.82);
-        stone = mix(stone, stone * sat / max(gLum(sat), 0.02), 0.25);
-        stone *= 1.0 - 0.3 * ash;
+        vec3 dX = dFdx(vW), dY = dFdy(vW);
         float steep = smoothstep(0.16, 0.36, 1.0 - n.y + (patches - 0.16) * 0.55);
+        vec3 stone = vec3(0.0);
+        // Roca proyectada en tres ejes: son seis lecturas, así que solo donde hay talud.
+        if (steep > 0.004) {
+          stone = tri(rockMap, vW, dX, dY, 6.5, bw);
+          stone *= 0.45 + 3.4 * gLum(tri(rockMap, vW + 11.0, dX, dY, 37.0, bw));
+          // Basalto y toba: menos naranja y más oscuro que la muestra original.
+          stone = mix(vec3(gLum(stone)), stone, 0.5) * vec3(0.92, 0.86, 0.82);
+          stone = mix(stone, stone * sat / max(gLum(sat), 0.02), 0.25);
+          stone *= 1.0 - 0.3 * ash;
+        }
         diffuseColor.rgb = mix(ground, stone, steep) * wetness;`,
       )
       .replace(

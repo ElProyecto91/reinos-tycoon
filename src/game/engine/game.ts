@@ -12,7 +12,8 @@ import { syncPending } from '../../systems/online/sync';
 import { AudioEngine } from '../audio/audioEngine';
 import { ChaseCamera, CAMERA_MODES } from '../cameras/chaseCamera';
 import { InputManager, type Action } from '../controls/input';
-import { buildPaceNotes, Copilot, noteSpeech } from '../copiloto/pacenotes';
+import { buildPaceNotes, Copilot } from '../copiloto/pacenotes';
+import { notePhrases } from '../copiloto/phrases';
 import { CopilotVoice } from '../copiloto/voice';
 import { decodeReplay, REPLAY_HZ, type Frame } from '../replay/recorder';
 import { fetchStageFiles } from '../stages/files';
@@ -23,6 +24,7 @@ import { createCarMesh, type CarMesh } from '../vehicles/carModel';
 import { autopilot } from './autopilot';
 import { Effects } from './effects';
 import { SceneRenderer } from './renderer';
+import { Governor } from './governor';
 import { detectQuality, QUALITY, type Quality } from './quality';
 import { STEP } from './session';
 import { Simulation } from './simulation';
@@ -45,10 +47,12 @@ const TEST_DRIVER = import.meta.env.VITE_TEST_DRIVER === '1';
 export class Game {
   private renderer!: SceneRenderer;
   private readonly scene = new THREE.Scene();
+  /** Polvo y humo: se dibujan al final, cuando el fondo ya está puesto. */
+  private readonly effectScene = new THREE.Scene();
   private readonly chase = new ChaseCamera();
   private readonly input = new InputManager();
   private readonly audio = new AudioEngine();
-  private readonly voice = new CopilotVoice();
+  private readonly voice = new CopilotVoice(this.audio);
   private sim!: Simulation;
   private data!: StageData;
   private stage!: StageScene;
@@ -78,7 +82,7 @@ export class Game {
   private readonly curPos = new THREE.Vector3();
   private readonly curQuat = new THREE.Quaternion();
   private resizeObserver?: ResizeObserver;
-  private frameTimes: number[] = [];
+  private governor!: Governor;
   private readonly cleanups: (() => void)[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options: GameOptions) {}
@@ -102,14 +106,17 @@ export class Game {
     if (this.disposed) return;
     this.data = cachedStage(def.id) ?? buildStageData(def, files);
     this.renderer = new SceneRenderer(this.canvas, this.quality);
+    const max = this.renderer.pixelRatio;
+    this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
     this.carSpec = getCar(s.carId);
     this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist] });
     this.buildScene();
     this.copilot = new Copilot(buildPaceNotes(this.data.track));
+    this.audio.car = this.carSpec;
     this.voice.enabled = s.voice && !s.muted;
-    this.voice.volume = s.volume;
+    this.voice.volume = s.voiceVolume;
     this.audio.start();
-    this.audio.setVolume(s.muted ? 0 : s.volume);
+    this.audio.setVolume(s.muted ? 0 : s.volume, s.muted ? 0 : s.voiceVolume);
     this.chase.mode = s.camera;
     this.chase.shake = s.cameraShake;
 
@@ -169,7 +176,7 @@ export class Game {
       this.sun.shadow.normalBias = 0.35;
     }
     this.scene.add(this.sun, this.sun.target);
-    this.renderer.setup(this.scene, this.chase.camera, this.stage.backdrop);
+    this.renderer.setup(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene);
 
     this.car = createCarMesh(this.carSpec, s.looks[this.carSpec.id], false, this.quality.name === 'bajo' ? 0.5 : 1);
     this.scene.add(this.car.group);
@@ -185,7 +192,8 @@ export class Game {
     }
 
     this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140);
-    this.scene.add(this.effects.group);
+    this.effectScene.add(this.effects.group);
+    this.effectScene.fog = this.scene.fog;
   }
 
   private fastForward(meters: number) {
@@ -230,6 +238,7 @@ export class Game {
     } else {
       this.audio.resume();
       this.last = performance.now();
+      this.governor.settle();
     }
     this.input.clear();
     useHud.setState({ paused });
@@ -293,7 +302,7 @@ export class Game {
       player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online,
     }, this.sim.recorder.encode(), demo);
     this.audio.beep(true);
-    this.voice.say('Meta');
+    this.voice.say(['Meta']);
     useHud.setState({ result: { ...outcome, demo } });
     if (official) setOfficial(null);
     if (!demo && online) void syncPending(outcome.record);
@@ -374,9 +383,9 @@ export class Game {
     this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(x, z));
     this.placeSun(pos);
     if (!this.paused) this.clock += dt;
-    this.stage.update(this.chase.camera.position, this.clock);
+    this.stage.update(this.chase.camera.position, this.clock, this.governor.detail.reach);
     this.effects.update(this.paused ? 0 : dt, v, pos, quat, !this.paused);
-    this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, Math.abs(v.speed));
+    this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene, Math.abs(v.speed));
 
     if (!this.paused) {
       const phase = this.sim.session.phase;
@@ -388,7 +397,7 @@ export class Game {
         }
       }
       const note = this.copilot.update(this.sim.session.s, v.speed);
-      if (note && phase !== 'finished') this.voice.say(noteSpeech(note));
+      if (note && phase !== 'finished') this.voice.say(notePhrases(note));
       const crowdS = [this.data.track.startS, this.data.track.finishS];
       const crowd = Math.max(0, 1 - Math.min(...crowdS.map((c) => Math.abs(c - this.sim.session.s))) / 70);
       const gravel = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
@@ -441,20 +450,12 @@ export class Game {
     this.sun.position.copy(target).addScaledVector(dir, 220);
   }
 
-  /** Calidad automática: si no se llega a ~40 FPS, baja la resolución de dibujo. */
   private adapt(real: number) {
-    if (this.settings.quality !== 'auto' || this.paused) return;
-    this.frameTimes.push(real);
-    if (this.frameTimes.length < 90) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes = [];
-    const max = Math.min(window.devicePixelRatio || 1, this.quality.maxPixelRatio);
-    const ratio = this.renderer.pixelRatio;
-    const next = avg > 1 / 40 ? Math.max(0.6, ratio - 0.2) : avg < 1 / 55 ? Math.min(max, ratio + 0.1) : ratio;
-    if (next !== ratio) {
-      this.renderer.setPixelRatio(next);
-      this.resize();
-    }
+    if (this.settings.quality !== 'auto' || this.settings.fpsCap || this.paused || !this.governor.frame(real)) return;
+    const { ratio } = this.governor.detail;
+    if (ratio === this.renderer.pixelRatio) return;
+    this.renderer.setPixelRatio(ratio);
+    this.resize();
   }
 
   dispose() {

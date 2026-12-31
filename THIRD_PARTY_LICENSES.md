@@ -1,6 +1,6 @@
 # Licencias de terceros
 
-Todo es gratuito. No hay modelos de coches, logotipos ni sonidos descargados: carrocerías, iconos y audio se generan por código en este repositorio.
+Todo es gratuito. No hay modelos de coches ni logotipos descargados: carrocerías e iconos se generan por código en este repositorio.
 
 ## Datos geográficos
 
@@ -13,6 +13,20 @@ Todo es gratuito. No hay modelos de coches, logotipos ni sonidos descargados: ca
 ## Materiales, plantas y cielos
 
 Poly Haven (https://polyhaven.com), CC0 1.0, reducidos y combinados en `public/materiales/`: tarred_gravel, asphalt_04, rock_face_03, rocks_ground_02, forrest_ground_01, brown_mud_rocks_01, rock_wall_13, pine_bark, clay_roof_tiles_02, namaqualand_boulders_01, pine_sapling_small, searsia_lucida, grass_medium_01, grass_medium_02, sunflowers_puresky, overcast_soil_puresky.
+
+## Sonido y voz
+
+Grabaciones de Freesound (https://freesound.org), todas CC0 1.0, cortadas y convertidas en bucles con `tools/sonido/motor.py` → `public/sonidos/`:
+
+| Id | Autor | Uso |
+|---|---|---|
+| 141459 | escortmarius | Motor atmosférico y ralentí (Ford Escort Mk3) |
+| 141240 | lovretta | Motor turbo a fondo y retención (Renault 19) |
+| 71739 | audible-edge | Derrape sobre asfalto |
+| 521272 | leo153 | Rodar sobre grava |
+| 697837 | conicity | Golpe del cambio (Lotus Elise) |
+
+Voz del copiloto: modelo `es_ES-davefx-medium` de Piper (https://huggingface.co/rhasspy/piper-voices), datos CC0; frases generadas con `tools/sonido/voz.py`. Piper no se distribuye con el juego.
 
 ## Programas
 

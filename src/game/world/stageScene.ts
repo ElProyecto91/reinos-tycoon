@@ -33,7 +33,7 @@ export async function loadStageAssets(id: string, fondo: StageMeta['fondo'], con
     image(stageUrl('islas', `${fondo.isla}.jpg`)),
     fetchBuffer(stageUrl('islas', `${fondo.isla}.bin`)),
     fondo.lejos ? fetchBuffer(stageUrl('islas', `${fondo.lejos}.bin`)) : null,
-    loadLibrary(condition === 'mojado' ? 'cielo_mojado' : 'cielo_seco', quality.name === 'bajo' ? 2 : quality.name === 'medio' ? 4 : 8),
+    loadLibrary(condition === 'mojado' ? 'cielo_mojado' : 'cielo_seco', quality.name === 'bajo' ? 4 : 8),
   ]);
   return { satellite, islandTexture, isla: new Int16Array(isla), lejos: lejos && new Int16Array(lejos), lib };
 }
@@ -45,7 +45,8 @@ export interface StageScene {
   group: THREE.Group;
   backdrop: Backdrop;
   atmosphere: Atmosphere;
-  update(camera: THREE.Vector3, time: number): void;
+  /** `reach`: fracción del alcance normal del decorado. */
+  update(camera: THREE.Vector3, time: number, reach?: number): void;
   dispose(): void;
 }
 
@@ -60,8 +61,7 @@ export function buildStageScene(data: StageData, assets: StageAssets, quality: Q
   const sectors: Sector[] = [
     ...buildGround(data, ground, quality, keep),
     ...buildRoad(data, assets.lib, quality, condition, keep),
-    ...structures.sectors,
-    ...buildVegetation(data.props, assets.lib, quality, gl, keep),
+    ...[...structures.sectors, ...buildVegetation(data.props, assets.lib, quality, gl, keep)].map((s) => ({ ...s, scenery: true })),
   ];
   for (const s of sectors) {
     group.add(s.near);
@@ -79,13 +79,13 @@ export function buildStageScene(data: StageData, assets: StageAssets, quality: Q
     group,
     backdrop,
     atmosphere: atm,
-    update(camera, time) {
+    update(camera, time, reach = 1) {
       windTime.value = time;
       const d = quality.drawDistance;
       for (const s of sectors) {
         const dist = Math.hypot(s.x - camera.x, s.z - camera.z) - s.r;
-        const visible = dist < d * s.reach;
-        const close = dist < (s.detail ?? detail);
+        const visible = dist < d * s.reach * (s.scenery ? reach : 1);
+        const close = dist < (s.detail ?? detail * reach);
         s.near.visible = visible && (!s.far || close);
         if (s.far) s.far.visible = visible && !close;
       }

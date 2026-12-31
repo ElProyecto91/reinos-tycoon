@@ -37,4 +37,9 @@ export function ribbon(
   return { positions, indices: new Uint32Array(indices), uvs };
 }
 
-export const driveRibbon = (t: Track) => ribbon(t, (h) => -(h + SHOULDER), (h) => h + SHOULDER, 0.0);
+/** Calzada y sus dos bordes: rampas que se meten bajo el terreno, para subir y bajar sin tropezar. */
+export const driveRibbons = (t: Track) => [
+  ribbon(t, (h) => -(h + SHOULDER), (h) => h + SHOULDER, 0),
+  ribbon(t, (h) => -(h + SHOULDER + 2.4), (h) => -(h + SHOULDER), -0.6, 0),
+  ribbon(t, (h) => h + SHOULDER, (h) => h + SHOULDER + 2.4, 0, -0.6),
+];

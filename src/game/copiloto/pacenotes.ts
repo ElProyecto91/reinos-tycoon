@@ -59,8 +59,6 @@ export function buildPaceNotes(track: Track): PaceNote[] {
   return notes.sort((a, b) => a.s - b.s);
 }
 
-export const noteSpeech = (n: PaceNote) => [n.text, ...n.warnings].join(', ');
-
 /** Entrega cada nota una sola vez, con antelación proporcional a la velocidad. */
 export class Copilot {
   private next = 0;

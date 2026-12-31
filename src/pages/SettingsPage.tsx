@@ -18,8 +18,10 @@ export default function SettingsPage() {
           <Toggle label="Coche fantasma (tu mejor tiempo)" value={s.ghost} onChange={(ghost) => s.set({ ghost })} />
         </Panel>
         <Panel>
-          <label className="race-label mb-1 block text-sm text-white/60" htmlFor="vol">Volumen {Math.round(s.volume * 100)} %</label>
+          <label className="race-label mb-1 block text-sm text-white/60" htmlFor="vol">Volumen del juego {Math.round(s.volume * 100)} %</label>
           <input id="vol" type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} className="mb-3 w-full accent-(--color-rojo)" />
+          <label className="race-label mb-1 block text-sm text-white/60" htmlFor="vol-voz">Volumen del copiloto {Math.round(s.voiceVolume * 100)} %</label>
+          <input id="vol-voz" type="range" min={0} max={1} step={0.05} value={s.voiceVolume} onChange={(e) => s.set({ voiceVolume: Number(e.target.value) })} className="mb-3 w-full accent-(--color-rojo)" />
           <Toggle label="Silenciar todo" value={s.muted} onChange={(muted) => s.set({ muted })} />
           <Toggle label="Voz del copiloto" value={s.voice} onChange={(voice) => s.set({ voice })} />
           <Choice label="Botones táctiles" value={s.touch} options={[['auto', 'Auto'], ['si', 'Siempre'], ['no', 'Nunca']]} onChange={(touch) => s.set({ touch })} />

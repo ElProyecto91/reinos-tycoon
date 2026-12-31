@@ -1,9 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { driveRibbon } from '../stages/road';
+import { driveRibbons } from '../stages/road';
 import { buildBarriers, buildHouses, buildProps, type Barrier, type House, type Prop } from '../stages/scenery';
 import { Terrain } from '../stages/terrain';
 import { Track } from '../stages/track';
 import type { StageDef, StageFiles } from '../stages/types';
+import { OBSTACLE } from '../vehicles/vehicleSim';
 
 let ready: Promise<void> | null = null;
 export function initPhysics(): Promise<void> {
@@ -22,6 +23,7 @@ export interface StageData {
 }
 
 const cache = new Map<string, StageData>();
+const obstacles = new Map<string, Map<string, RAPIER.ColliderDesc[]>>();
 const collision = new Map<string, { positions: Float32Array; indices: Uint32Array }>();
 
 /** Geometría del tramo (se calcula una vez por sesión). */
@@ -68,30 +70,75 @@ export function buildPhysicsWorld(data: StageData): RAPIER.World {
     ground = data.terrain.collisionMesh();
     collision.set(data.id, ground);
   }
-  world.createCollider(RAPIER.ColliderDesc.trimesh(ground.positions, ground.indices).setFriction(0.6));
-  const road = driveRibbon(data.track);
-  world.createCollider(RAPIER.ColliderDesc.trimesh(road.positions, road.indices).setFriction(0.6));
+  world.createCollider(RAPIER.ColliderDesc.trimesh(ground.positions, ground.indices).setFriction(0.3));
+  for (const road of driveRibbons(data.track)) world.createCollider(RAPIER.ColliderDesc.trimesh(road.positions, road.indices).setFriction(0.3));
 
-  const yawQuat = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
   // Barreras fundidas en mallas de ~300 m: miles de cajas sueltas cuestan 4 veces más.
   for (const mesh of barrierMeshes(data.barriers)) {
-    world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices).setFriction(0.05).setRestitution(0.15));
+    world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices).setFriction(0.05).setRestitution(0.15).setCollisionGroups(OBSTACLE));
   }
-  const reachable = (x: number, z: number, r = 0) => data.track.nearest(x, z, 22 + r) !== null;
+  return world;
+}
+
+const CELL = 48;
+const cellKey = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+
+/** Casas, árboles, postes y rocas que un coche puede alcanzar, repartidos en celdas de 48 m. */
+function obstacleCells(data: StageData): Map<string, RAPIER.ColliderDesc[]> {
+  const cells = new Map<string, RAPIER.ColliderDesc[]>();
+  const put = (x: number, z: number, r: number, make: () => RAPIER.ColliderDesc) => {
+    if (data.track.nearest(x, z, 36 + r) === null) return;
+    // Lo que ocupa varias celdas se apunta en todas: así nunca falta al acercarse.
+    const seen = new Set<string>();
+    for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r], [0, 0]]) seen.add(cellKey(x + a, z + b));
+    const desc = make().setCollisionGroups(OBSTACLE);
+    for (const key of seen) {
+      const list = cells.get(key);
+      if (list) list.push(desc);
+      else cells.set(key, [desc]);
+    }
+  };
   for (const h of data.houses) {
-    if (!reachable(h.x, h.z, Math.hypot(h.w, h.d) / 2)) continue;
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(h.w / 2, h.h / 2 + 0.5, h.d / 2)
-        .setTranslation(h.x, h.y + h.h / 2 - 0.5, h.z)
-        .setRotation(yawQuat(h.rot)),
-    );
+    put(h.x, h.z, Math.hypot(h.w, h.d) / 2, () => RAPIER.ColliderDesc.cuboid(h.w / 2, h.h / 2 + 0.5, h.d / 2)
+      .setTranslation(h.x, h.y + h.h / 2 - 0.5, h.z)
+      .setRotation({ x: 0, y: Math.sin(h.rot / 2), z: 0, w: Math.cos(h.rot / 2) }));
   }
   for (const p of data.props) {
     if (p.kind === 'pino' || p.kind === 'laurel' || p.kind === 'palmera' || p.kind === 'poste') {
-      if (reachable(p.x, p.z)) world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.24 * p.scale).setTranslation(p.x, p.y + 2, p.z));
-    } else if (p.kind === 'roca' && reachable(p.x, p.z)) {
-      world.createCollider(RAPIER.ColliderDesc.ball(0.8 * p.scale).setTranslation(p.x, p.y + 0.2, p.z));
-    }
+      put(p.x, p.z, 0, () => RAPIER.ColliderDesc.cylinder(2, 0.24 * p.scale).setTranslation(p.x, p.y + 2, p.z));
+    } else if (p.kind === 'roca') put(p.x, p.z, 0, () => RAPIER.ColliderDesc.ball(0.8 * p.scale).setTranslation(p.x, p.y + 0.2, p.z));
   }
-  return world;
+  return cells;
+}
+
+/**
+ * Obstáculos vivos solo alrededor del coche. Cada cuerpo de choque cuesta en cada paso
+ * aunque esté a kilómetros: con todo el tramo cargado, la física iba diez veces más lenta.
+ */
+export class Obstacles {
+  private readonly cells: Map<string, RAPIER.ColliderDesc[]>;
+  private live = new Map<RAPIER.ColliderDesc, RAPIER.Collider>();
+  private at = '';
+
+  constructor(private readonly world: RAPIER.World, data: StageData) {
+    let cells = obstacles.get(data.id);
+    if (!cells) obstacles.set(data.id, (cells = obstacleCells(data)));
+    this.cells = cells;
+  }
+
+  update(x: number, z: number) {
+    const key = cellKey(x, z);
+    if (key === this.at) return;
+    this.at = key;
+    const next = new Map<RAPIER.ColliderDesc, RAPIER.Collider>();
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        for (const desc of this.cells.get(cellKey(x + i * CELL, z + j * CELL)) ?? []) {
+          if (!next.has(desc)) next.set(desc, this.live.get(desc) ?? this.world.createCollider(desc));
+        }
+      }
+    }
+    for (const [desc, c] of this.live) if (!next.has(desc)) this.world.removeCollider(c, false);
+    this.live = next;
+  }
 }

@@ -20,6 +20,11 @@ export const WHEEL_RADIUS = 0.32;
 export const WHEEL_OUT = 0.98;
 const REST = 0.34;
 const G = 9.81;
+/** Muros, casas, árboles y rocas: chocan con la carrocería, pero las ruedas no se apoyan en ellos. */
+export const OBSTACLE = 0x0002ffff;
+const GROUND_ONLY = 0xffff0001;
+/** El rayo de la suspensión nace por encima del anclaje: si el coche entra en el suelo, las ruedas lo sacan. */
+const RAY_LIFT = 0.9;
 
 export interface WheelState {
   /** Posición local de anclaje de la suspensión. */
@@ -102,6 +107,8 @@ export class Vehicle {
   steerLimit = 0.5;
   /** Carga del turbo (0..1). */
   boost = 0;
+  /** Segundos pidiendo gas sin moverse: a partir de ahí el coche recibe un empujón para salir. */
+  private stuck = 0;
   private clutchOpen = false;
   private prevShiftUp = false;
   private prevShiftDown = false;
@@ -127,10 +134,10 @@ export class Vehicle {
       { x: 0, y: 0, z: 0, w: 1 },
       true,
     );
-    const col = RAPIER.ColliderDesc.roundCuboid(0.76, 0.22, 1.85, 0.12)
-      .setTranslation(0, 0.18, 0)
+    const col = RAPIER.ColliderDesc.roundCuboid(0.76, 0.19, 1.85, 0.12)
+      .setTranslation(0, 0.21, 0)
       .setDensity(0)
-      .setFriction(0.25)
+      .setFriction(0.12)
       .setRestitution(0.12)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setContactForceEventThreshold(m * G * 1.5);
@@ -160,12 +167,20 @@ export class Vehicle {
     this.speed = 0;
     this.skid = 0;
     this.boost = 0;
+    this.stuck = 0;
     for (const w of this.wheels) {
       w.omega = 0;
       w.kappa = 0;
       w.compression = 0;
       w.contact = false;
     }
+  }
+
+  /** Cota del suelo bajo el centro del coche, buscándola desde `from` metros por encima. */
+  groundBelow(from: number): number | null {
+    const p = this.body.translation();
+    const hit = this.world.castRay(new RAPIER.Ray(v(p.x, p.y + from, p.z), v(0, -1, 0)), from + 8, true, undefined, GROUND_ONLY, undefined, this.body);
+    return hit && p.y + from - hit.timeOfImpact;
   }
 
   get forward(): V3 {
@@ -295,8 +310,8 @@ export class Vehicle {
     // Primera pasada: suspensión.
     const hits = this.wheels.map((w) => {
       const origin = add(pos, rotate(rot, w.local));
-      const ray = new RAPIER.Ray(origin, down);
-      const hit = this.world.castRayAndGetNormal(ray, maxToi, true, undefined, undefined, undefined, body);
+      const ray = new RAPIER.Ray(add(origin, mul(up, RAY_LIFT)), down);
+      const hit = this.world.castRayAndGetNormal(ray, maxToi + RAY_LIFT, true, undefined, GROUND_ONLY, undefined, body);
       const prev = w.compression;
       w.contact = !!hit && up.y > 0.2;
       if (!hit || !w.contact) {
@@ -304,8 +319,9 @@ export class Vehicle {
         w.load = 0;
         return null;
       }
-      w.compression = maxToi - hit.timeOfImpact;
-      const contact = add(origin, mul(down, hit.timeOfImpact));
+      const toi = hit.timeOfImpact - RAY_LIFT;
+      w.compression = maxToi - toi;
+      const contact = add(origin, mul(down, toi));
       const rate = prev === 0 ? -dot(body.velocityAtPoint(origin), up) : (w.compression - prev) / dt;
       let f = spec.spring * w.compression + spec.damper * clamp(rate, -4, 4);
       if (w.compression > REST * 0.8) f += spec.spring * 6 * (w.compression - REST * 0.8);
@@ -434,11 +450,28 @@ export class Vehicle {
     }
     this.skid = skid;
 
+    this.escape(throttle, steerAngle, fwd, up, dt, hold);
     this.aeroAndAssists(steerAngle, input.handbrake, dt, planar, up);
     if (hold) {
       const lv = body.linvel();
       body.setLinvel(v(lv.x * 0.5, lv.y, lv.z * 0.5), true);
     }
+  }
+
+  /**
+   * Ayuda para salir de cunetas y taludes: si el coche no avanza aunque se le pida,
+   * empuja en el sentido de la marcha y hacia donde apunta el volante. No actúa rodando.
+   */
+  private escape(throttle: number, steerAngle: number, fwd: V3, up: V3, dt: number, hold: boolean) {
+    const dir = this.gear === -1 ? -1 : 1;
+    const along = this.speed * dir;
+    if (hold || throttle < 0.3 || along > 4 || up.y < 0.4) this.stuck = 0;
+    else if (along < 1.2) this.stuck = Math.min(2, this.stuck + dt);
+    const k = clamp((this.stuck - 0.5) / 0.8, 0, 1) * clamp((4 - along) / 2, 0, 1);
+    if (k <= 0) return;
+    const m = this.spec.mass;
+    this.body.applyImpulse(add(mul(fwd, dir * throttle * k * m * G * 0.75 * dt), v(0, k * m * G * 0.25 * dt, 0)), true);
+    this.body.applyTorqueImpulse(mul(up, -steerAngle * dir * k * m * 6 * dt), true);
   }
 
   private aeroAndAssists(steerAngle: number, handbrake: boolean, dt: number, planar: number, up: V3) {

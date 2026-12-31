@@ -9,6 +9,8 @@ export interface Sector {
   r: number;
   /** Distancia a la que entra `far`; si falta, la de la vegetación. */
   detail?: number;
+  /** Decorado que el ajuste automático puede acortar (el suelo y la carretera, no). */
+  scenery?: boolean;
   /** Factor sobre la distancia de dibujado. */
   reach: number;
 }
