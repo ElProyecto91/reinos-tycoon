@@ -1,19 +1,18 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CARS, getCar } from '../src/data/cars';
+import { CARS } from '../src/data/cars';
 import { getStage } from '../src/data/stages';
 import { autopilot } from '../src/game/engine/autopilot';
 import { STEP } from '../src/game/engine/session';
 import { Simulation } from '../src/game/engine/simulation';
 import { buildStageData, initPhysics } from '../src/game/engine/world';
-import { surfaceProps } from '../src/game/physics/surfaces';
 import { Damage, fromPercent, hitPoint, noWear, PARTS, toPercent, type Wear } from '../src/game/vehicles/damage';
-import { NO_INPUT, Vehicle } from '../src/game/vehicles/vehicleSim';
+import { NO_INPUT } from '../src/game/vehicles/vehicleSim';
+import { bench } from './bench';
 import { readStage } from './stage-files';
 
 beforeAll(initPhysics);
 
-const wrecked: Wear = { motor: 1, direccion: 1, suspension: 1, cambio: 1 };
+const wrecked = Object.fromEntries(PARTS.map((p) => [p, 1])) as Wear;
 const crash = (d: Damage, dv: number, dir = { x: 0, z: -1 }) => {
   for (let i = 0; i < 6; i++) d.jolt({ x: (dir.x * dv) / 6, y: 0, z: (dir.z * dv) / 6, yaw: 0 });
 };
@@ -44,38 +43,22 @@ describe('daños', () => {
     expect(off.wear).toEqual(noWear());
   });
 
-  it('un golpe lateral daña la suspensión y uno trasero el cambio', () => {
+  it('un golpe lateral daña la suspensión y uno trasero la transmisión', () => {
     const side = new Damage(1);
     crash(side, 10, { x: -1, z: 0 });
-    expect(side.wear.suspension).toBeGreaterThan(0.3);
+    expect(side.wear.suspension_del).toBeGreaterThan(0.3);
     expect(side.wear.motor).toBe(0);
     const rear = new Damage(1);
     crash(rear, 10, { x: 0, z: 1 });
-    expect(rear.wear.cambio).toBeGreaterThan(0.2);
+    expect(rear.wear.transmision).toBeGreaterThan(0.2);
     expect(rear.wear.motor).toBe(0);
   });
 
   it('viaja al servidor en porcentajes y aguanta datos rotos', () => {
-    expect(fromPercent(toPercent({ motor: 0.336, direccion: 0, suspension: 2, cambio: -1 }))).toEqual({ motor: 0.34, direccion: 0, suspension: 1, cambio: 0 });
+    expect(fromPercent(toPercent({ ...noWear(), motor: 0.336, radiador: 2, transmision: -1 }))).toEqual({ ...noWear(), motor: 0.34, radiador: 1 });
     expect(fromPercent(null)).toEqual(noWear());
     expect(fromPercent({ motor: 'x' as unknown as number })).toEqual(noWear());
   });
-
-  function bench(wear: Wear) {
-    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    world.timestep = STEP;
-    world.createCollider(RAPIER.ColliderDesc.cuboid(2000, 1, 2000).setTranslation(0, -1, 0));
-    const vehicle = new Vehicle(world, getCar('toyoda-yariz-r2'), { surfaceAt: () => 'asfalto', props: (s) => surfaceProps(s, 'seco', 'asfalto') }, true, 0.6, new Damage(1, wear));
-    vehicle.place(0, 0, 0, 0);
-    const run = (input: object, seconds: number) => {
-      for (let i = 0; i < seconds / STEP; i++) {
-        vehicle.update({ ...NO_INPUT, ...input }, STEP);
-        world.step();
-      }
-    };
-    run({}, 1);
-    return { vehicle, run };
-  }
 
   it('cada daño se nota al conducir', () => {
     const speedAfter = (wear: Wear) => {
@@ -85,7 +68,7 @@ describe('daños', () => {
     };
     const fresh = speedAfter(noWear());
     expect(speedAfter({ ...noWear(), motor: 1 })).toBeLessThan(fresh * 0.9);
-    expect(speedAfter({ ...noWear(), cambio: 1 })).toBeLessThan(fresh * 0.97);
+    expect(speedAfter({ ...noWear(), transmision: 1 })).toBeLessThan(fresh * 0.97);
 
     const drifted = (wear: Wear) => {
       const b = bench(wear);
@@ -103,7 +86,71 @@ describe('daños', () => {
       while (b.vehicle.speed > 1) b.run({ brake: 1 }, STEP);
       return (b.vehicle.body.translation().z - z) / (v * v);
     };
-    expect(stop({ ...noWear(), suspension: 1 })).toBeGreaterThan(stop(noWear()) * 1.08);
+    const good = stop(noWear());
+    expect(stop({ ...noWear(), suspension_del: 1, suspension_tra: 1 })).toBeGreaterThan(good * 1.05);
+    expect(stop({ ...noWear(), frenos_del: 1, frenos_tra: 1 })).toBeGreaterThan(good * 1.3);
+    expect(stop({ ...noWear(), neumaticos: 1 })).toBeGreaterThan(good * 1.03);
+
+    const after = (wear: Wear, seconds: number) => {
+      const b = bench(wear);
+      b.run({ throttle: 1 }, seconds);
+      return b.vehicle;
+    };
+    expect(after({ ...noWear(), carroceria: 1 }, 14).speed).toBeLessThan(after(noWear(), 14).speed - 0.3);
+    // El radiador roto no se nota al salir, sino cuando el motor ya ha cogido temperatura.
+    const hot = { ...noWear(), radiador: 1 };
+    expect(after(hot, 2).damage.power).toBeGreaterThan(0.95);
+    expect(after(hot, 20).damage.power).toBeLessThan(0.75);
+  });
+
+  it('la regla de abandono para el coche según la gravedad', () => {
+    const hit = (dv: number, start = noWear(), level = 1) => {
+      const d = new Damage(level, start);
+      crash(d, dv);
+      return d;
+    };
+    // Un golpe normal nunca saca de carrera; uno brutal, sí, según la regla.
+    expect(hit(8).retire('critico')).toBeNull();
+    expect(hit(15).retire('critico')).toBe('accidente');
+    expect(hit(15).retire('roto')).toBeNull();
+    expect(hit(25).retire('roto')).toBe('accidente');
+    expect(hit(40).retire('no')).toBeNull();
+    expect(hit(40, noWear(), 0).retire('critico')).toBeNull();
+    // Y sumando golpes, por la pieza vital que se rompe; ruedas o chapa no paran el coche.
+    expect(hit(6, { ...noWear(), direccion: 0.75 }).retire('critico')).toBe('direccion');
+    expect(new Damage(1, { ...noWear(), direccion: 0.75 }).retire('critico')).toBeNull();
+    expect(new Damage(1, { ...noWear(), motor: 0.99 }).retire('roto')).toBeNull();
+    expect(new Damage(1, { ...noWear(), motor: 1 }).retire('roto')).toBe('motor');
+    expect(new Damage(1, { ...noWear(), carroceria: 1, neumaticos: 1, frenos_del: 1 }).retire('critico')).toBeNull();
+  });
+
+  it('al abandonar en un tramo real se para el reloj y el coche acaba detenido, sin llegar a meta', () => {
+    const data = buildStageData(getStage('valleseco-artenara'), readStage());
+    const sim = new Simulation({ data, car: CARS[0], condition: 'seco', tyre: 'asfalto', automatic: true, damage: 1, retire: 'critico', wear: { ...noWear(), motor: 0.7, radiador: 0.7, direccion: 0.7 } });
+    for (let i = 0; i < 120 * 60 && sim.session.phase !== 'finished'; i++) sim.step({ ...NO_INPUT, throttle: 1 });
+    const events = sim.events.map((e) => e.type);
+    expect(sim.session.retired).not.toBeNull();
+    expect(events).toContain('retire');
+    expect(events).not.toContain('finish');
+    const time = sim.session.driveTime;
+    for (let i = 0; i < 120 * 12; i++) sim.step({ ...NO_INPUT, throttle: 1 });
+    expect(sim.session.driveTime).toBe(time);
+    expect(Math.abs(sim.vehicle.speed)).toBeLessThan(1);
+    sim.reset();
+    expect(sim.session.retired).toBeNull();
+    sim.dispose();
+  });
+
+  it('gomas y frenos se gastan con el uso, sin llegar nunca a mal estado solo por eso', () => {
+    const d = new Damage(1);
+    for (let i = 0; i < 50 / STEP; i++) d.use(STEP, 1, 0.3, 0.2);
+    expect(d.wear.neumaticos).toBeGreaterThan(0.03);
+    expect(d.wear.frenos_del).toBeGreaterThan(0.03);
+    for (let i = 0; i < 3000; i++) d.use(1, 1, 1, 1);
+    expect(d.wear.neumaticos).toBeLessThanOrEqual(0.46);
+    const off = new Damage(0);
+    off.use(100, 1, 1, 1);
+    expect(off.wear).toEqual(noWear());
   });
 
   it('estrellarse de frente en un tramo real estropea el motor, y reiniciar lo deja nuevo', () => {

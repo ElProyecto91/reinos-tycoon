@@ -116,23 +116,26 @@ export function posesOf(bin: ArrayBuffer, index: Index, body: Body): { data: Uin
   return { data, width, rows };
 }
 
-export async function loadPeople(quality: Quality): Promise<PersonModel[]> {
-  const url = (file: string) => `${import.meta.env.BASE_URL}gente/${file}`;
+export const loadPeople = (quality: Quality) => loadCast('gente', castOf(quality), quality.name === 'bajo' ? 1 : 4);
+
+/** Personas de una carpeta preparada con gente.py. */
+export async function loadCast(folder: string, names: readonly string[], sharp: number): Promise<PersonModel[]> {
+  const url = (file: string) => `${import.meta.env.BASE_URL}${folder}/${file}`;
   const [index, bin] = await Promise.all([
     fetch(url('gente.json')).then((r) => r.json() as Promise<Index>),
     fetch(url('gente.bin')).then((r) => r.arrayBuffer()),
   ]);
   const loader = new THREE.TextureLoader();
-  return Promise.all(castOf(quality).map(async (name) => {
+  return Promise.all(names.map(async (name) => {
     const body = index.personas[name];
     const colour = await loader.loadAsync(url(`${name}.webp`));
     colour.colorSpace = THREE.SRGBColorSpace;
-    colour.anisotropy = quality.name === 'bajo' ? 1 : 4;
+    colour.anisotropy = sharp;
     const { data, width, rows } = posesOf(bin, index, body);
     const poses = new THREE.DataTexture(data, width, data.length / 4 / width, THREE.RGBAFormat, THREE.HalfFloatType);
     poses.minFilter = poses.magFilter = THREE.LinearFilter;
     poses.needsUpdate = true;
-    return { near: geometry(bin, body.niveles[0]), far: geometry(bin, body.niveles[1]), colour, poses, seconds: index.gestos[body.sexo].map((g) => g.segundos), rows };
+    return { near: geometry(bin, body.niveles[0]), far: geometry(bin, body.niveles[1]), colour, poses, seconds: Array.from({ length: 5 }, (_, i) => index.gestos[body.sexo][i]?.segundos ?? 1), rows };
   }));
 }
 
@@ -201,16 +204,36 @@ function patch(material: THREE.Material, person: PersonModel, lit: boolean) {
   material.customProgramCacheKey = () => `gente${lit}`;
 }
 
+/** Materiales de una persona: el que se ve y el que da sombra. */
+export function personMaterials(p: PersonModel) {
+  const lit = new THREE.MeshLambertMaterial({ map: p.colour, alphaTest: 0.45, side: THREE.DoubleSide });
+  patch(lit, p, true);
+  const shadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  patch(shadow, p, false);
+  return { lit, shadow };
+}
+
+/** Alguien suelto que repite un gesto (número de orden en gente.py), fuera del público. */
+export function person(p: PersonModel, gesture: number, phase: number) {
+  const { lit, shadow } = personMaterials(p);
+  const geo = p.near.clone();
+  geo.setAttribute('act', new THREE.InstancedBufferAttribute(new Float32Array([gesture, gesture, phase, 0]), 4));
+  geo.setAttribute('cloth', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+  const mesh = new THREE.InstancedMesh(geo, lit, 1);
+  mesh.setMatrixAt(0, new THREE.Matrix4());
+  mesh.customDepthMaterial = shadow;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  return { mesh, dispose: () => { mesh.dispose(); geo.dispose(); lit.dispose(); shadow.dispose(); } };
+}
+
 export function buildCrowd(props: Prop[], people: PersonModel[], quality: Quality, keep: <T extends { dispose(): void }>(x: T) => T): Sector[] {
   const crowd = props.filter((p) => p.kind === 'persona');
   if (!people.length) return [];
   const rand = rng(23);
   const mats = people.map((p) => {
-    const lit = keep(new THREE.MeshLambertMaterial({ map: p.colour, alphaTest: 0.45, side: THREE.DoubleSide }));
-    patch(lit, p, true);
-    const shadow = keep(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }));
-    patch(shadow, p, false);
-    return { lit, shadow };
+    const { lit, shadow } = personMaterials(p);
+    return { lit: keep(lit), shadow: keep(shadow) };
   });
   const sectors: Sector[] = [];
   for (const items of bySector(crowd, 60).values()) {

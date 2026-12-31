@@ -50,9 +50,15 @@ En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coc
 
 **Coches equilibrados.** Con el mismo conductor (el piloto automático) los siete tardan lo mismo en seco (menos del 1 %) y difieren menos del 4 % en mojado con neumático de lluvia; lo comprueba `tests/balance.test.ts`.
 
-**Daños mecánicos** (no, leves o reales). Los golpes gastan motor, dirección, suspensión y cambio, y cada parte empeora la conducción. En los campeonatos los fija quien lo crea, pasan de un tramo al siguiente y se reparan en el parque de asistencia, con 20 minutos por tramo.
+**Daños mecánicos** (no, leves o reales). Los golpes, el calor y el uso gastan diez piezas, y cada una empeora la conducción a su manera. En los campeonatos los fija quien lo crea, pasan de un tramo al siguiente y se reparan en el parque de asistencia, con 20 minutos por tramo.
 
 **Cámaras.** Cercana, media, lejana, capó, interior, parachoques y rueda. Desde dentro, las pantallas del salpicadero marcan la marcha, la velocidad y los kilómetros reales.
+
+**Velocidad.** Al correr, la cámara baja y abre el objetivo, los bordes se barren (calidad alta), el polvo y los hitos pasan rápido y cada árbol, poste o muro corta el aire por su lado. No cambia la física ni los tiempos. Se quita en Ajustes.
+
+**Daños en directo.** Una silueta del coche muestra las diez piezas mientras se corre. En las ligas se puede elegir que un accidente fuerte o una avería obliguen a abandonar.
+
+**Ligas.** Un tramo corto distinto cada día, tres intentos por piloto, taller en tiempo real, premios, mejoras y votación para adelantar la jornada. Reglas, límites y pruebas en [docs/ligas.md](docs/ligas.md).
 
 **Portada.** Enseña el coche marcado como favorito en el garaje o, si no hay, el último elegido o usado en un campeonato.
 

@@ -56,7 +56,7 @@ export class Rain {
       fragmentShader: /* glsl */ `
         varying vec4 vInk; varying vec2 vAt;
         void main(){
-          gl_FragColor = vec4(vInk.rgb, vInk.a * (1.0 - vAt.x * vAt.x) * smoothstep(0.0, 0.2, vAt.y) * smoothstep(1.0, 0.7, vAt.y));
+          gl_FragColor = vec4(vInk.rgb, vInk.a * max(0.0, 1.0 - vAt.x * vAt.x) * smoothstep(0.0, 0.2, vAt.y) * smoothstep(1.0, 0.7, vAt.y));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

@@ -1,8 +1,8 @@
 import type { Track } from '../stages/track';
+import type { RetireCause } from '../vehicles/damage';
 
 export const STEP = 1 / 120;
 export const COUNTDOWN = 3;
-export const CHECKPOINT_EVERY = 1000;
 export const PENALTY_RECOVER = 10;
 export const PENALTY_CUT = 5;
 
@@ -44,10 +44,12 @@ export class RaceSession {
   readonly checkpoints: number[] = [];
   s: number;
   result: RaceResult | null = null;
+  /** El coche se quedó en el tramo: por qué. */
+  retired: RetireCause | null = null;
 
   constructor(private readonly track: Track) {
     this.s = track.startS - 3;
-    for (let s = track.startS + CHECKPOINT_EVERY; s < track.finishS - 100; s += CHECKPOINT_EVERY) this.checkpoints.push(s);
+    for (let s = track.startS + track.sector; s < track.finishS - 100; s += track.sector) this.checkpoints.push(s);
   }
 
   /** El tiempo se cuenta en pasos de física: es independiente de los FPS y se detiene en pausa. */
@@ -68,6 +70,18 @@ export class RaceSession {
     this.penalties.push({ reason, seconds, s: Math.round(this.s) });
   }
 
+  /** Abandono por avería o accidente: el cronómetro se para sin tiempo oficial. */
+  retire(cause: RetireCause) {
+    if (this.phase !== 'running') return;
+    this.phase = 'finished';
+    this.retired = cause;
+    this.result = this.summary([...this.splits]);
+  }
+
+  private summary(splits: number[]): RaceResult {
+    return { driveTime: this.driveTime, penalties: [...this.penalties], total: this.driveTime + this.penaltyTime, splits, telemetry: { ...this.telemetry } };
+  }
+
   /** Avanza un paso. `s` es la posición actual del coche en el tramo. */
   step(s: number) {
     if (this.phase === 'countdown') {
@@ -86,13 +100,7 @@ export class RaceSession {
     if (next !== undefined && s >= next) this.splits.push(this.driveTime);
     if (s >= this.track.finishS && this.splits.length === this.checkpoints.length) {
       this.phase = 'finished';
-      this.result = {
-        driveTime: this.driveTime,
-        penalties: [...this.penalties],
-        total: this.driveTime + this.penaltyTime,
-        splits: [...this.splits, this.driveTime],
-        telemetry: { ...this.telemetry },
-      };
+      this.result = this.summary([...this.splits, this.driveTime]);
     }
   }
 }

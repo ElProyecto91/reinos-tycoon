@@ -1,0 +1,45 @@
+# Ligas: plan, reglas y límites
+
+## Auditoría previa
+
+Ya había salas privadas, campeonatos por tramos con intentos, daños de cuatro piezas, asistencia, fantasmas y podio. Todo eso sigue igual. Faltaba el formato diario: tramos cortos, calendario automático, taller en tiempo real, créditos, mejoras y votación. Las ligas son un modo aparte (`league_*` en la base de datos) que comparte coches, físicas, pantalla de carrera y cola de envío.
+
+| Fase | Qué | Dónde |
+| --- | --- | --- |
+| 1 | 55 tramos de 730 a 1.320 m recortados de los existentes; el piloto automático tarda de 49 a 51 s | `scripts/sprints.mjs`, `src/game/stages/cut.ts` |
+| 2 | Diez piezas con daño y ocho mejoras que cambian la física | `src/game/vehicles/damage.ts`, `src/data/cars/upgrades.ts` |
+| 3 | Esquema, permisos y funciones | `supabase/migrations/202612310002*` a `…0004*` |
+| 4 | Panel, garaje 3D, taller, premios, calendario y votación | `src/pages/online/League*.tsx` |
+
+## Reglas
+
+- **Día.** De medianoche a medianoche en `Europe/Madrid` (en Canarias, de 23:00 a 23:00), con sus cambios de hora. Si alguien salió en los últimos 15 minutos, el cierre lo espera hasta 5.
+- **Intentos.** Tres por persona y día, con el mismo coche y el mismo estado de partida. Cuenta el mejor. Recargar en carrera gasta el intento. Uno a medias espera su tiempo hasta el cierre, por si se corrió sin cobertura; su piloto puede darlo por perdido antes.
+- **Daños.** Al acabar los tres intentos, o al cerrar el día, se aplican solo los de la mejor vuelta. Sin vuelta válida no hay daños.
+- **Abandono.** Lo elige quien crea la liga: nunca, solo si algo se rompe del todo, o con daños críticos. Se mira en motor, transmisión, suspensión, dirección y radiador, y también en la fuerza del golpe: un choque de unos 70 o 45 km/h para el coche él solo. El intento queda gastado y sin tiempo, y sus daños no pasan al coche, porque solo cuentan los de la mejor vuelta. Un coche que ya pasa del límite no toma la salida hasta repararse.
+- **Taller.** Gratis y en tiempo real: hasta 30 %, 5 min; hasta 50 %, 15; hasta 62 %, 30; hasta 75 %, 45; más, 60. Varias piezas van en paralelo y manda la más lenta. El coche no corre mientras tanto.
+- **Premios.** 500, 350, 250, 150 y 100 créditos, y 25 por completar tres intentos con tiempo. A igualdad desempatan el segundo y el tercer intento. Si sigue el empate, se suman los premios de los puestos ocupados y se reparten a partes iguales, sin decimales.
+- **Mejoras.** Tres niveles de 100, 250 y 500 créditos. Cada coche admite dos niveles al empezar y uno más cada dos jornadas, hasta diez, sea cual sea el saldo. Todas las mejoras juntas ganan alrededor del 1,6 % del tiempo: unas 0,75 s por tramo.
+- **Votación.** Se abre cuando todos los participantes del día han gastado sus intentos. Un voto por persona, que se puede cambiar. Hace falta unanimidad. La jornada siguiente se abre antes, pero conserva su fecha de cierre: adelantar nunca le quita tiempo a nadie.
+- **Inactivos.** Los marca quien administra y vale desde la jornada siguiente, así que no sirve para fabricar una unanimidad.
+
+Premios, puntos, minutos, topes, coches por piloto, daños, abandono y lluvia se eligen al crear la liga y no cambian después.
+
+## Cómo se protege
+
+- Las tablas solo se leen, y solo desde la sala; el garaje y el saldo, solo los propios. Todo cambio pasa por una función que comprueba quién llama.
+- Cada función bloquea la fila de la liga: dos peticiones a la vez se atienden una detrás de otra.
+- No hay tareas programadas. `app.league_tick` pone la liga al día en cada consulta, con el reloj del servidor. Un taller que acabó o un día que cerró con el juego cerrado quedan registrados a su hora.
+- El saldo es la suma de los movimientos, y una clave única impide pagar o cobrar dos veces.
+
+**Lo que no se puede garantizar.** La carrera se simula en el dispositivo. El servidor comprueba que los parciales cuadren, que haya pasado el tiempo real necesario, que no se supere la punta del coche y que nada salga reparado del tramo y que nadie llegue a meta con daños que obligaban a abandonar; lo raro queda «en revisión» para quien administra. Un cliente modificado con cuidado puede enviar un tiempo falso creíble. No es una protección antitrampas completa.
+
+## Cuotas gratuitas
+
+Una liga de 50 personas y 60 días guarda como mucho 9.000 intentos de alrededor de 1 KB. El panel consulta al abrirse y de vez en cuando mientras está a la vista. Supabase Free pausa el proyecto tras 7 días sin actividad; con una liga en marcha no debería ocurrir.
+
+## Pruebas
+
+- `npm run test:db`: reglas, permisos, reloj adelantado, cambio de hora y peticiones simultáneas (`supabase/tests/40_ligas.sql` y `run.sh`).
+- `npm test`: daños, mejoras medidas en la simulación, cifras del garaje y coincidencia entre el juego y la base de datos.
+- `tests/e2e/liga.mjs`: la aplicación entera en el navegador contra PostgreSQL y PostgREST locales con las migraciones reales. La cabecera explica cómo lanzarla.

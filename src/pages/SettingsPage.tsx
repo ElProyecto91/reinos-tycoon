@@ -14,7 +14,7 @@ export default function SettingsPage() {
           <Choice label="Calidad gráfica" value={s.quality} options={[['auto', 'Auto'], ['bajo', 'Bajo'], ['medio', 'Medio'], ['alto', 'Alto']]} onChange={(quality) => s.set({ quality })} />
           <Choice label="Límite de FPS" value={s.fpsCap} options={[[0, 'Sin límite'], [60, '60'], [30, '30']]} onChange={(fpsCap) => s.set({ fpsCap })} />
           <Choice label="Cámara" value={s.camera} options={CAMERA_MODES.map((m) => [m, m])} onChange={(camera) => s.set({ camera })} />
-          <Toggle label="Vibración de cámara" value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
+          <Toggle label="Vibración y efectos de velocidad (quítalo si te mareas)" value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
           <Toggle label="Coche fantasma (tu mejor tiempo)" value={s.ghost} onChange={(ghost) => s.set({ ghost })} />
         </Panel>
         <Panel>

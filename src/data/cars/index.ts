@@ -36,6 +36,8 @@ export interface CarSpec {
   weightFront: number;
   /** Ángulo máximo de dirección a baja velocidad (rad). */
   steerMax: number;
+  /** Retoques que solo dan las mejoras de liga: tiempo de cambio, carga del turbo, rapidez de volante (factores), tacto del freno (0-1) y apoyo aerodinámico. */
+  tune?: { shift?: number; boost?: number; steer?: number; bite?: number; downforce?: number };
   /** Carrocería (ver game/vehicles/body/models). */
   body: BodyId;
 }

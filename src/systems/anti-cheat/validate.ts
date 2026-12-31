@@ -47,5 +47,7 @@ export const FLAG_LABELS: Record<string, string> = {
   reloj_acelerado: 'Reloj acelerado',
   pausas: 'Carrera con pausas',
   danos_incoherentes: 'El estado del coche no cuadra con el de la salida',
+  tiempo_sospechoso: 'Mucho más rápido de lo que se espera en este tramo',
+  averiado: 'Las reglas de la liga no dejaban seguir con esos daños',
   envio_tardio: 'Enviado mucho después de correr (corte de red o intento repetido)',
 };

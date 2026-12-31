@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { getCar, type CarSpec } from '../../data/cars';
+import { upgraded } from '../../data/cars/upgrades';
 import { getStage } from '../../data/stages';
 import { useHud, initialHud } from '../../stores/hud';
 import { ASSIST, crewLook, useSettings, type Settings } from '../../stores/settings';
-import { validateResult } from '../../systems/anti-cheat/validate';
+import { validateResult, type Validation } from '../../systems/anti-cheat/validate';
 import { recordAttempt } from '../../systems/persistence/record';
 import { storage, type Ghost } from '../../systems/persistence/storage';
 import { markOfficialStarted, setOfficial, type OfficialAttempt } from '../../systems/online/official';
@@ -11,7 +12,8 @@ import { useOnline } from '../../systems/online/session';
 import { syncPending } from '../../systems/online/sync';
 import { AudioEngine } from '../audio/audioEngine';
 import { CrowdVoices } from '../audio/crowdVoices';
-import { ChaseCamera, CAMERA_NAMES } from '../cameras/chaseCamera';
+import { Passing } from '../audio/passing';
+import { ChaseCamera, CAMERA_NAMES, rush } from '../cameras/chaseCamera';
 import { InputManager, type Action } from '../controls/input';
 import { buildPaceNotes, Copilot } from '../copiloto/pacenotes';
 import { notePhrases } from '../copiloto/phrases';
@@ -19,7 +21,7 @@ import { CopilotVoice } from '../copiloto/voice';
 import { Director, REPLAY_CAMERAS, type ReplayCamera } from '../cameras/director';
 import { pack, unpack } from '../replay/pack';
 import { ReplayPath } from '../replay/path';
-import { fetchStageFiles } from '../stages/files';
+import { loadStage } from '../stages/files';
 import type { Condition } from '../physics/surfaces';
 import type { Hour } from '../world/hours';
 import { environmentMap } from '../world/sky';
@@ -29,10 +31,11 @@ import { plantsIn } from '../world/vegetation';
 import { buildStageScene, loadStageAssets, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
 import { Headlights } from '../vehicles/headlights';
-import { DAMAGE, fromPercent, PART_NAMES, STAGE_NAMES, wearStage, toPercent, type Wear } from '../vehicles/damage';
-import { createCarMesh, type CarLook, type CarMesh } from '../vehicles/carModel';
+import { DAMAGE, fromPercent, PART_NAMES, STAGE_NAMES, wearStage, toPercent, type RetireCause, type Wear } from '../vehicles/damage';
+import { createCarMesh, showWear, type CarLook, type CarMesh } from '../vehicles/carModel';
 import { autopilot } from './autopilot';
 import { Effects } from './effects';
+import { Motes } from './motes';
 import { Rain } from './rain';
 import { SceneRenderer } from './renderer';
 import { Governor } from './governor';
@@ -94,6 +97,8 @@ export class Game {
   private effects!: Effects;
   private assets!: StageAssets;
   private clock = 0;
+  private motes: Motes | null = null;
+  private passing!: Passing;
   private spectators: { x: number; z: number }[] = [];
   private raf = 0;
   private last = 0;
@@ -134,8 +139,8 @@ export class Game {
     const s = this.settings;
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
     const def = getStage(this.options.stageId);
-    const files = cachedStage(def.id)?.track.files ?? (await fetchStageFiles(def.id));
-    const assets = await loadStageAssets(def.id, files.meta.fondo, s.condition, s.hour, this.quality);
+    const files = cachedStage(def.id)?.track.files ?? (await loadStage(def));
+    const assets = await loadStageAssets(def.base ?? def.id, files.meta.fondo, s.condition, s.hour, this.quality);
     if (this.disposed) return;
     this.assets = assets;
     // Deja que se pinte el aviso de carga antes de generar el mundo.
@@ -144,12 +149,13 @@ export class Game {
     this.data = cachedStage(def.id) ?? buildStageData(def, files);
     assets.plants = await loadPlants(plantsIn(this.data.props), this.quality);
     if (this.disposed) return;
+    this.passing = new Passing(this.data);
     this.spectators = this.data.props.filter((p) => p.kind === 'persona');
     this.renderer = new SceneRenderer(this.canvas, this.quality);
     const max = this.renderer.pixelRatio;
     this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
-    this.carSpec = getCar(s.carId);
-    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist], damage: DAMAGE[s.damage], wear: this.startWear() });
+    this.carSpec = upgraded(getCar(s.carId), official?.upgrades);
+    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : ASSIST[s.assist], damage: DAMAGE[s.damage], wear: this.startWear(), retire: this.options.official?.retire });
     const rival = replay || this.options.demo ? null : storage.rival(def.id, s.condition);
     const ghost = rival?.ghost ?? (s.ghost && !replay && !this.options.demo ? storage.ghost(def.id, s.condition) : null);
     const run = ghost && (await unpack(ghost.replay).catch(() => ''));
@@ -262,15 +268,11 @@ export class Game {
 
   /** Abolladuras con las que ya sale el coche. */
   private showWear() {
-    const w = this.sim.vehicle.damage.wear;
-    if (w.motor > 0.08) this.car.dent(0.25, 2, 0, -1, w.motor * 0.2);
-    if (w.direccion > 0.08) this.car.dent(-0.7, 1.9, 0.2, -0.98, w.direccion * 0.2);
-    if (w.suspension > 0.08) this.car.dent(0.85, -0.3, -1, 0, w.suspension * 0.14);
-    if (w.cambio > 0.08) this.car.dent(0.3, -2, 0, 1, w.cambio * 0.16);
+    showWear(this.car, this.sim.vehicle.damage.wear);
   }
 
   private look() {
-    return this.options.replay?.look ?? crewLook(this.settings, this.carSpec.id);
+    return this.options.replay?.look ?? { ...crewLook(this.settings, this.carSpec.id), extras: this.options.official?.extras };
   }
 
   private newCar() {
@@ -321,6 +323,9 @@ export class Game {
     if (s.condition === 'mojado') {
       this.rain = new Rain({ bajo: 1200, medio: 2600, alto: 4500 }[this.quality.name], atm.night, new THREE.Color('#c3ccd6').multiplyScalar(s.hour === 'tarde' ? 0.55 : 1));
       this.effectScene.add(this.rain.mesh);
+    } else if (s.cameraShake) {
+      this.motes = new Motes({ bajo: 140, medio: 260, alto: 420 }[this.quality.name], atm.night, new THREE.Color('#fff4dc').multiplyScalar(s.hour === 'tarde' ? 0.7 : 1));
+      this.effectScene.add(this.motes.mesh);
     }
   }
 
@@ -440,34 +445,37 @@ export class Game {
       } else if (e.type === 'split') {
         this.say(`Parcial ${e.index + 1}`, 2);
       } else if (e.type === 'finish') this.finish();
+      else if (e.type === 'retire') this.finish(e.cause);
     }
   }
 
-  private finish() {
+  private finish(retired?: RetireCause) {
     const r = this.sim.session.result!;
     const s = this.settings;
     const stageId = this.options.stageId;
     const track = this.data.track;
-    const check = validateResult(r, this.carSpec, track.finishS - track.startS, this.sim.session.checkpoints.length + 1);
+    const check: Validation = retired ? { status: 'no_valido', flags: [] } : validateResult(r, this.carSpec, track.finishS - track.startS, this.sim.session.checkpoints.length + 1);
     const demo = !!this.options.demo;
     const { official } = this.options;
     const me = useOnline.getState();
     const online = official
-      ? { userId: official.userId, groupId: official.groupId, attemptId: official.attemptId }
+      ? { userId: official.userId, groupId: official.groupId, attemptId: official.attemptId, ...(official.league && { league: official.league }) }
       : me.status === 'dentro' && me.groupId ? { userId: me.userId, groupId: me.groupId } : undefined;
     const recorded = this.sim.recorder.encode();
     const outcome = recordAttempt(storage, r, check, {
-      player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online, ...(this.sim.config.damage && { wear: toPercent(this.sim.vehicle.damage.wear) }),
+      player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online, ...(retired && { retired }), ...(this.sim.config.damage && { wear: toPercent(this.sim.vehicle.damage.wear) }),
     }, recorded, demo);
-    this.audio.beep(true);
-    this.voice.say(['Meta']);
+    if (!retired) {
+      this.audio.beep(true);
+      this.voice.say(['Meta']);
+    }
     this.arrival = { time: 0, result: { ...outcome, demo } };
     if (official) setOfficial(null);
     if (demo) return;
     const { record } = outcome;
     void pack(recorded).then((data) => {
       storage.shrinkGhost(stageId, s.condition, record.id, data);
-      if (online && record.status !== 'no_valido') storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look() });
+      if (online && !official?.league && record.status !== 'no_valido') storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look() });
       if (online) void syncPending(record);
     });
   }
@@ -501,7 +509,7 @@ export class Game {
       if (this.arrival) this.arrive(dt);
       let steps = 0;
       while (this.accumulator >= STEP && steps < MAX_STEPS) {
-        this.sim.step(this.options.demo || TEST_DRIVER ? autopilot(this.sim) : input);
+        this.sim.step(this.options.demo || (TEST_DRIVER && !input.steer) ? autopilot(this.sim) : input);
         this.syncTransforms();
         this.accumulator -= STEP;
         steps++;
@@ -558,7 +566,7 @@ export class Game {
     } else if (session.phase === 'countdown') {
       if (!this.introduced) this.director.intro(pos, quat, session.countdown);
     } else if (this.arrival) {
-      if (this.arrival.time < FINISH_SHOT) this.director.finish(pos);
+      if (this.arrival.time < FINISH_SHOT && !session.retired) this.director.finish(pos);
       else this.director.around(pos, dt);
     }
   }
@@ -601,9 +609,11 @@ export class Game {
     const reach = this.governor.detail.reach;
     this.reach += Math.min(dt * 0.08, Math.max(-dt * 0.08, reach - this.reach));
     this.stage.update(this.chase.camera.position, this.clock, this.reach);
-    this.rain?.update(this.clock, this.chase.camera.position, new THREE.Vector3(lv.x, lv.y, lv.z), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat));
+    const air = [this.clock, this.chase.camera.position, this.onBoard ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3(), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat)] as const;
+    this.rain?.update(...air);
+    this.motes?.update(...air);
     this.effects.update(frozen ? 0 : dt * (this.replay?.speed ?? 1), v, pos, quat, !frozen);
-    this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene, Math.abs(v.speed));
+    this.renderer.render(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene, this.onBoard && this.settings.cameraShake ? rush(Math.abs(v.speed) - 2) * (this.chase.inside ? 0.2 : 1) : 0);
 
     if (!this.paused) {
       const phase = this.replay ? 'running' : this.sim.session.phase;
@@ -619,7 +629,12 @@ export class Game {
       const crowd = this.crowdNear(pos);
       const { position } = this.chase.camera;
       this.audio.listen(position, this.chase.camera.getWorldDirection(new THREE.Vector3()));
-      this.crowd.update(this.clock, { phase, position: pos, velocity: new THREE.Vector3(lv.x, lv.y, lv.z), speed: Math.abs(v.speed), skid: v.skid });
+      this.crowd.update(this.clock, { phase: this.sim.session.retired ? 'running' : phase, position: pos, velocity: new THREE.Vector3(lv.x, lv.y, lv.z), speed: Math.abs(v.speed), skid: v.skid });
+      const by = this.replay ? null : this.passing.update(this.sim.session.s, pos.x, pos.z);
+      if (by) {
+        const right = new THREE.Vector3(-1, 0, 0).applyQuaternion(quat);
+        this.audio.whoosh(by.size * by.near, Math.sign((by.x - pos.x) * right.x + (by.z - pos.z) * right.z), Math.abs(v.speed));
+      }
       const gravel = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
       this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: frozen ? 0 : v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
     }
@@ -698,6 +713,7 @@ export class Game {
       remaining: Math.max(0, track.finishS - at),
       notes: r ? [] : this.copilot.upcoming(s.s).map((note) => ({ note, distance: Math.max(0, note.s - s.s) })),
       delta: r ? null : this.delta,
+      retired: r ? null : s.retired,
       wear: this.sim.config.damage && !r ? { ...v.damage.wear } : null,
       message: this.message && this.message.until > now ? this.message.text : null,
     });
@@ -737,6 +753,7 @@ export class Game {
     this.stage?.dispose();
     this.effects?.dispose();
     this.rain?.dispose();
+    this.motes?.dispose();
     this.headlights?.dispose();
     this.scene.environment?.dispose();
     this.car?.dispose();

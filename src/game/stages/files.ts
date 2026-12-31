@@ -1,4 +1,5 @@
-import type { StageFiles, StageMeta } from './types';
+import { cutFiles } from './cut';
+import type { StageDef, StageFiles, StageMeta } from './types';
 
 export function parseStageFiles(meta: StageMeta, relieve: ArrayBuffer, vegetacion: ArrayBuffer): StageFiles {
   const r = new Int16Array(relieve);
@@ -16,7 +17,13 @@ export async function fetchBuffer(url: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-export async function fetchStageFiles(id: string): Promise<StageFiles> {
+/** Datos de un tramo, entero o recortado de otro. */
+export async function loadStage(def: StageDef): Promise<StageFiles> {
+  const files = await fetchStageFiles(def.base ?? def.id);
+  return def.base ? cutFiles(files, def.from ?? 0, def.lengthM) : files;
+}
+
+async function fetchStageFiles(id: string): Promise<StageFiles> {
   const [meta, relieve, veg] = await Promise.all([
     fetch(stageUrl(id, 'tramo.json')).then((r) => {
       if (!r.ok) throw new Error(`Tramo ${id} no disponible`);

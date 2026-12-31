@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { go } from '../app/router';
-import { CarWear, WearList } from '../components/CarWear';
+import { CarWear, LiveWear, WearList } from '../components/CarWear';
 import { MiniMap } from '../components/MiniMap';
 import { NoteIcon } from '../components/NoteIcon';
 import { ReplayBar } from '../components/ReplayBar';
@@ -8,7 +8,7 @@ import { TouchControls } from '../components/TouchControls';
 import { Button } from '../components/ui';
 import { getStage } from '../data/stages';
 import { Game } from '../game/engine/game';
-import { PARTS, wearStage } from '../game/vehicles/damage';
+import { PARTS, RETIRE, RETIRE_TEXTS, wearStage } from '../game/vehicles/damage';
 import { hasWebGL } from '../game/engine/quality';
 import { useHud } from '../stores/hud';
 import { useSettings } from '../stores/settings';
@@ -100,13 +100,13 @@ function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }
 /** Qué ha pasado con el tiempo en el servidor. */
 function Upload({ id, official }: { id: string; official: boolean }) {
   const outcome = useSync((s) => s.outcomes[id]);
-  if (!outcome) return <p className="text-sm text-ambar">{official ? 'Tiempo oficial pendiente de envío' : 'Pendiente de compartir con la sala'}: se enviará en cuanto haya conexión.</p>;
+  if (!outcome) return <p className="text-sm text-ambar">{official ? 'Resultado oficial pendiente de envío' : 'Pendiente de compartir con la sala'}: se enviará en cuanto haya conexión.</p>;
   if (outcome.error) return <p className="text-sm text-rojo">El servidor no lo ha aceptado. {outcome.error}</p>;
-  const text = outcome.status === 'valido' ? 'tiempo válido' : outcome.status === 'revision' ? 'lo revisará quien administra la sala' : 'no válido';
+  const text = outcome.status === 'valido' ? 'tiempo válido' : outcome.status === 'revision' ? 'lo revisará quien administra la sala' : outcome.status === 'abandono' ? 'abandono anotado, intento gastado' : 'no válido';
   return <p className={`text-sm ${outcome.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>{official ? 'Resultado oficial recibido' : 'Compartido con la sala'}: {text}.</p>;
 }
 
-function Results({ onRestart, onReplay, championship }: { onRestart: () => void; onReplay: () => void; championship?: string }) {
+function Results({ onRestart, onReplay, home }: { onRestart: () => void; onReplay: () => void; home?: string }) {
   const { result, wear } = useHud();
   if (!result) return null;
   const { record, saved, best, demo } = result;
@@ -115,9 +115,10 @@ function Results({ onRestart, onReplay, championship }: { onRestart: () => void;
   return (
     <div className="fade-in absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/45 p-3 md:justify-start md:pl-[6vw]">
       <div className="slide-in max-h-full w-full max-w-md overflow-y-auto border-t-4 border-rojo bg-panel/95 p-5">
-        <div className="race-label text-sm text-ambar">Meta · {getStage(record.stageId).name}</div>
-        <div className="race-title tabnum text-6xl">{formatTime(record.total)}</div>
-        {best !== null && (
+        <div className="race-label text-sm text-ambar">{record.retired ? 'Fuera de carrera' : 'Meta'} · {getStage(record.stageId).name}</div>
+        <div className={`race-title tabnum text-6xl ${record.retired ? 'text-rojo' : ''}`}>{record.retired ? 'Abandono' : formatTime(record.total)}</div>
+        {record.retired && <p className="race-label text-lg">{RETIRE_TEXTS[record.retired]}</p>}
+        {!record.retired && best !== null && (
           <div className={`race-label text-lg ${record.total < best ? 'text-emerald-400' : 'text-rojo'}`}>
             {formatDelta(record.total - best)} frente a tu mejor{record.total < best ? ' · ¡récord personal!' : ''}
           </div>
@@ -127,14 +128,14 @@ function Results({ onRestart, onReplay, championship }: { onRestart: () => void;
           {record.penalties.map((p, i) => (
             <div key={i} className="flex justify-between text-rojo"><dt>{p.reason === 'recorte' ? 'Recorte' : 'Recuperación'} (km {(p.s / 1000).toFixed(1)})</dt><dd>+{p.seconds} s</dd></div>
           ))}
-          {record.splits.slice(0, -1).map((t, i) => (
+          {(record.retired ? record.splits : record.splits.slice(0, -1)).map((t, i) => (
             <div key={i} className="flex justify-between text-sm"><dt className="text-white/40">Parcial {i + 1}</dt><dd className="tabnum text-white/70">{formatTime(t)}</dd></div>
           ))}
         </dl>
         {wear && PARTS.some((p) => wearStage(wear[p]) > 0) && (
           <div className="mb-3 border border-line p-3">
-            <div className="race-label mb-1.5 text-sm text-white/60">Cómo ha llegado el coche</div>
-            <WearList wear={wear} />
+            <div className="race-label mb-1.5 text-sm text-white/60">Daños del coche</div>
+            <div className="flex items-center gap-3"><CarWear wear={wear} className="hidden h-40 shrink-0 min-[400px]:block" /><div className="min-w-0 flex-1"><WearList wear={wear} /></div></div>
           </div>
         )}
         {demo ? (
@@ -142,16 +143,16 @@ function Results({ onRestart, onReplay, championship }: { onRestart: () => void;
         ) : (
           <>
             {position > 0 && <p className="race-title text-2xl">Puesto {position} de {ranking.length} en este dispositivo</p>}
-            <p className={`text-sm ${record.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>
+            {!record.retired && <p className={`text-sm ${record.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>
               {record.status === 'valido' ? 'Resultado válido' : record.status === 'revision' ? 'Marcado para revisión' : 'Resultado no válido'}
               {record.flags.length > 0 && `: ${record.flags.map((f) => FLAG_LABELS[f] ?? f).join(', ')}`}
-            </p>
+            </p>}
             <p className="text-xs text-white/50">{saved ? 'Guardado en este dispositivo.' : 'No se ha podido guardar: el almacenamiento del navegador está lleno o bloqueado.'}</p>
           </>
         )}
-        {!demo && record.online && (championship || record.status !== 'no_valido') && <Upload id={record.id} official={!!championship} />}
+        {!demo && record.online && (home || record.status !== 'no_valido') && <Upload id={record.id} official={!!home} />}
         <div className="mt-4 flex flex-wrap gap-2">
-          {championship ? <Button onClick={() => go(`campeonato/${championship}`)}>Ver campeonato</Button> : <Button onClick={onRestart}>Repetir</Button>}
+          {home ? <Button onClick={() => go(home)}>{home.startsWith('liga') ? 'Volver a la liga' : 'Ver campeonato'}</Button> : <Button onClick={onRestart}>Repetir</Button>}
           <Button tone="ghost" onClick={onReplay}>Ver repetición</Button>
           <Button tone="ghost" onClick={() => go('clasificacion')}>Tiempos</Button>
           <Button tone="ghost" onClick={() => go('inicio')}>Menú</Button>
@@ -169,6 +170,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
     const o = wantsOfficial ? getOfficial() : null;
     return o && !o.started && o.stageId === stageId && o.userId === useOnline.getState().userId ? o : null;
   });
+  const home = official ? (official.league ? `liga/${official.league}` : `campeonato/${official.championshipId}`) : undefined;
   const blocked = wantsOfficial && !official;
   const [error, setError] = useState(() => (blocked ? 'Este intento oficial ya tomó la salida o no es de tu cuenta, así que no se puede repetir. Si fue un corte, quien administra la sala puede devolvértelo.'
     : hasWebGL() ? '' : 'Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.'));
@@ -237,7 +239,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
           )}
 
           <div className={`absolute right-3 ${touch ? 'top-20 portrait:top-48 origin-top-right scale-[0.68]' : 'bottom-4'} flex items-end gap-2`}>
-            {hud.wear && PARTS.some((p) => wearStage(hud.wear![p]) > 0) && <CarWear wear={hud.wear} className="h-24 sm:h-28" />}
+            {hud.wear && <LiveWear wear={hud.wear} limit={RETIRE[official?.retire ?? 'no']?.limit} />}
             <Gauge />
           </div>
         </div>
@@ -254,14 +256,14 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
           <Button className="w-64" onClick={() => game.current?.setPaused(false)} disabled={hud.contextLost}>Continuar</Button>
           {!official && <Button className="w-64" tone="ghost" onClick={restart}>Reiniciar tramo</Button>}
           <Button className="w-64" tone="ghost" onClick={() => { game.current?.setPaused(false); game.current?.action('recover'); }} disabled={hud.phase !== 'running'}>Volver a la carretera</Button>
-          <Button className="w-64" tone="ghost" onClick={() => { if (!official || hud.phase !== 'running' || window.confirm('Abandonar gasta este intento oficial. ¿Seguro?')) go(official ? `campeonato/${official.championshipId}` : 'inicio'); }}>Abandonar</Button>
+          <Button className="w-64" tone="ghost" onClick={() => { if (!official || hud.phase !== 'running' || window.confirm('Abandonar gasta este intento oficial. ¿Seguro?')) go(home ?? 'inicio'); }}>Abandonar</Button>
           <p className="text-xs text-white/50">Una carrera con pausas queda marcada para revisión.</p>
         </div>
       )}
 
-      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className="race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl text-ambar">Meta</div>}
+      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? 'Abandono' : 'Meta'}{hud.retired && <div className="text-3xl text-white">{RETIRE_TEXTS[hud.retired]}</div>}</div>}
       {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit="Volver a los resultados" />}
-      {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} championship={official?.championshipId} />}
+      {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} home={home} />}
     </div>
   );
 }

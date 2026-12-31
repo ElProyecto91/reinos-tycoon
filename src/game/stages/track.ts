@@ -37,6 +37,7 @@ export class Track {
   readonly length: number;
   readonly startS: number;
   readonly finishS: number;
+  readonly sector: number;
   private readonly grid = new Map<number, number[]>();
   static readonly CELL = 40;
 
@@ -102,6 +103,7 @@ export class Track {
     this.length = s[n - 1];
     this.startS = meta.runIn;
     this.finishS = meta.runIn + meta.length;
+    this.sector = meta.sector ?? 1000;
     this.findCorners();
 
     for (const p of this.samples) {

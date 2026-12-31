@@ -2,7 +2,7 @@ import type { Condition, Tyre } from '../../game/physics/surfaces';
 import type { Penalty } from '../../game/engine/session';
 import type { ResultStatus } from '../anti-cheat/validate';
 import type { Look } from '../../game/vehicles/body/types';
-import type { Wear } from '../../game/vehicles/damage';
+import type { RetireCause, Wear } from '../../game/vehicles/damage';
 import { toCsv } from '../../utils/csv';
 
 export interface KeyValue {
@@ -31,8 +31,10 @@ export interface AttemptRecord {
   flags: string[];
   /** Todavía no enviado al servidor (solo se envían los que llevan "online"). */
   pendingSync: boolean;
-  /** Cuenta y sala a las que pertenece; attemptId si es un intento oficial de campeonato. */
-  online?: { userId: string; groupId: string; attemptId?: string };
+  /** Cuenta y sala a las que pertenece; attemptId si es un intento oficial de campeonato o de liga. */
+  online?: { userId: string; groupId: string; attemptId?: string; league?: string };
+  /** No llegó a meta: qué se rompió. */
+  retired?: RetireCause;
   /** Cómo llegó el coche, en porcentajes (solo en pruebas con daños). */
   wear?: Wear;
   serverStatus?: string;

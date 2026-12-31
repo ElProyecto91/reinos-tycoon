@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
 import type { Barrier, House, Prop } from '../stages/scenery';
@@ -281,7 +282,22 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
   const red = keep(new THREE.MeshLambertMaterial({ color: '#c0170f' }));
 
   const rot = (p: Prop): [number, number] => [p.rot, 0];
-  const furniture = props.filter((p) => p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito');
+  // Hito de arista: poste blanco de un metro con franja negra y captafaro ámbar a la derecha, blanco a la izquierda.
+  // Todo en una pieza coloreada por vértices: un solo dibujado por grupo.
+  const box = (w: number, h: number, d: number, y: number, color: string, glow = 1) => {
+    const g = new THREE.BoxGeometry(w, h, d).translate(0, y, 0);
+    const c = new THREE.Color(color).multiplyScalar(glow);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+    return g;
+  };
+  const guides = ['#ffa21f', '#ffffff'].map((eye) => {
+    const parts = [box(0.12, 1.05, 0.07, 0.5, '#ece9df'), box(0.125, 0.2, 0.075, 0.84, '#15171a'), box(0.06, 0.13, 0.085, 0.84, eye, 1.8)];
+    const merged = keep(mergeGeometries(parts)!);
+    parts.forEach((g) => g.dispose());
+    return merged;
+  });
+  const guideMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const furniture = props.filter((p) => p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito' || p.kind === 'baliza');
   for (const items of bySector(furniture, 200).values()) {
     const group = new THREE.Group();
     const of = (kind: Prop['kind']) => items.filter((p) => p.kind === kind);
@@ -291,6 +307,10 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
     if (poles.length) group.add(instanced(poles, poleGeo, wood, { rot, cast: quality.shadows }), instanced(poles, arm, wood, { rot }));
     const marks = of('hito');
     if (marks.length) group.add(instanced(marks, kmPost, kmMat, { rot }), instanced(marks, kmTop, red, { rot }));
+    guides.forEach((geo, n) => {
+      const side = items.filter((p) => p.kind === 'baliza' && p.variant === n);
+      if (side.length) group.add(instanced(side, geo, guideMat, { rot }));
+    });
     sectors.push({ near: group, ...centre(items), reach: 0.7 });
   }
 

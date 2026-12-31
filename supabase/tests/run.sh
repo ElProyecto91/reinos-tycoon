@@ -46,4 +46,34 @@ if [ "$N" = 2 ] && { [ "$R1" = 0 ] && [ "$R2" != 0 ]; }; then
 else
   echo "FALLO: concurrencia (miembros=$N, salidas=$R1/$R2)"; exit 1
 fi
+
+# Ligas, a la vez: dos últimos votos (un solo avance), y dos salidas para el tercer intento (solo una).
+"${SQL[@]}" <<'SQL' >/dev/null
+select test.at('2027-05-01 10:00:00+02');
+set role authenticated;
+select test.login(501);
+select test.put('l', public.create_league(test.get('g5')::uuid, 'Liga simultánea', 5, '2027-05-01', '{"garage":1}')::text);
+select test.login(502); select public.join_league(test.get('l')::uuid, '{peugiot-208-r4}');
+select test.login(503); select public.join_league(test.get('l')::uuid, '{peugiot-208-r4}');
+select test.lap(1, 'peugiot-208-r4', 55000), test.lap(1, 'peugiot-208-r4', 55100), test.lap(1, 'peugiot-208-r4', 55200);
+select test.login(502); select test.lap(1, 'peugiot-208-r4', 55000), test.lap(1, 'peugiot-208-r4', 55100);
+SQL
+as_user() { "${SQL[@]}" -c "set role authenticated; begin; select test.login($1); $2; select pg_sleep(0.7); commit;" >/dev/null 2>&1; }
+as_user 502 "select public.league_start(test.day(1), 'peugiot-208-r4')" & P1=$!
+as_user 502 "select public.league_start(test.day(1), 'peugiot-208-r4')" & P2=$!
+wait $P1 || true; wait $P2 || true
+N=$("${SQL[@]}" -At -c "select count(*) from public.league_attempts where user_id = test.uid(502) and day_id = test.day(1)")
+[ "$N" = 3 ] && echo "ok  dos salidas simultáneas gastan un solo intento" || { echo "FALLO: salidas simultáneas ($N)"; exit 1; }
+"${SQL[@]}" <<'SQL' >/dev/null
+set role authenticated; select test.login(502); select test.pass('60 seconds');
+select public.league_submit((select id from public.league_attempts where user_id = test.uid(502) and day_id = test.day(1) and status = 'en_curso'), 55200, 0, test.parts3(55200), '{}', test.wear());
+SQL
+as_user 502 "select public.league_vote(test.day(1), true)" & P1=$!
+as_user 503 "select public.league_vote(test.day(1), true)" & P2=$!
+wait $P1 || true; wait $P2 || true
+as_user 502 "select public.league_state(test.get('l')::uuid)" & P1=$!
+as_user 503 "select public.league_vote(test.day(1), true)" & P2=$!
+wait $P1 || true; wait $P2 || true
+R=$("${SQL[@]}" -At -c "select string_agg(status, ',' order by n) || ' ' || (select count(*) from public.league_credits where league_id = test.get('l')::uuid) from public.league_days where league_id = test.get('l')::uuid")
+[ "$R" = "cerrada,abierta,pendiente,pendiente,pendiente 4" ] && echo "ok  dos votos finales simultáneos avanzan una sola jornada y pagan una vez" || { echo "FALLO: votos simultáneos ($R)"; exit 1; }
 echo "Pruebas de base de datos superadas."

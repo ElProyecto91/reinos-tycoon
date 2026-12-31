@@ -5,12 +5,35 @@ export type DamageLevel = 'no' | 'leves' | 'reales';
 export const DAMAGE: Record<DamageLevel, number> = { no: 0, leves: 0.45, reales: 1 };
 export const DAMAGE_OPTIONS: [DamageLevel, string][] = [['no', 'Sin daños'], ['leves', 'Leves'], ['reales', 'Reales']];
 
-export type Part = 'motor' | 'direccion' | 'suspension' | 'cambio';
-export const PARTS: Part[] = ['motor', 'direccion', 'suspension', 'cambio'];
-export const PART_NAMES: Record<Part, string> = { motor: 'Motor', direccion: 'Dirección', suspension: 'Suspensión', cambio: 'Cambio' };
+/** Cuándo un coche ya no puede seguir en el tramo. Lo elige quien crea la liga. */
+export type RetireRule = 'no' | 'roto' | 'critico';
+export const RETIRE_OPTIONS: [RetireRule, string][] = [['no', 'Siempre se puede seguir'], ['roto', 'Si algo se rompe del todo'], ['critico', 'Con daños críticos']];
+/** `limit`: porcentaje de daño de una pieza vital. `crash`: golpe que él solo para el coche (m/s). `app.retire_limit` repite los límites. */
+export const RETIRE: Record<RetireRule, { limit: number; crash: number } | null> = { no: null, roto: { limit: 100, crash: 19 }, critico: { limit: 76, crash: 13 } };
+
+export type Part = 'motor' | 'transmision' | 'suspension_del' | 'suspension_tra' | 'direccion' | 'frenos_del' | 'frenos_tra' | 'neumaticos' | 'radiador' | 'carroceria';
+/** También los conoce la base de datos: `app.parts()` y tests/catalog.test.ts. */
+export const PARTS: Part[] = ['motor', 'transmision', 'suspension_del', 'suspension_tra', 'direccion', 'frenos_del', 'frenos_tra', 'neumaticos', 'radiador', 'carroceria'];
+export const PART_NAMES: Record<Part, string> = {
+  motor: 'Motor', transmision: 'Transmisión', suspension_del: 'Suspensión delantera', suspension_tra: 'Suspensión trasera', direccion: 'Dirección',
+  frenos_del: 'Frenos delanteros', frenos_tra: 'Frenos traseros', neumaticos: 'Neumáticos', radiador: 'Radiador', carroceria: 'Carrocería',
+};
+/** Qué se nota al conducir con esa parte tocada. */
+export const PART_EFFECTS: Record<Part, string> = {
+  motor: 'Menos potencia y aceleración', transmision: 'Cambios lentos y pérdida de tracción', suspension_del: 'El morro agarra menos y rebota', suspension_tra: 'La trasera se va antes',
+  direccion: 'Tira hacia un lado y responde menos', frenos_del: 'Frenadas bastante más largas', frenos_tra: 'Frenadas algo más largas', neumaticos: 'Menos agarre en todo',
+  radiador: 'El motor se calienta y pierde fuerza a mitad de tramo', carroceria: 'Más resistencia al aire',
+};
+/** Sin ellas el coche no anda o no se puede guiar. */
+export const VITAL: Part[] = ['motor', 'transmision', 'suspension_del', 'suspension_tra', 'direccion', 'radiador'];
+export type RetireCause = Part | 'accidente';
+export const RETIRE_TEXTS: Partial<Record<RetireCause, string>> = {
+  motor: 'Motor roto', transmision: 'Transmisión rota', suspension_del: 'Suspensión delantera rota', suspension_tra: 'Suspensión trasera rota',
+  direccion: 'Dirección rota', radiador: 'Radiador roto', accidente: 'Accidente muy grave',
+};
 /** Desgaste de cada parte: 0 nueva … 1 destrozada. */
 export type Wear = Record<Part, number>;
-export const noWear = (): Wear => ({ motor: 0, direccion: 0, suspension: 0, cambio: 0 });
+export const noWear = (): Wear => Object.fromEntries(PARTS.map((p) => [p, 0])) as Wear;
 
 /** Porcentajes enteros, tal como viajan al servidor, y de vuelta. */
 export const toPercent = (w: Wear): Wear => Object.fromEntries(PARTS.map((p) => [p, Math.round(clamp(w[p], 0, 1) * 100)])) as Wear;
@@ -55,8 +78,8 @@ export function hitPoint(j: Jolt): Hit {
 }
 
 /**
- * Daños mecánicos. Nunca impiden acabar: el coche corre menos, tira hacia el lado
- * golpeado, agarra peor o tarda más en cambiar de marcha.
+ * Daños mecánicos: el coche corre menos, tira hacia el lado golpeado, agarra peor o
+ * tarda más en cambiar de marcha. Solo impiden acabar si la liga lo ha elegido así (`retire`).
  */
 export class Damage {
   readonly wear: Wear;
@@ -64,6 +87,8 @@ export class Damage {
   pull = 0;
   private total = 0;
   private since = 9;
+  /** Temperatura del motor por encima de la normal: 0 … 1. */
+  heat = 0;
 
   constructor(readonly level = 0, start: Wear = noWear()) {
     this.wear = { ...start };
@@ -87,29 +112,61 @@ export class Damage {
     const corner = Math.abs(at.x) / HALF_WIDTH;
     const old = { ...this.wear };
     const add = (p: Part, v: number) => { this.wear[p] = Math.min(1, this.wear[p] + v * k); };
-    add('motor', nose);
-    add('direccion', nose * (0.35 + 0.5 * corner) + side * 0.7);
-    add('suspension', side + nose * 0.45 * corner + under * 0.5);
-    add('cambio', tail * 0.8 + nose * 0.35 + under * 0.25);
+    const front = (at.z / HALF_LENGTH + 1) / 2;
+    add('motor', nose * 0.85);
+    add('radiador', nose);
+    add('direccion', nose * (0.35 + 0.5 * corner) + side * 0.8 * front);
+    add('suspension_del', side * (0.4 + 0.9 * front) + nose * 0.5 * corner + under * 0.5);
+    add('suspension_tra', side * (1.3 - 0.9 * front) + tail * 0.5 * corner + under * 0.5);
+    add('transmision', tail * 0.8 + nose * 0.35 + under * 0.25);
+    add('frenos_del', nose * 0.35 * corner + side * 0.4 * front);
+    add('frenos_tra', tail * 0.35 * corner + side * 0.4 * (1 - front));
+    add('neumaticos', side * 0.45 + under * 0.3);
+    add('carroceria', nose + tail + side);
     // Local +X es la izquierda; en el volante, la izquierda es negativa.
     if (nose + side > 0.4) this.pull = clamp(this.pull - Math.sign(at.x) * corner * k * 5, -1, 1);
     return PARTS.filter((p) => wearStage(this.wear[p]) > wearStage(old[p]));
+  }
+
+  /** Por qué el coche ya no puede seguir con esta regla, o null. */
+  retire(rule: RetireRule): RetireCause | null {
+    const r = RETIRE[rule];
+    if (!r || !this.level) return null;
+    if (this.total * this.level >= r.crash) return 'accidente';
+    return VITAL.find((p) => Math.round(this.wear[p] * 100) >= r.limit) ?? null;
   }
 
   step(dt: number) {
     this.since += dt;
   }
 
-  get power() { return 1 - 0.42 * this.wear.motor; }
+  /** Desgaste por uso: goma y pastillas se gastan aunque no se choque. Se frena solo para no arruinar los tramos largos. */
+  use(dt: number, throttle: number, brake: number, skid: number) {
+    if (!this.level) return;
+    const add = (p: Part, v: number) => { this.wear[p] += Math.max(0, 1 - this.wear[p] / 0.45) * v * dt * this.level; };
+    add('neumaticos', 0.0005 + skid * 0.004);
+    add('frenos_del', brake * 0.004);
+    add('frenos_tra', brake * 0.0025);
+    const hot = this.wear.radiador * (0.02 + 0.07 * throttle) - 0.018;
+    this.heat = clamp(this.heat + hot * dt, 0, 1);
+  }
+
+  get power() { return (1 - 0.42 * this.wear.motor) * (1 - 0.08 * this.wear.transmision) * (1 - 0.3 * this.heat); }
   get steering() { return 1 - 0.3 * this.wear.direccion; }
   /** Desvío de volante (fracción del giro disponible). */
   get drift() { return 0.2 * this.wear.direccion * this.pull; }
-  get grip() { return 1 - 0.17 * this.wear.suspension; }
-  get damping() { return 1 - 0.55 * this.wear.suspension; }
+  private spring(front: boolean) { return this.wear[front ? 'suspension_del' : 'suspension_tra']; }
+  grip(front: boolean) { return (1 - 0.11 * this.spring(front)) * (1 - 0.1 * this.wear.neumaticos); }
+  damping(front: boolean) { return 1 - 0.55 * this.spring(front); }
+  braking(front: boolean) { return 1 - 0.55 * this.wear[front ? 'frenos_del' : 'frenos_tra']; }
+  get drag() { return 1 + 0.35 * this.wear.carroceria; }
   /** Segundos de más en cada cambio de marcha. */
-  get shiftDelay() { return 0.45 * this.wear.cambio; }
+  get shiftDelay() { return 0.45 * this.wear.transmision; }
 }
 
-/** 0 bien, 1 tocado, 2 dañado, 3 muy dañado. */
-export const wearStage = (v: number) => (v < 0.08 ? 0 : v < 0.3 ? 1 : v < 0.65 ? 2 : 3);
-export const STAGE_NAMES = ['bien', 'tocado', 'dañado', 'muy dañado'];
+/** Gravedad por porcentaje: hasta 10 sin importancia, 30 leve, 50 moderado, 75 grave y, de ahí, crítico. */
+export const wearStage = (v: number) => {
+  const p = Math.round(v * 100);
+  return p <= 10 ? 0 : p <= 30 ? 1 : p <= 50 ? 2 : p <= 75 ? 3 : 4;
+};
+export const STAGE_NAMES = ['bien', 'leve', 'moderado', 'grave', 'crítico'];

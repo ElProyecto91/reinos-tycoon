@@ -1,5 +1,5 @@
 import { Component, Suspense, type ReactNode } from 'react';
-import { STAGES } from '../data/stages';
+import { SPRINTS, STAGES } from '../data/stages';
 import Home from '../pages/Home';
 import Records from '../pages/Records';
 import SettingsPage from '../pages/SettingsPage';
@@ -13,7 +13,7 @@ const Race = lazyPage(() => import('../pages/Race'));
 const Replay = lazyPage(() => import('../pages/Replay'));
 const Prep = lazyPage(() => import('../pages/Prep'));
 const OnlinePages = lazyPage(() => import('../pages/online'));
-const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato', 'podio'];
+const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato', 'podio', 'liga', 'nueva-liga'];
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -38,7 +38,7 @@ export default function App() {
   if (page === 'mapa') view = <StageMap />;
   else if (page === 'garaje') view = <Garage />;
   else if (page === 'preparacion' && playable) view = <Prep stageId={arg} />;
-  else if (page === 'carrera' && playable) view = <Race stageId={arg} official={query.has('oficial')} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
+  else if (page === 'carrera' && (playable || (query.has('oficial') && SPRINTS.some((s) => s.id === arg)))) view = <Race stageId={arg} official={query.has('oficial')} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
   else if (page === 'repeticion' && arg) view = <Replay key={arg} attempt={arg} />;
   else if (page === 'clasificacion') view = <Records />;
   else if (ONLINE.includes(page)) view = <OnlinePages page={page} arg={arg} />;

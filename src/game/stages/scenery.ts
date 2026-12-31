@@ -4,7 +4,7 @@ import { SHOULDER, type Track } from './track';
 import type { TrackSample } from './types';
 
 export type PropKind =
-  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'cardon' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'poste' | 'pancarta' | 'valla' | 'bandera';
+  | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'cardon' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'baliza' | 'poste' | 'pancarta' | 'valla' | 'bandera';
 
 export interface Prop {
   kind: PropKind;
@@ -43,6 +43,8 @@ export interface House {
 }
 
 const BARRIER_STEP = 2; // muestras
+/** Metros entre hitos de arista. */
+const BALIZA_STEP = 16;
 
 export function buildBarriers(track: Track): Barrier[] {
   const out: Barrier[] = [];
@@ -137,7 +139,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
   const put = (kind: PropKind, x: number, z: number, s: number, rot: number, scale: number, clearance: number, variant = Math.floor(rand() * 4)) => {
     const near = track.nearest(x, z, 40);
     if (near && near.dist < track.samples[near.index].width / 2 + clearance) return;
-    if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) {
+    if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && kind !== 'baliza' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) {
       // El público y sus pancartas caben pegados a las fachadas; árboles y vallas necesitan más sitio.
       if (kind !== 'persona' && kind !== 'pancarta' && kind !== 'bandera') return;
       if (houses.some((h) => {
@@ -274,6 +276,18 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
     // Un poco vuelta hacia quien llega.
     const lateral = side * (p.width / 2 + SHOULDER + 7);
     put('valla', p.x - Math.cos(p.h) * lateral, p.z + Math.sin(p.h) * lateral, p.s, inside(side, p) + side * 0.95, 1, 6, brand++ % 8);
+  }
+  // Hitos de arista: al pasar cerca y a intervalos regulares, son lo que más hace notar la velocidad.
+  const tight = (s: number) => track.corners.some((c) => c.radius <= 32 && Math.abs(c.angle) >= 65 && s > c.s0 - 4 && s < c.s1 + 4);
+  for (let s = 15; s < track.length - 10; s += BALIZA_STEP) {
+    const p = track.at(s);
+    if (p.zone === 'pueblo' || tight(s)) continue;
+    for (const side of [-1, 1]) {
+      // Donde hay caída ya está el guardarraíl.
+      if ((side > 0 ? p.right : p.left) === 'barranco' || stands.some(([at, sd, n]) => sd === side && Math.abs(at - s) < n * 2.2 + 4)) continue;
+      const lateral = side * (p.width / 2 + SHOULDER + 0.35);
+      put('baliza', p.x - Math.cos(p.h) * lateral, p.z + Math.sin(p.h) * lateral, p.s, p.h, 1, 0.8, side > 0 ? 0 : 1);
+    }
   }
   return out;
 }

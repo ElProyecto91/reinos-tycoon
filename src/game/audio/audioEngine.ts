@@ -95,8 +95,8 @@ export class AudioEngine {
   private gravel: Layer | null = null;
 
   private spool!: { gain: GainNode; band: BiquadFilterNode };
-  private wind!: GainNode;
-  private road!: GainNode;
+  private wind!: { gain: GainNode; band: BiquadFilterNode };
+  private road!: { gain: GainNode; band: BiquadFilterNode };
   private rain!: GainNode;
   private crowd: Layer | null = null;
   private crowdBus!: GainNode;
@@ -176,8 +176,8 @@ export class AudioEngine {
       return { gain, band };
     };
     this.spool = hiss('bandpass', 4000, 14);
-    this.wind = hiss('lowpass', 600, 0.3).gain;
-    this.road = hiss('lowpass', 240, 0.7).gain;
+    this.wind = hiss('lowpass', 600, 0.3);
+    this.road = hiss('lowpass', 240, 0.7);
     this.rain = hiss('highpass', 3500, 0.2).gain;
 
     await Promise.all([this.loadVoice(), this.loadSounds(ctx)].map((p) => p.catch((e: unknown) => console.warn('Sonido no disponible', e))));
@@ -295,8 +295,11 @@ export class AudioEngine {
     this.skid?.source.playbackRate.setTargetAtTime(0.86 + slide * 0.16 + roll * 0.12, t, 0.08);
     this.gravel?.gain.gain.setTargetAtTime(Math.min(1, s.gravel * (0.25 + roll) * Math.min(1, s.speed / 3)) * 0.95, t, 0.04);
     this.gravel?.source.playbackRate.setTargetAtTime(0.9 + roll * 0.7, t, 0.1);
-    this.wind.gain.setTargetAtTime(roll ** 2 * 0.2, t, 0.1);
-    this.road.gain.setTargetAtTime(roll * 0.34, t, 0.1);
+    // El aire y la rodadura no solo suben de volumen: se hacen más agudos al correr más.
+    this.wind.gain.gain.setTargetAtTime(roll ** 1.8 * 0.34, t, 0.1);
+    this.wind.band.frequency.setTargetAtTime(380 + roll * 1500, t, 0.12);
+    this.road.gain.gain.setTargetAtTime(roll * 0.4, t, 0.1);
+    this.road.band.frequency.setTargetAtTime(150 + roll * 330, t, 0.12);
     this.rain.gain.setTargetAtTime(s.wet ? 0.035 + roll * 0.09 : 0, t, 0.2);
     this.crowd?.gain.gain.setTargetAtTime(s.crowd ** 1.5 * 0.5, t, 0.15);
   }
@@ -424,6 +427,30 @@ export class AudioEngine {
     src.start(at, Math.random());
     src.stop(at + dur);
   }
+
+  /** Golpe de aire al rebasar algo pegado a la carretera, por el lado en que está (−1 izquierda, 1 derecha). */
+  whoosh(strength: number, side: number, speed: number) {
+    const ctx = this.ctx;
+    const t = ctx?.currentTime ?? 0;
+    if (!ctx || t < this.nextWhoosh) return;
+    this.nextWhoosh = t + 0.07;
+    const fast = Math.min(1, speed / 40);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const band = this.filter('bandpass', 500 + fast * 900, 0.9);
+    // Baja de tono al quedar atrás, como todo lo que se aleja.
+    band.frequency.exponentialRampToValueAtTime(260 + fast * 260, t + 0.24);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.002, strength * fast ** 1.5 * 0.55), t + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13 + strength * 0.14);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = side * 0.75;
+    src.connect(band).connect(g).connect(pan).connect(this.world);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.32);
+  }
+  private nextWhoosh = 0;
 
   impact(strength: number) {
     this.burst(600, 0.3 + strength * 0.5, 0.3, 'lowpass', 0, 120);

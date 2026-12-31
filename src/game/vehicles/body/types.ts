@@ -14,6 +14,8 @@ export interface Look {
   codriver?: string;
   suit?: string;
   helmet?: string;
+  /** Detalles comprados en una liga; solo cambian el aspecto. */
+  extras?: string[];
 }
 
 export interface Pen {
@@ -215,7 +217,7 @@ export function paintBody(def: BodyDef, pen: Pen, wheelY: number) {
 
   // Dorsal y patrocinadores ficticios.
   const plate = (chart: 'left' | 'right', z: number, y: number) => {
-    sh.fill(chart, poly([[z - 0.24, y - 0.2], [z + 0.24, y - 0.2], [z + 0.24, y + 0.2], [z - 0.24, y + 0.2]], 0.015), { c: '#f5f5f1', r: 0.35, m: 0, h: 0.52 });
+    sh.fill(chart, poly([[z - 0.24, y - 0.2], [z + 0.24, y - 0.2], [z + 0.24, y + 0.2], [z - 0.24, y + 0.2]], 0.015), look.extras?.includes('dorsal') ? { c: '#d9a520', r: 0.28, m: 0.75, h: 0.52 } : { c: '#f5f5f1', r: 0.35, m: 0, h: 0.52 });
     sh.fill(chart, poly([[z - 0.24, y + 0.13], [z + 0.24, y + 0.13], [z + 0.24, y + 0.2], [z - 0.24, y + 0.2]]), { c: '#c51f17' });
     sh.text(chart, 'RALLY CANARIAS', z, y + 0.165, 0.045, { c: '#ffffff' });
     sh.text(chart, String(look.number), z, y - 0.035, 0.27, { c: '#0e1012' });

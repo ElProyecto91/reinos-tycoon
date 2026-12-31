@@ -2,10 +2,11 @@
 """Prepara el público y los comisarios a partir de la biblioteca Rocketbox de Microsoft (MIT).
 
 Uso: python gente.py CARPETA_ROCKETBOX [persona…] → public/gente/<persona>.webp, gente.bin y gente.json
+Con CONJUNTO=taller prepara los mecánicos de las ligas en public/taller.
 Cada persona queda en dos mallas (cerca y lejos) con 26 huesos; los gestos se guardan una sola vez por esqueleto,
 como giros, y el juego los aplica a cada cuerpo. Rocketbox: https://github.com/microsoft/Microsoft-Rocketbox
 """
-import json, math, sys
+import json, math, os, sys
 from pathlib import Path
 import bpy
 import numpy as np
@@ -14,7 +15,7 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image
 
 SRC = Path(sys.argv[1]).resolve() / 'Assets'
-OUT = Path(__file__).resolve().parents[2] / 'public' / 'gente'
+OUT = Path(__file__).resolve().parents[2] / 'public' / os.environ.get('CONJUNTO', 'gente')
 OUT.mkdir(parents=True, exist_ok=True)
 PEOPLE = {
     'comisario': 'Professions/Construction_Male_08',
@@ -29,6 +30,9 @@ CLIPS = {
     'm': [('m_cheer_03', 3.2), ('m_claphands_01', 2.4), ('m_wave_01', 2.6), ('m_idle_look_around_01', 4.4), ('m_cheer_05', 4.0)],
     'f': [('f_cheer_03', 3.0), ('f_claphands_01', 2.4), ('f_wave_01', 3.2), ('f_idle_look_around_01', 4.4), ('f_cheer_05', 4.0)],
 }
+if OUT.name == 'taller':
+    PEOPLE = {'mecanico_a': 'Professions/Construction_Male_02', 'mecanico_b': 'Professions/Construction_Male_05'}
+    CLIPS = {'m': [('m_crouch_gestic', 4.0), ('m_gestic_talk_neutral_01', 4.0), ('m_idle_look_around_01', 4.4)]}
 FRAMES = 40
 NEAR, FAR = 3300, 700
 SIDES = ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger0', 'Finger2', 'Finger21', 'Thigh', 'Calf', 'Foot']

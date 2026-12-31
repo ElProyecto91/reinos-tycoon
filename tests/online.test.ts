@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { noWear } from '../src/game/vehicles/damage';
 import { describe, expect, it } from 'vitest';
 import { errorText, isFinalError, isNetworkError } from '../src/systems/online/errors';
 import { safeLook } from '../src/systems/online/ghosts';
@@ -31,9 +32,23 @@ describe('envío de tiempos', () => {
   });
 
   it('en pruebas con daños viaja el estado del coche', () => {
-    const wear = { motor: 20, direccion: 0, suspension: 5, cambio: 0 };
+    const wear = { ...noWear(), motor: 20, suspension_del: 5 };
     expect(submission(attempt({ wear, online: { userId: 'u', groupId: 'g', attemptId: 'oficial' } }))!.args).toMatchObject({ p_wear: wear });
     expect(submission(attempt({ wear }))!.args).not.toHaveProperty('p_wear');
+  });
+
+  it('los intentos de liga van por su propia función', () => {
+    const s = submission(attempt({ online: { userId: 'u', groupId: 'g', attemptId: 'de-liga', league: 'l' } }))!;
+    expect(s.fn).toBe('league_submit');
+    expect(s.args).toMatchObject({ p_id: 'de-liga' });
+  });
+
+  it('un abandono se envía como abandono, nunca como tiempo', () => {
+    const online = { userId: 'u', groupId: 'g', attemptId: 'de-liga', league: 'l' };
+    const wear = { ...noWear(), motor: 100 };
+    expect(submission(attempt({ retired: 'motor', status: 'no_valido', splits: [17], wear, online }))).toEqual({
+      fn: 'league_retire', args: { p_id: 'de-liga', p_splits_ms: [17000], p_cause: 'motor', p_wear: wear },
+    });
   });
 
   it('las repeticiones pendientes se limitan y el rival solo sale en su tramo', () => {

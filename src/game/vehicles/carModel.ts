@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarSpec } from '../../data/cars';
 import type { Mounts } from '../cameras/chaseCamera';
+import { wearStage, type Part, type Wear } from './damage';
 import { dent } from './body/dent';
 import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
@@ -254,7 +255,8 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     furnish(shell, def, l, look, () => disposed, track, (c) => { crew = c; });
   }
   if (lamps.length) {
-    const optic = std('#d8dde2', { roughness: 0.06, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.02, vertexColors: true, emissive: '#fff1d2', emissiveIntensity: 0.75 });
+    const yellow = look.extras?.includes('faros');
+    const optic = std(yellow ? '#ffd24a' : '#d8dde2', { roughness: 0.06, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.02, vertexColors: true, emissive: yellow ? '#ffb928' : '#fff1d2', emissiveIntensity: 0.75 });
     // Solo brilla la lente encendida, no el aro ni los antiniebla apagados.
     optic.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= smoothstep(0.7, 0.8, vColor.r) * pow(saturate(dot(normal, vec3(0.0, 0.0, 1.0))), 2.0);');
@@ -296,6 +298,10 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     lip.lineTo(0, l.z1 + shape.bulge[1] + 0.045);
     pts.slice().reverse().forEach(([x, z]) => lip.lineTo(-x, z));
     sheet.push(add(new THREE.ExtrudeGeometry(lip, { depth: 0.018, bevelEnabled: false }).rotateX(Math.PI / 2), carbon, 0, l.bottom(l.z1) + 0.022, 0));
+  }
+  // Faldillas de rally detrás de cada rueda.
+  if (look.extras?.includes('faldillas')) {
+    for (const z of [wb, -wb]) for (const side of [1, -1]) add(box(0.25, 0.27, 0.012), accent, side * (l.half(z) - 0.13), 0.2, z - arch - 0.02).rotation.x = 0.12;
   }
   // Difusor.
   for (let i = -2; i <= 2; i++) add(box(0.014, 0.12, 0.24), carbon, i * 0.2, l.bottom(l.z0) - 0.03, l.z0 + 0.12);
@@ -439,4 +445,15 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     disposed = true;
     disposables.forEach((d) => d.dispose());
   } };
+}
+
+/** Abolladuras que corresponden a un estado mecánico: lo que se ve cuadra con lo que se conduce. */
+export function showWear(car: CarMesh, w: Wear) {
+  const hits: [Part, number, number, number, number, number][] = [
+    ['radiador', 0, 2, 0, -1, 0.17], ['motor', 0.3, 2, 0, -1, 0.17], ['direccion', -0.7, 1.9, 0.2, -0.98, 0.2],
+    ['suspension_del', 0.85, 1.1, -1, 0, 0.15], ['frenos_del', -0.85, 1.2, 1, 0, 0.08], ['suspension_tra', -0.85, -1.2, 1, 0, 0.15],
+    ['frenos_tra', 0.85, -1.3, -1, 0, 0.08], ['transmision', 0.3, -2, 0, 1, 0.17],
+    ['carroceria', -0.85, 0.1, 1, 0, 0.12], ['carroceria', 0.5, -2, 0, 1, 0.12],
+  ];
+  for (const [part, x, z, dx, dz, depth] of hits) if (wearStage(w[part]) > 0) car.dent(x, z, dx, dz, w[part] * depth);
 }

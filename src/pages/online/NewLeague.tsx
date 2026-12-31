@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import { go } from '../../app/router';
+import { Button, Choice, Panel, Screen } from '../../components/ui';
+import { CARS } from '../../data/cars';
+import { SPRINTS } from '../../data/stages';
+import { DAMAGE_OPTIONS, RETIRE_OPTIONS, type DamageLevel, type RetireRule } from '../../game/vehicles/damage';
+import { createLeague, madridToday, type Severity } from '../../systems/online/league';
+import { activeGroup, useOnline } from '../../systems/online/session';
+import { Field, Problem, useAction } from './kit';
+
+const REPAIRS: [Severity, string, number][] = [['leve', 'Leve (hasta 30 %)', 5], ['moderado', 'Moderado (31-50 %)', 15], ['importante', 'Importante (51-62 %)', 30], ['grave', 'Grave (63-75 %)', 45], ['critico', 'Crítico (más de 75 %)', 60]];
+
+const RETIRE_HELP: Record<RetireRule, string> = {
+  no: 'El coche tocado corre peor, pero siempre puede llegar a meta.',
+  roto: 'El coche se para si el motor, la transmisión, la suspensión, la dirección o el radiador llegan al 100 % de daño, o tras un choque brutal (unos 70 km/h de golpe). El intento se pierde.',
+  critico: 'Se para en cuanto una de esas piezas pasa del 75 %, o tras un choque muy fuerte (unos 45 km/h de golpe). El intento se pierde y con ese daño no se puede salir sin reparar.',
+};
+
+const numbers = (text: string) => text.split(/[\s,;]+/).filter(Boolean).map(Number);
+
+/** Todas las reglas de la liga se fijan aquí; el servidor las comprueba y las guarda con ella. */
+export default function NewLeague() {
+  const group = activeGroup(useOnline());
+  const [name, setName] = useState('');
+  const [days, setDays] = useState(14);
+  const [today] = useState(() => madridToday());
+  const [start, setStart] = useState(today);
+  const [garage, setGarage] = useState(2);
+  const [damage, setDamage] = useState<DamageLevel>('reales');
+  const [retire, setRetire] = useState<RetireRule>('no');
+  const [wet, setWet] = useState(25);
+  const [cap, setCap] = useState(10);
+  const [prizes, setPrizes] = useState('500, 350, 250, 150, 100');
+  const [bonus, setBonus] = useState(25);
+  const [points, setPoints] = useState('25, 18, 15, 12, 10, 8, 6, 4, 2, 1');
+  const [repair, setRepair] = useState(() => Object.fromEntries(REPAIRS.map(([k, , m]) => [k, m])) as Record<Severity, number>);
+  const [problem, setProblem] = useState('');
+  const { busy, error, run } = useAction();
+  if (group?.role !== 'admin') return <Screen title="Nueva liga" kicker="Sala privada" back="sala"><Problem text="Solo quien administra la sala puede crear ligas." /></Screen>;
+
+  const save = () => {
+    const lists = [numbers(prizes), numbers(points)];
+    if (lists.some((l) => !l.length || l.length > 50 || l.some((v) => !Number.isInteger(v) || v < 0 || v > 100000))) return setProblem('Premios y puntos deben ser números enteros separados por comas.');
+    setProblem('');
+    let id = '';
+    void run(async () => {
+      id = await createLeague(group.id, name.trim(), days, start, { garage, damage, retire: damage === 'no' ? 'no' : retire, wet, max_levels: cap, prizes: lists[0], bonus, points: lists[1], repair });
+    }).then((ok) => ok && go(`liga/${id}`));
+  };
+
+  return (
+    <Screen title="Nueva liga" kicker={group.name} back="sala">
+      <form className="grid items-start gap-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Panel>
+          <Field label="Nombre" required minLength={3} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <Choice label="Duración" value={days} options={[[7, '7 días'], [14, '14 días'], [21, '21 días'], [30, '30 días']]} onChange={setDays} />
+          <Field label="Primer día" type="date" required min={today} value={start} onChange={(e) => setStart(e.target.value)} hint="Cada jornada va de medianoche a medianoche, hora de Madrid (en Canarias, de 23:00 a 23:00)." />
+          <Choice label="Coches por piloto" value={garage} options={[1, 2, 3].map((n) => [n, String(n)] as [number, string])} onChange={setGarage} />
+          <p className="-mt-2 mb-3 text-xs text-white/50">Con dos o más, se puede correr con uno mientras el otro está en el taller. Hay {CARS.length} coches.</p>
+          <Choice label="Daños" value={damage} options={DAMAGE_OPTIONS} onChange={setDamage} />
+          {damage !== 'no' && (
+            <>
+              <Choice label="Abandono por avería" value={retire} options={RETIRE_OPTIONS} onChange={setRetire} />
+              <p className="-mt-2 mb-3 text-xs text-white/50">{RETIRE_HELP[retire]}</p>
+            </>
+          )}
+          <Choice label="Días de lluvia" value={wet} options={[[0, 'Ninguno'], [25, 'Uno de cada cuatro'], [50, 'La mitad']]} onChange={setWet} />
+          <p className="text-xs text-white/50">Los tramos se sortean al crearla entre {SPRINTS.length}, sin repetir. Duran unos 50 segundos.</p>
+        </Panel>
+        <Panel>
+          <Field label="Créditos por puesto" required value={prizes} onChange={(e) => setPrizes(e.target.value)} hint="Del primero en adelante, cada día. Si hay empate total se suman los premios de los puestos empatados y se reparten a partes iguales." />
+          <Field label="Créditos por completar los tres intentos" type="number" min={0} max={100000} required value={bonus} onChange={(e) => setBonus(Number(e.target.value))} />
+          <Field label="Puntos por puesto" required value={points} onChange={(e) => setPoints(e.target.value)} hint="Para la clasificación general." />
+          <Choice label="Tope de mejoras por coche" value={cap} options={[[0, 'Sin mejoras'], [6, '6 niveles'], [10, '10 niveles'], [16, '16 niveles']]} onChange={setCap} />
+          <p className="-mt-2 mb-3 text-xs text-white/50">Se abre poco a poco: dos niveles al empezar y uno más cada dos jornadas, igual para todos.</p>
+          <fieldset className="grid grid-cols-2 gap-x-3">
+            <legend className="race-label mb-1 text-sm text-white/60">Minutos de taller</legend>
+            {REPAIRS.map(([k, text]) => <Field key={k} label={text} type="number" min={1} max={1440} required value={repair[k]} onChange={(e) => setRepair((r) => ({ ...r, [k]: Number(e.target.value) }))} />)}
+          </fieldset>
+        </Panel>
+        <div className="md:col-span-2">
+          <Problem text={problem || error} />
+          <Button type="submit" disabled={busy}>Crear liga</Button>
+          <p className="mt-2 text-sm text-white/50">La verá toda la sala y las reglas ya no se podrán cambiar.</p>
+        </div>
+      </form>
+    </Screen>
+  );
+}

@@ -17,10 +17,12 @@ const GRADE = {
     void main(){
       vec2 dir = vUv - vec2(0.5, 0.52);
       float r = length(dir * vec2(min(aspect, 1.6), 1.0));
-      float amt = speed * smoothstep(0.22, 0.75, r) * 0.013;
+      float amt = speed * smoothstep(0.24, 0.8, r) * 0.05;
+      // Muestras desplazadas al azar en cada píxel: el barrido sale continuo y no como copias superpuestas.
+      float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       vec3 col = vec3(0.0);
-      for (int i = 0; i < 6; i++) col += texture2D(tDiffuse, vUv - dir * amt * float(i) / 5.0).rgb;
-      col /= 6.0;
+      for (int i = 0; i < 10; i++) col += texture2D(tDiffuse, vUv - dir * amt * (float(i) + grain) / 10.0).rgb;
+      col /= 10.0;
       if (!(dot(col, vec3(1.0)) < 1e4)) col = vec3(1.0);
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, 1.08);
@@ -81,10 +83,10 @@ export class SceneRenderer {
     if (this.grade) this.grade.uniforms.aspect.value = w / h;
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop, effects: THREE.Scene, speed: number) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, backdrop: Backdrop, effects: THREE.Scene, blur: number) {
     backdrop.update(camera);
     if (this.composer) {
-      this.grade!.uniforms.speed.value = Math.min(1, Math.max(0, (speed - 14) / 34));
+      this.grade!.uniforms.speed.value = blur;
       this.composer.render();
       return;
     }

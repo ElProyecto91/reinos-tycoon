@@ -23,7 +23,11 @@ export function submission(a: AttemptRecord): { fn: string; args: Record<string,
     p_splits_ms: a.splits.map(ms),
     p_flags: a.flags,
   };
-  if (a.online.attemptId) return { fn: 'submit_attempt', args: { p_id: a.online.attemptId, ...times, ...(a.wear && { p_wear: a.wear }) } };
+  if (a.retired) {
+    if (!a.online.league) return null;
+    return { fn: 'league_retire', args: { p_id: a.online.attemptId, p_splits_ms: times.p_splits_ms, p_cause: a.retired, p_wear: a.wear ?? null } };
+  }
+  if (a.online.attemptId) return { fn: a.online.league ? 'league_submit' : 'submit_attempt', args: { p_id: a.online.attemptId, ...times, ...(a.wear && { p_wear: a.wear }) } };
   if (a.status === 'no_valido') return null;
   return {
     fn: 'submit_free_attempt',

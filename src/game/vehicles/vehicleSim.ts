@@ -225,19 +225,19 @@ export class Vehicle {
         const spinning = this.rpm > 0.97 && speed > top * 0.5;
         if (this.gear < gears.length && (speed > top * 0.95 || spinning) && this.shiftTimer === 0) {
           this.gear++;
-          this.shiftTimer = 0.14 + this.damage.shiftDelay;
+          this.shiftTimer = 0.14 * (this.spec.tune?.shift ?? 1) + this.damage.shiftDelay;
         } else if (this.gear > 1 && speed < gears[this.gear - 2] * (this.rpm > 0.8 ? 0.45 : 0.72) && this.shiftTimer === 0) {
           this.gear--;
-          this.shiftTimer = 0.1 + this.damage.shiftDelay;
+          this.shiftTimer = 0.1 * (this.spec.tune?.shift ?? 1) + this.damage.shiftDelay;
         }
       } else {
         if (input.shiftUp && !this.prevShiftUp && this.gear < gears.length) {
           this.gear++;
-          this.shiftTimer = 0.14 + this.damage.shiftDelay;
+          this.shiftTimer = 0.14 * (this.spec.tune?.shift ?? 1) + this.damage.shiftDelay;
         }
         if (input.shiftDown && !this.prevShiftDown && this.gear > 1 && speed < gears[this.gear - 2] * 1.05) {
           this.gear--;
-          this.shiftTimer = 0.1 + this.damage.shiftDelay;
+          this.shiftTimer = 0.1 * (this.spec.tune?.shift ?? 1) + this.damage.shiftDelay;
         }
       }
     }
@@ -263,7 +263,7 @@ export class Vehicle {
     this.rpm += (clamp(rev, 0.16, 1.03) - this.rpm) * Math.min(1, dt * 28);
     if (spec.turbo) {
       const want = throttle * clamp((this.rpm - 0.22) / 0.28, 0, 1);
-      this.boost += (want - this.boost) * Math.min(1, dt * (want > this.boost ? 4.5 : 9));
+      this.boost += (want - this.boost) * Math.min(1, dt * (want > this.boost ? 4.5 * (spec.tune?.boost ?? 1) : 9));
     } else this.boost = throttle;
     const peak = spec.power / (PEAK_POWER[kind] * redline);
     if (this.clutchOpen || this.shiftTimer > 0) return { torque: 0, drag: 0, inertia: 0 };
@@ -338,11 +338,11 @@ export class Vehicle {
 
     // Dirección: el tope de volante es el que aprovecha el neumático a esa velocidad.
     const target = clamp(input.steer, -1, 1);
-    const rate = Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? 3.6 : 7;
+    const rate = (spec.tune?.steer ?? 1) * (Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? 3.6 : 7);
     this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
     const road = this.env.props(this.wheels[0].surface);
     const { damage } = this;
-    const grip = road.mu * spec.grip * damage.grip * G;
+    const grip = road.mu * spec.grip * damage.grip(true) * G;
     this.steerLimit = Math.min(spec.steerMax, Math.atan((spec.wheelbase * grip) / Math.max(planar * planar, 1)) + road.peak * 1.2);
     // Contravolante asistido: en el derrape las ruedas buscan la dirección de la marcha.
     let counter = 0;
@@ -372,7 +372,7 @@ export class Vehicle {
       w.compression = maxToi - toi;
       const contact = add(origin, mul(down, toi));
       const rate = prev === 0 ? -dot(body.velocityAtPoint(origin), up) : (w.compression - prev) / dt;
-      let f = spec.spring * w.compression + spec.damper * damage.damping * clamp(rate, -4, 4);
+      let f = spec.spring * w.compression + spec.damper * damage.damping(w.front) * clamp(rate, -4, 4);
       if (w.compression > REST * 0.8) f += spec.spring * 6 * (w.compression - REST * 0.8);
       w.load = f;
       return { origin, contact, normal: hit.normal as V3 };
@@ -386,6 +386,9 @@ export class Vehicle {
       if (a.contact) a.load += f;
       if (b.contact) b.load -= f;
     }
+
+    // El apoyo aerodinámico agarra sin comprimir la suspensión.
+    const downforce = ((spec.tune?.downforce ?? 0) * planar * planar * spec.mass) / 4 / 40;
 
     // Segunda pasada: velocidad de cada huella y agarre disponible.
     const patches = this.wheels.map((w, i) => {
@@ -410,7 +413,7 @@ export class Vehicle {
       const loadSens = 1 - 0.09 * clamp(load / ((spec.mass * G) / 4) - 1, -0.5, 1.5);
       // El punto de aplicación sube un poco: geometría antibalanceo de la suspensión.
       const at = add(h.contact, mul(up, dot(sub(pos, h.contact), up) * 0.3));
-      return { w, muF: sp.mu * spec.grip * damage.grip * load * loadSens * (w.front ? 1 : 1.05), vLong: dot(vel, f), vLat: dot(vel, r), f, r, at, sp, load, fx: 0, fy: 0, rho: 0 };
+      return { w, muF: sp.mu * spec.grip * damage.grip(w.front) * (load * loadSens + downforce) * (w.front ? 1 : 1.05), vLong: dot(vel, f), vLat: dot(vel, r), f, r, at, sp, load, fx: 0, fy: 0, rho: 0 };
     });
 
     const drives = (w: WheelState) => spec.drive === 'awd' || (spec.drive === 'fwd') === w.front;
@@ -423,6 +426,8 @@ export class Vehicle {
     const share = eng.torque / driven.length;
     const inertia = eng.inertia / driven.length;
     const { assist } = this;
+    // Con mejores frenos las ruedas bloquean menos aunque se pise a fondo.
+    const lockAt = 1.1 + (1 - assist) * 5 * (1 - (spec.tune?.bite ?? 0));
     const W = this.wheels;
 
     // El giro de las ruedas es muy rígido: se integra en subpasos semiimplícitos.
@@ -464,8 +469,8 @@ export class Vehicle {
           drive *= clamp(1 - over / (kPeak * 1.6), 0.12, 1);
         }
         const bias = w.front ? spec.brakeBiasFront : 1 - spec.brakeBiasFront;
-        let stop = (hold ? 1 : brake) * totalBrake * bias * 0.5;
-        const under = -kappa * Math.sign(p.vLong || 1) - kPeak * (1.1 + (1 - assist) * 5);
+        let stop = (hold ? 1 : brake * damage.braking(w.front)) * totalBrake * bias * 0.5;
+        const under = -kappa * Math.sign(p.vLong || 1) - kPeak * lockAt;
         stop *= clamp(1 - under / kPeak, 0.15, 1);
         if (isDriven) stop += eng.drag / driven.length;
         if (handbrake && !w.front) stop += 4200;
@@ -498,6 +503,7 @@ export class Vehicle {
       skid += w.slip / 4;
     }
     this.skid = skid;
+    if (!hold) damage.use(dt, throttle, brake * clamp(planar / 25, 0, 1), skid);
 
     this.escape(throttle, steerAngle, fwd, up, dt, hold);
     this.aeroAndAssists(steerAngle, input.handbrake, dt, planar, up);
@@ -529,7 +535,7 @@ export class Vehicle {
     const lv = body.linvel();
     const sp = Math.hypot(lv.x, lv.y, lv.z);
     const top = spec.gears[spec.gears.length - 1];
-    const cd = (spec.power * 0.86) / (top * top * top) * 0.75;
+    const cd = (spec.power * 0.86) / (top * top * top) * 0.75 * this.damage.drag;
     body.applyImpulse(mul(lv, -cd * sp * dt), true);
 
     const grounded = this.wheels.filter((w) => w.contact).length;

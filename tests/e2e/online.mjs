@@ -88,7 +88,7 @@ try {
     return o?.started && o.attemptId !== id;
   }, spent, { timeout: 60000 });
   await b.context().setOffline(true);
-  await b.getByText(/Tiempo oficial pendiente de envío/).waitFor({ timeout: 900000 });
+  await b.getByText(/Resultado oficial pendiente de envío/).waitFor({ timeout: 900000 });
   await b.screenshot({ path: `${out}oficial-sin-red.png` });
   ok(true, 'termina el tramo sin conexión y queda pendiente');
   await b.context().setOffline(false);
@@ -105,14 +105,14 @@ try {
   await b.route(entries, async (route) => {
     const res = await route.fetch();
     const list = await res.json();
-    await route.fulfill({ response: res, json: Array.isArray(list) ? list.map((e) => ({ ...e, wear: { motor: 62, direccion: 18, suspension: 35, cambio: 0 } })) : list });
+    await route.fulfill({ response: res, json: Array.isArray(list) ? list.map((e) => ({ ...e, wear: { ...e.wear, motor: 62, direccion: 18, suspension_del: 35 } })) : list });
   });
   await b.goto(`${base}?6#${champ}`);
-  await button(b, /Reparar · 16/).waitFor();
+  await button(b, /Reparar · 13/).waitFor();
   await b.getByRole('heading', { name: 'Parque de asistencia' }).scrollIntoViewIfNeeded();
   await b.screenshot({ path: `${out}asistencia.png` });
   await b.unroute(entries);
-  await button(b, /Reparar · 16/).click();
+  await button(b, /Reparar · 13/).click();
   await b.getByText('El coche está listo para salir.').waitFor();
   ok(true, 'reparar en el taller habla con el servidor');
   await b.getByLabel('Mensaje').fill('¡Agüita la curva del faro!');

@@ -16,6 +16,9 @@ export interface StageDef {
   /** Longitud cronometrada en metros. */
   lengthM: number;
   seed: number;
+  /** Tramo corto recortado de otro: de cuál y desde qué metro. */
+  base?: string;
+  from?: number;
 }
 
 export interface GridRect {
@@ -34,6 +37,8 @@ export interface StageMeta {
   origin: [number, number];
   runIn: number;
   length: number;
+  /** Metros entre parciales; sin él, uno por kilómetro. */
+  sector?: number;
   /** [x, z, altitud] cada 2 m. */
   road: [number, number, number][];
   /** Un carácter por muestra: u pueblo, l monteverde, p pinar, r roca, c cumbre, h huerta, s seco, v volcán. */

@@ -15,12 +15,12 @@ export interface RecordRow { attempt_id: string; user_id: string; display_name: 
 export interface Entry { user_id: string; car_id: string; wear: Wear; service_min: number; profiles: { display_name: string } }
 
 interface Reply { data: unknown; error: unknown }
-async function get<T>(q: PromiseLike<Reply>): Promise<T> {
+export async function get<T>(q: PromiseLike<Reply>): Promise<T> {
   const { data, error } = await q;
   if (error) throw error;
   return data as T;
 }
-const rpc = async <T = void>(fn: string, args: Record<string, unknown> = {}) => get<T>((await supabase()).rpc(fn, args));
+export const rpc = async <T = void>(fn: string, args: Record<string, unknown> = {}) => get<T>((await supabase()).rpc(fn, args));
 
 /** Alta y contraseña nueva: las atiende la función "cuentas", que exige un código válido. */
 async function account(body: Record<string, unknown>): Promise<{ email?: string }> {

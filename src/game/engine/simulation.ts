@@ -3,7 +3,7 @@ import type { CarSpec } from '../../data/cars';
 import { surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
 import { Recorder, REPLAY_EVERY } from '../replay/recorder';
 import { SHOULDER } from '../stages/track';
-import { Damage, hitPoint, type Hit, type Part, type Wear } from '../vehicles/damage';
+import { Damage, hitPoint, type Hit, type Part, type RetireCause, type RetireRule, type Wear } from '../vehicles/damage';
 import { NO_INPUT, rotate, Vehicle, type DriveInput } from '../vehicles/vehicleSim';
 import { PENALTY_CUT, PENALTY_RECOVER, RaceSession, STEP } from './session';
 import { buildPhysicsWorld, Obstacles, type StageData } from './world';
@@ -20,12 +20,15 @@ export interface SimConfig {
   damage?: number;
   /** Estado en que sale el coche. */
   wear?: Wear;
+  /** Si los daños pueden dejar el coche parado en el tramo. */
+  retire?: RetireRule;
 }
 
 export type SimEvent =
   | { type: 'go' }
   | { type: 'split'; index: number; time: number }
   | { type: 'finish' }
+  | { type: 'retire'; cause: RetireCause }
   | { type: 'penalty'; reason: 'recuperacion' | 'recorte'; seconds: number }
   | { type: 'impact'; strength: number; hit: Hit; push: number }
   | { type: 'damage'; part: Part };
@@ -125,7 +128,8 @@ export class Simulation {
     const { track } = this.config.data;
     const before = this.session.phase;
     const hold = before === 'countdown';
-    const effective = before === 'finished' ? { throttle: 0, brake: 0.55, steer: this.followSteer(), handbrake: false } : input;
+    // Averiado: motor parado y a rodar hasta detenerse.
+    const effective = this.session.retired ? { throttle: 0, brake: 0.3, steer: 0, handbrake: false } : before === 'finished' ? { throttle: 0, brake: 0.55, steer: this.followSteer(), handbrake: false } : input;
     this.vehicle.update(effective, STEP, hold);
     const from = this.vehicle.body.translation();
     this.obstacles.update(from.x, from.z);
@@ -151,7 +155,14 @@ export class Simulation {
       const d = rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, { x: v1.x - v0.x, y: v1.y - v0.y, z: v1.z - v0.z });
       const jolt = { ...d, yaw: body.angvel().y - w0 };
       this.events.push({ type: 'impact', strength: Math.min(1, hardest / 25), hit: hitPoint(jolt), push: Math.hypot(d.x, d.z) });
-      if (this.session.phase === 'running') for (const part of damage.jolt(jolt)) this.events.push({ type: 'damage', part });
+      if (this.session.phase === 'running') {
+        for (const part of damage.jolt(jolt)) this.events.push({ type: 'damage', part });
+        const cause = damage.retire(this.config.retire ?? 'no');
+        if (cause) {
+          this.session.retire(cause);
+          this.events.push({ type: 'retire', cause });
+        }
+      }
     }
 
     const pos = this.vehicle.body.translation();
@@ -174,7 +185,7 @@ export class Simulation {
     this.session.step(q.s);
     if (before === 'countdown' && this.session.phase === 'running') this.events.push({ type: 'go' });
     if (this.session.splits.length > splits) this.events.push({ type: 'split', index: splits, time: this.session.splits[splits] });
-    if (before === 'running' && this.session.phase === 'finished') this.events.push({ type: 'finish' });
+    if (before === 'running' && this.session.phase === 'finished' && !this.session.retired) this.events.push({ type: 'finish' });
 
     if (this.session.phase !== 'running') {
       if (this.session.phase === 'finished' && this.tick % REPLAY_EVERY === 0) this.recorder.push(pos, this.vehicle.body.rotation());

@@ -1,4 +1,5 @@
 import type { StageDef } from '../../game/stages/types';
+import sprints from './sprints.json';
 import tramos from './tramos.json';
 
 /**
@@ -17,6 +18,13 @@ export const STAGES: StageDef[] = tramos.map((t, i) => ({
   lengthM: t.lengthM,
   seed: 1101 + i * 37,
 }));
+
+interface Sprint { id: string; base: string; from: number; lengthM: number; refS: number }
+/** Tramos cortos de las ligas (45-60 s), recortados de los anteriores por scripts/sprints.mjs. */
+export const SPRINTS: (StageDef & { refS: number })[] = (sprints as Sprint[]).map((p) => {
+  const base = STAGES.find((s) => s.id === p.base)!;
+  return { ...base, id: p.id, name: `${base.name} · km ${(p.from / 1000).toFixed(1).replace('.', ',')}`, base: p.base, from: p.from, lengthM: p.lengthM, refS: p.refS };
+});
 
 export const CERTEZA: Record<StageDef['certeza'], string> = {
   carretera: 'Carreteras contrastadas con los cortes de tráfico publicados en 2026. Salida y meta, aproximadas.',
@@ -54,7 +62,7 @@ export const ISLAS: Record<string, { name: string; box: [number, number, number,
 };
 
 export function getStage(id: string): StageDef {
-  const def = STAGES.find((s) => s.id === id);
+  const def = STAGES.find((s) => s.id === id) ?? SPRINTS.find((s) => s.id === id);
   if (!def) throw new Error(`Tramo no disponible: ${id}`);
   return def;
 }

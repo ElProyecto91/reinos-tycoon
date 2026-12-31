@@ -68,7 +68,9 @@ function bestRuns(attempts: api.Attempt[], csId: string) {
   return best;
 }
 
-const MINUTES: Record<Part, number> = { motor: 0.25, direccion: 0.12, suspension: 0.15, cambio: 0.2 };
+const MINUTES: Record<Part, number> = {
+  motor: 0.2, transmision: 0.16, suspension_del: 0.1, suspension_tra: 0.1, direccion: 0.12, frenos_del: 0.06, frenos_tra: 0.06, neumaticos: 0.04, radiador: 0.08, carroceria: 0.06,
+};
 
 /** Parque de asistencia: minutos contados para dejar el coche listo para el tramo siguiente. */
 function Service({ data, entry, reload }: { data: api.ChampionshipData; entry: api.Entry; reload: () => void }) {

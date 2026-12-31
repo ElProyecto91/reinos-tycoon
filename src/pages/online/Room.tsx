@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { go } from '../../app/router';
 import { Button, Choice, Panel, Screen } from '../../components/ui';
 import * as api from '../../systems/online/api';
+import { leagues } from '../../systems/online/league';
 import { activeGroup, refreshIdentity, rename, selectGroup, signOut, useOnline, type Group } from '../../systems/online/session';
 import { Chat } from './Chat';
 import { Stats } from './Stats';
@@ -28,6 +29,31 @@ function Championships({ group }: { group: Group }) {
         ))}
       </ul>
       {group.role === 'admin' && <Button className="mt-4" onClick={() => go('nuevo-campeonato')}>Crear campeonato</Button>}
+    </Panel>
+  );
+}
+
+const LEAGUE = { activa: ['En juego', 'text-emerald-400'], finalizada: ['Finalizada', 'text-ambar'], cancelada: ['Cancelada', 'text-white/50'] } as const;
+
+function Leagues({ group }: { group: Group }) {
+  const { data, error, reload } = useLoad(() => leagues(group.id), group.id);
+  return (
+    <Panel>
+      <p className="mb-3 text-sm text-white/65">Un tramo corto distinto cada día, tres intentos por piloto, taller en tiempo real y premios para mejorar el coche.</p>
+      <Problem text={error} retry={reload} />
+      {!data && !error && <Loading />}
+      {data?.length === 0 && <p className="py-6 text-center text-white/50">{group.role === 'admin' ? 'Todavía no hay ligas. Crea la primera.' : 'Todavía no hay ninguna liga.'}</p>}
+      <ul className="grid gap-2">
+        {data?.map((l) => (
+          <li key={l.id}>
+            <button type="button" onClick={() => go(`liga/${l.id}`)} className="flex w-full items-center gap-3 bg-white/6 px-4 py-3 text-left hover:bg-white/12">
+              <span className="race-title flex-1 text-2xl">{l.name}</span>
+              <span className={`race-label text-sm ${LEAGUE[l.status][1]}`}>{LEAGUE[l.status][0]}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {group.role === 'admin' && <Button className="mt-4" onClick={() => go('nueva-liga')}>Crear liga</Button>}
     </Panel>
   );
 }
@@ -128,7 +154,7 @@ function Account() {
 export default function Room() {
   const online = useOnline();
   const group = activeGroup(online);
-  const [tab, setTab] = useState<'campeonatos' | 'charla' | 'marcas' | 'pilotos' | 'cuenta'>('campeonatos');
+  const [tab, setTab] = useState<'ligas' | 'campeonatos' | 'charla' | 'marcas' | 'pilotos' | 'cuenta'>('ligas');
   if (online.status === 'cargando') return <Screen title="Campeonatos" kicker="Sala privada"><Loading /></Screen>;
   if (online.status === 'fuera') return <Door />;
   if (!group) {
@@ -144,8 +170,8 @@ export default function Room() {
   return (
     <Screen title={group.name} kicker={`Sala privada · ${online.name}`}>
       {online.groups.length > 1 && <Choice label="Sala" value={group.id} options={online.groups.map((g) => [g.id, g.name])} onChange={selectGroup} />}
-      <Choice label="Ver" value={tab} options={[['campeonatos', 'Campeonatos'], ['charla', 'Charla'], ['marcas', 'Estadísticas'], ['pilotos', 'Pilotos'], ['cuenta', 'Mi cuenta']]} onChange={setTab} />
-      {tab === 'campeonatos' ? <Championships key={group.id} group={group} /> : tab === 'charla' ? <Chat key={group.id} groupId={group.id} admin={group.role === 'admin'} title="Charla de la sala" /> : tab === 'marcas' ? <Stats key={group.id} groupId={group.id} /> : tab === 'pilotos' ? <Members key={group.id} group={group} /> : <Account />}
+      <Choice label="Ver" value={tab} options={[['ligas', 'Ligas'], ['campeonatos', 'Campeonatos'], ['charla', 'Charla'], ['marcas', 'Estadísticas'], ['pilotos', 'Pilotos'], ['cuenta', 'Mi cuenta']]} onChange={setTab} />
+      {tab === 'ligas' ? <Leagues key={group.id} group={group} /> : tab === 'campeonatos' ? <Championships key={group.id} group={group} /> : tab === 'charla' ? <Chat key={group.id} groupId={group.id} admin={group.role === 'admin'} title="Charla de la sala" /> : tab === 'marcas' ? <Stats key={group.id} groupId={group.id} /> : tab === 'pilotos' ? <Members key={group.id} group={group} /> : <Account />}
     </Screen>
   );
 }
