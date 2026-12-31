@@ -94,7 +94,7 @@ function Stage({ places }: { places: Place[] }) {
     let t = still ? 60 : 0;
     const dummy = new THREE.Object3D();
     let far = 12;
-    room.onResize = (aspect) => { far = Math.max(12.5, 19 / aspect); };
+    room.onResize = (aspect) => { far = Math.max(10.5, 16 / aspect); };
     room.onFrame = (dt) => {
       t += dt;
       for (const c of cars) {

@@ -29,10 +29,10 @@ export default function Prep({ stageId }: { stageId: string }) {
           <Button tone="ghost" onClick={() => go('garaje')}>Abrir garaje</Button>
         </Panel>
         <Panel>
-          <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition })} />
+          <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition, tyre: condition === 'mojado' ? 'lluvia' : 'asfalto' })} />
           <Choice label="Hora" value={s.hour} options={HOURS} onChange={(hour) => s.set({ hour })} />
           <Choice label="Daños mecánicos" value={s.damage} options={DAMAGE_OPTIONS} onChange={(damage) => s.set({ damage })} />
-          <DrivingOptions />
+          <DrivingOptions condition={s.condition} />
         </Panel>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-4">

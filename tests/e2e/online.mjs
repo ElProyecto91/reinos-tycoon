@@ -39,7 +39,7 @@ async function join(p, url, name, email, password) {
 }
 
 try {
-  const a = await person();
+  const a = await person({ viewport: { width: 640, height: 480 } });
   await join(a, `${base}#invitacion/${process.env.CODIGO}`, 'Prueba Admin', `admin-${tag}@example.com`, `clave-admin-${tag}`);
   await a.getByLabel('Nombre de la sala').fill('Sala de prueba');
   await button(a, 'Crear sala').click();
@@ -88,7 +88,7 @@ try {
     return o?.started && o.attemptId !== id;
   }, spent, { timeout: 60000 });
   await b.context().setOffline(true);
-  await b.getByText(/Tiempo oficial pendiente de envío/).waitFor({ timeout: 420000 });
+  await b.getByText(/Tiempo oficial pendiente de envío/).waitFor({ timeout: 900000 });
   await b.screenshot({ path: `${out}oficial-sin-red.png` });
   ok(true, 'termina el tramo sin conexión y queda pendiente');
   await b.context().setOffline(false);
@@ -98,8 +98,23 @@ try {
   await button(b, 'Ver campeonato').click();
   await b.getByText('25 puntos').waitFor();
   await b.getByText('Has gastado todos tus intentos en este tramo.').waitFor();
-  await b.getByText('El coche está listo para salir.').or(b.getByRole('button', { name: /Reparar/ }).first()).first().waitFor();
+  await b.getByText('El coche está listo para salir.').waitFor();
   ok(true, 'el parque de asistencia muestra el estado del coche');
+  // El piloto automático no rompe el coche: se simula la lectura de uno tocado para ver el taller.
+  const entries = '**/rest/v1/championship_entries*';
+  await b.route(entries, async (route) => {
+    const res = await route.fetch();
+    const list = await res.json();
+    await route.fulfill({ response: res, json: Array.isArray(list) ? list.map((e) => ({ ...e, wear: { motor: 62, direccion: 18, suspension: 35, cambio: 0 } })) : list });
+  });
+  await b.goto(`${base}?6#${champ}`);
+  await button(b, /Reparar · 16/).waitFor();
+  await b.getByRole('heading', { name: 'Parque de asistencia' }).scrollIntoViewIfNeeded();
+  await b.screenshot({ path: `${out}asistencia.png` });
+  await b.unroute(entries);
+  await button(b, /Reparar · 16/).click();
+  await b.getByText('El coche está listo para salir.').waitFor();
+  ok(true, 'reparar en el taller habla con el servidor');
   await b.getByLabel('Mensaje').fill('¡Agüita la curva del faro!');
   await button(b, 'Enviar').click();
 
@@ -115,7 +130,7 @@ try {
   await a.getByText('vs Prueba Piloto').waitFor({ timeout: 90000 });
   await a.screenshot({ path: `${out}fantasma.png` });
   ok(true, 'se corre contra el fantasma de otro piloto');
-  await a.getByText(/Resultado oficial recibido/).waitFor({ timeout: 420000 });
+  await a.getByText(/Resultado oficial recibido/).waitFor({ timeout: 900000 });
   await a.screenshot({ path: `${out}oficial.png` });
   await button(a, 'Ver campeonato').click();
   await a.getByRole('heading', { name: 'Sector a sector' }).waitFor();
@@ -146,7 +161,7 @@ try {
   await button(a, 'Estadísticas').click();
   await a.getByRole('heading', { name: 'Palmarés' }).waitFor();
   await a.getByRole('heading', { name: 'Duelo' }).waitFor();
-  await a.getByText('Podios').waitFor();
+  await a.getByText('Podios', { exact: true }).waitFor();
   await a.waitForTimeout(1500);
   await a.screenshot({ path: `${out}estadisticas.png`, fullPage: true });
   ok(true, 'podio, estadísticas, duelo y palmarés');

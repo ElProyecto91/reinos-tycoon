@@ -147,7 +147,7 @@ function StagePanel({ data, stage, reload }: { data: api.ChampionshipData; stage
       <p className="race-label mb-3 text-sm text-white/60">{(getStage(stage.stage_id).lengthM / 1000).toFixed(1).replace('.', ',')} km · {stage.condition} · {HOURS.find(([h]) => h === stage.hour)?.[1].toLowerCase()} · abre {day(stage.opens_at)} · cierra {day(stage.closes_at)}</p>
       {open && entry && (left > 0 || waiting) && (
         <div className="mb-4 border border-line p-3">
-          {!waiting && <DrivingOptions />}
+          {!waiting && <DrivingOptions condition={stage.condition} />}
           {!waiting && withGhost.length > 0 && (
             <label className="mb-3 block">
               <span className="race-label mb-1 block text-sm text-white/60">Fantasma en pista</span>

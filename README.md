@@ -24,11 +24,12 @@ Requiere Node 22.
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Proyecto, PWA, interfaz, motor 3D, coche, tramo, controles, cronómetro | Hecha |
-| 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma | Hecha |
+| 2 | Superficies y neumáticos, copiloto, penalizaciones, resultados, guardado local, fantasma, daños mecánicos | Hecha |
 | 3 | Supabase, acceso privado, invitaciones, salas | Hecha |
-| 4 | Campeonatos, clasificaciones online, récords compartidos | Hecha, salvo compartir fantasmas entre jugadores |
+| 4 | Campeonatos, clasificaciones online, récords compartidos | Hecha, con fantasmas de rivales, sectores, duelos, charla, estadísticas, asistencia y podio |
 | 5 | Más tramos, más personalización | 30 tramos de 10 rallies y 7 coches con garaje |
-| 6 | Visor de repeticiones, optimización en móviles reales, auditoría | Pendiente (ya se graban las trayectorias) |
+| 6 | Visor de repeticiones | Hecho |
+| 7 | Medir y optimizar en móviles reales | Pendiente: hace falta un teléfono |
 
 Sin cuenta se juega a todo y los tiempos quedan en el dispositivo. Con cuenta, los tiempos nuevos se comparten con la sala; los anteriores a iniciar sesión no se suben.
 
@@ -45,7 +46,13 @@ Sin cuenta se juega a todo y los tiempos quedan en el dispositivo. Con cuenta, l
 | Cámara | C | Y | ajustes |
 | Pausa | Esc o P | Start | ❚❚ |
 
-Mantener el freno con el coche parado mete la marcha atrás.
+En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coche parado mete la marcha atrás.
+
+**Coches equilibrados.** Con el mismo conductor (el piloto automático) los siete tardan lo mismo en seco (menos del 1 %) y difieren menos del 4 % en mojado con neumático de lluvia; lo comprueba `tests/balance.test.ts`.
+
+**Daños mecánicos** (no, leves o reales). Los golpes gastan motor, dirección, suspensión y cambio, y cada parte empeora la conducción. En los campeonatos los fija quien lo crea, pasan de un tramo al siguiente y se reparan en el parque de asistencia, con 20 minutos por tramo.
+
+**Repetición.** Al acabar, «Ver repetición» reproduce la carrera con cámaras de televisión, helicóptero o coche. En una sala se guarda la mejor de cada piloto en cada prueba, que sirve para verla o para correr contra su fantasma.
 
 ## Arquitectura
 
