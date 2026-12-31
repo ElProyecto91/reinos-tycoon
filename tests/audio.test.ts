@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../src/data/stages';
 import { blend } from '../src/game/audio/audioEngine';
-import { recordedName } from '../src/game/audio/crowdVoices';
+import { recordedName, voiceOf, VOICES } from '../src/game/audio/crowdVoices';
 import { PEOPLE } from '../src/game/world/crowd';
 import { buildPaceNotes } from '../src/game/copiloto/pacenotes';
 import { notePhrases, PHRASES } from '../src/game/copiloto/phrases';
@@ -29,9 +29,11 @@ describe('sonido', () => {
 
   it('cada persona del público tiene su propia voz para cada momento', () => {
     const voices = read('publico.json');
-    expect(Object.keys(voices)).toEqual([...PEOPLE]);
+    expect(Object.keys(voices)).toEqual([...VOICES]);
+    // Quien usa la voz de otro la usa con otro tono: no hay dos personas que suenen igual.
+    expect(new Set(PEOPLE.map((p) => voiceOf(p).join())).size).toBe(PEOPLE.length);
     const spans: [number, number][] = [];
-    for (const who of PEOPLE) {
+    for (const who of VOICES) {
       for (const kind of ['pase', 'derrape', 'golpe', 'parado', 'salida', 'meta', 'llamada']) {
         expect(voices[who][kind].length, `${who} ${kind}`).toBeGreaterThan(0);
         for (const [from, length] of voices[who][kind]) spans.push([from, from + length]);

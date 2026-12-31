@@ -32,10 +32,10 @@ export default defineConfig({
       workbox: {
         // El juego y un tramo se precachean; los demás se guardan al correrlos o al pedirlo.
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp,mp3}'],
-        globIgnores: ['sonidos/nombres/**', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria|tenerife-lejos)*'],
+        globIgnores: ['sonidos/nombres/**', '*/hd/**', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria|tenerife-lejos)*'],
         // ignoreVary: las texturas se piden con otra cabecera Origin que la descarga y no casarían.
         // Cada piloto solo descarga su nombre, y queda guardado para correr sin conexión.
-        runtimeCaching: [{ urlPattern: /\/sonidos\/nombres\/.+/, handler: 'CacheFirst', options: { cacheName: 'nombres', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } } }],
+        runtimeCaching: [{ urlPattern: /\/sonidos\/nombres\/.+/, handler: 'CacheFirst', options: { cacheName: 'nombres', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/(gente|taller)\/hd\/.+/, handler: 'CacheFirst', options: { cacheName: 'caras', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } } }],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

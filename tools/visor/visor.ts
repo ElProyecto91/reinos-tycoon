@@ -12,7 +12,7 @@ import type { Prop } from '../../src/game/stages/scenery';
 import type { CarLook } from '../../src/game/vehicles/carModel';
 import { parkedCar } from '../../src/game/vehicles/showroom';
 import { windTime } from '../../src/game/world/billboard';
-import { buildCrowd, crowdFocus, loadPeople, PEOPLE } from '../../src/game/world/crowd';
+import { buildCrowd, crowdFocus, loadPeople, PEOPLE, performers, type Performer } from '../../src/game/world/crowd';
 import type { Hour } from '../../src/game/world/hours';
 import { applyLook } from '../../src/game/world/look';
 import { atmosphere, environmentMap } from '../../src/game/world/sky';
@@ -23,6 +23,9 @@ interface View {
   look?: Partial<CarLook>;
   /** Personas por nombre; 'todas' las pone en fila. */
   gente?: string[] | 'todas';
+  /** Lo que hace cada persona (gestos, objeto, ropa), y si pasa el coche. */
+  hacen?: Partial<Performer>[];
+  coche_a?: [number, number, number];
   /** Grados alrededor del objeto (0 = de frente), altura de la cámara, distancia, altura a la que mira y campo de visión. */
   giro?: number;
   alto?: number;
@@ -99,19 +102,23 @@ async function ver(v: View) {
       mesh.castShadow = mesh.receiveShadow = true;
     }
   }
+  let crowd: ReturnType<typeof buildCrowd> | null = null;
   if (v.gente) {
     windTime.value = v.tiempo ?? 1;
-    crowdFocus.value.set(0, -1e4, 0);
-    const people = await loadPeople(quality);
+    crowdFocus.value.set(...(v.coche_a ?? [0, -1e4, 0]));
+    const cast = await loadPeople(quality);
     const names = v.gente === 'todas' ? [...PEOPLE] : v.gente;
-    const props = names.map((n, i) => ({ kind: 'persona', x: (i - (names.length - 1) / 2) * 0.85, y: 0, z: 0, rot: 0, scale: 1, variant: PEOPLE.indexOf(n as never) }) as unknown as Prop);
-    for (const s of buildCrowd(props, people, quality, (x) => x)) scene.add(s.near);
+    const props = names.map((n, i) => ({ kind: 'persona', x: (i - (names.length - 1) / 2) * 0.85, y: 0, z: 0, rot: 0, scale: 1, variant: 1 }) as unknown as Prop);
+    const all = performers(props, cast.people.length).map((p, i) => ({ ...p, who: PEOPLE.indexOf(names[i] as never), idle: 3, cheer: 0, item: null, cloth: [0, 0, 0, 0], mood: [1, 0, 0.5], ...v.hacen?.[i % v.hacen.length] }) as Performer);
+    crowd = buildCrowd(all, cast, quality);
+    scene.add(crowd.group);
   }
   const a = THREE.MathUtils.degToRad(v.giro ?? 35);
   const [mx, my, mz] = v.mira ?? [0, 0.7, 0];
   const d = v.lejos ?? 7;
   camera.position.set(mx + Math.sin(a) * d, v.alto ?? 1.3, mz + Math.cos(a) * d);
   camera.lookAt(mx, my, mz);
+  crowd?.update(camera);
   gl.render(scene, camera);
   gl.render(scene, camera);
 }

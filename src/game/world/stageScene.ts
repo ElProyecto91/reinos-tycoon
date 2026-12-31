@@ -7,7 +7,7 @@ import { SAMPLE_SPACING } from '../stages/track';
 import type { StageMeta } from '../stages/types';
 import { buildCliffs } from './cliffs';
 import { buildAds } from './ads';
-import { buildCrowd, loadPeople, type PersonModel } from './crowd';
+import { buildCrowd, loadPeople, performers, type Cast } from './crowd';
 import { buildGround, buildRoad, groundMaterial } from './ground';
 import type { Sector } from './instancing';
 import { loadLibrary, type Library } from './materials';
@@ -28,7 +28,7 @@ export interface StageAssets {
   lib: Library;
   /** Se rellenan al saber qué crece en el tramo. */
   plants: Plants;
-  people: PersonModel[];
+  people: Cast;
 }
 
 /** Imágenes y relieve lejano: solo hacen falta para dibujar. */
@@ -74,13 +74,13 @@ export interface StageScene {
   backdrop: Backdrop;
   atmosphere: Atmosphere;
   /** `reach`: fracción del alcance normal del decorado. */
-  update(camera: THREE.Vector3, time: number, reach?: number): void;
+  update(view: THREE.Camera, time: number, reach?: number): void;
   dispose(): void;
 }
 
 export function buildStageScene(data: StageData, scenery: Scenery, assets: StageAssets, quality: Quality, condition: Condition, hour: Hour): StageScene {
   const group = new THREE.Group();
-  const disposables: { dispose(): void }[] = [assets.satellite, ...Object.values(assets.lib.tex), ...Object.values(assets.plants).flatMap((p) => [p.colour, p.extra]), ...assets.people.flatMap((p) => [p.near, p.far, p.colour, p.poses])];
+  const disposables: { dispose(): void }[] = [assets.satellite, ...Object.values(assets.lib.tex), ...Object.values(assets.plants).flatMap((p) => [p.colour, p.extra]), assets.people];
   const keep = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const { look, climate, flora } = scenery;
   const atm = atmosphere(condition, hour, data.track.files.meta.fondo.isla);
@@ -94,13 +94,17 @@ export function buildStageScene(data: StageData, scenery: Scenery, assets: Stage
   const sectors: Sector[] = [
     ...buildGround(data, ground, quality, keep),
     ...buildRoad(data, assets.lib, look, climate, quality, condition, keep),
-    ...[...structures.sectors, ...buildAds(data.props, quality, keep), ...buildCrowd(data.props, assets.people, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
+    ...[...structures.sectors, ...buildAds(data.props, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
   ];
   for (const s of sectors) {
     group.add(s.near);
     if (s.far) group.add(s.far);
   }
   group.add(structures.fixed);
+  // Con los pies en el suelo que se dibuja, que en los taludes no coincide con el terreno exacto.
+  const audience = performers(data.props, assets.people.people.length).map((p) => ({ ...p, y: data.terrain.surface(p.x, p.z) - 0.02 }));
+  const crowd = keep(buildCrowd(audience, assets.people, quality));
+  group.add(crowd.group);
   // Nada del mundo estático se mueve: se ahorra recalcular matrices en cada fotograma.
   group.updateMatrixWorld(true);
   group.matrixWorldAutoUpdate = false;
@@ -112,8 +116,10 @@ export function buildStageScene(data: StageData, scenery: Scenery, assets: Stage
     group,
     backdrop,
     atmosphere: atm,
-    update(camera, time, reach = 1) {
+    update(view, time, reach = 1) {
       windTime.value = time;
+      crowd.update(view, reach);
+      const camera = view.position;
       const d = quality.drawDistance;
       for (const s of sectors) {
         const dist = Math.hypot(s.x - camera.x, s.z - camera.z) - s.r;

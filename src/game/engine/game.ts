@@ -170,7 +170,7 @@ export class Game {
     this.audio.car = this.carSpec;
     this.voice.enabled = s.voice && !s.muted;
     this.voice.volume = s.voiceVolume;
-    this.crowd = new CrowdVoices(this.audio, this.data.props, assets.people.length, s.player);
+    this.crowd = new CrowdVoices(this.audio, this.data.props, assets.people.people.length, s.player);
     this.crowd.enabled = s.crowd && !s.muted && s.volume > 0;
     if (this.crowd.enabled) this.crowd.load().catch((e: unknown) => console.warn('Voces del público no disponibles', e));
     this.audio.start();
@@ -610,7 +610,7 @@ export class Game {
     if (!frozen) this.clock += dt * (this.replay?.speed ?? 1);
     const reach = this.governor.detail.reach;
     this.reach += Math.min(dt * 0.08, Math.max(-dt * 0.08, reach - this.reach));
-    this.stage.update(this.chase.camera.position, this.clock, this.reach);
+    this.stage.update(this.chase.camera, this.clock, this.reach);
     const air = [this.clock, this.chase.camera.position, this.onBoard ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3(), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat)] as const;
     this.rain?.update(...air);
     this.motes?.update(...air);

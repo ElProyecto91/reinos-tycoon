@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three';
-import { PEOPLE, personAt } from '../world/crowd';
+import { assignCast, PEOPLE, type PersonName } from '../world/crowd';
 import type { Prop } from '../stages/scenery';
 import type { AudioEngine } from './audioEngine';
 
@@ -16,11 +16,24 @@ export function recordedName(name: string, known: ReadonlySet<string>): string |
   return null;
 }
 
+/** Voces grabadas, en el orden de tools/sonido/publico.json: así van también dentro del archivo de cada nombre. */
+export const VOICES = ['comisario', 'ella_a', 'el_a', 'ella_b', 'el_b', 'peque', 'el_c', 'ella_c', 'el_d', 'ella_d', 'el_e', 'ella_e', 'el_f', 'el_g'] as const;
+type Voice = (typeof VOICES)[number];
+
+/** Quien no tiene grabación propia usa la de alguien parecido con otro tono. */
+const BORROWED: Partial<Record<PersonName, [Voice, number]>> = {
+  foto: ['el_b', 0.93], prensa: ['ella_d', 1.06], ella_f: ['ella_c', 1.06], el_h: ['el_c', 0.93], nina: ['peque', 1.08], el_i: ['el_e', 1.07],
+  ella_g: ['ella_e', 0.93], el_j: ['el_f', 0.92], comisaria: ['ella_a', 0.94], sanitario: ['el_d', 0.94],
+};
+export const voiceOf = (who: PersonName): [Voice, number] => BORROWED[who] ?? [who as Voice, 1];
+
 interface Spectator {
   x: number;
   y: number;
   z: number;
-  who: number;
+  /** Número de orden en VOICES y su tono. */
+  voice: number;
+  tone: number;
   /** Hasta cuándo recupera el aliento. */
   rest: number;
 }
@@ -47,7 +60,12 @@ export class CrowdVoices {
   private spoken = 0;
 
   constructor(private readonly audio: AudioEngine, props: Prop[], cast: number, private readonly driver: string) {
-    this.people = props.filter((p) => p.kind === 'persona').map((p) => ({ x: p.x, y: p.y + 1.6 * p.scale, z: p.z, who: personAt(p, cast), rest: 0 }));
+    const spots = props.filter((p) => p.kind === 'persona');
+    const kinds = assignCast(spots, cast);
+    this.people = spots.map((p, i) => {
+      const [voice, tone] = voiceOf(PEOPLE[kinds[i]]);
+      return { x: p.x, y: p.y + 1.6 * p.scale, z: p.z, voice: VOICES.indexOf(voice), tone, rest: 0 };
+    });
   }
 
   async load() {
@@ -73,7 +91,7 @@ export class CrowdVoices {
     if (!near.length) return;
     const p = near[Math.floor(Math.random() * near.length)];
     const { kind, name } = this.choose(now, m);
-    const mine = this.index[PEOPLE[p.who]];
+    const mine = this.index[VOICES[p.voice]];
     const lines = mine[kind];
     const [from, length] = lines[Math.floor(Math.random() * lines.length)];
     // Doppler: agudo al acercarse y grave al alejarse.
@@ -82,14 +100,14 @@ export class CrowdVoices {
       const dz = p.z - m.position.z - m.velocity.z * after;
       return 1 + (m.velocity.x * dx + m.velocity.z * dz) / (Math.hypot(dx, dz) || 1) / 343;
     };
-    const voice = 0.97 + Math.random() * 0.06;
+    const voice = p.tone * (0.97 + Math.random() * 0.06);
     const at = { x: p.x, y: p.y, z: p.z };
     if (!this.audio.shout(this.shouts, from, length, at, voice * pitch(0), voice * pitch(length), 0)) return;
     let total = length;
     if (name && this.name) {
-      const slot = this.name.duration / PEOPLE.length;
+      const slot = this.name.duration / VOICES.length;
       const wait = Math.max(0.15, length - 0.3);
-      this.audio.shout(this.name, slot * p.who, slot, at, voice * pitch(wait), voice * pitch(wait + slot), wait);
+      this.audio.shout(this.name, slot * p.voice, slot, at, voice * pitch(wait), voice * pitch(wait + slot), wait);
       total = wait + slot;
     } else if (name) this.device(now, p, m);
     p.rest = now + total + 2.5 + Math.random() * 4;
@@ -114,9 +132,9 @@ export class CrowdVoices {
     if (!voices.length) return;
     this.spoken = now;
     const u = new SpeechSynthesisUtterance(`¡${label}!`);
-    u.voice = voices[p.who % voices.length];
+    u.voice = voices[p.voice % voices.length];
     u.lang = u.voice.lang;
-    u.pitch = 0.7 + ((p.who * 5) % 14) / 14;
+    u.pitch = 0.7 + ((p.voice * 5) % 14) / 14;
     u.rate = 1.1;
     u.volume = this.audio.crowdLevel * Math.min(1, 9 / Math.max(9, Math.hypot(p.x - m.position.x, p.z - m.position.z)));
     synth.speak(u);

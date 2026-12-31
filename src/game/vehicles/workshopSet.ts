@@ -55,7 +55,7 @@ export function workshopSet(working: boolean) {
   c.font = 'italic 800 86px "Barlow Condensed", sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText('ASISTENCIA · RALLY CANARIAS', 512, 70);
+  c.fillText('ASISTENCIA · RALLY CANARIAS', 512, 70, 980);
   const print = keep(new THREE.CanvasTexture(sign));
   print.colorSpace = THREE.SRGBColorSpace;
   add(box(5.6, 0.7, 0.05), mat('#ffffff', 0.5, 0, { map: print }), 0, 2.3, -5.45, false);
@@ -121,11 +121,12 @@ export function workshopSet(working: boolean) {
 
   if (working) {
     // Gato y lámpara de trabajo junto a la rueda delantera.
-    void loadCast('taller', ['mecanico_a', 'mecanico_b'], 4).then((cast) => {
+    void loadCast('taller', ['mecanico_a', 'mecanico_b'], 'fina').then((cast) => {
+      trash.push(cast);
       const spots: [number, number, number, number, number][] = [[0, 0, 1.42, 1.25, -Math.PI / 2], [1, 1, 0.55, 2.75, Math.PI + 0.12]];
       for (const [who, gesture, x, z, turn] of spots) {
-        const m = person(cast[who], gesture, who * 0.4);
-        trash.push(m, cast[who].near, cast[who].far, cast[who].colour, cast[who].poses);
+        const m = person(cast, who, gesture, who * 0.4);
+        trash.push(m);
         m.mesh.position.set(x, 0, z);
         m.mesh.rotation.y = turn;
         if (gone) m.dispose();
