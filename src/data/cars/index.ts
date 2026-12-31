@@ -1,6 +1,7 @@
 import type { BodyId } from '../../game/vehicles/body/models';
 
 export type Drive = 'fwd' | 'rwd' | 'awd';
+export const DRIVES: Record<Drive, string> = { fwd: 'Tracción delantera', rwd: 'Tracción trasera', awd: 'Tracción total' };
 
 export interface CarSpec {
   id: string;

@@ -22,6 +22,8 @@ const ok = (c, label) => {
 };
 const errors = [];
 const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' });
+/** Elegir garaje: se mira el coche y se añade. */
+const choose = async (p, name) => { await button(p, name).first().click(); await button(p, 'Elegir este coche').click(); };
 const tab = (p, name) => p.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name, exact: true }).click();
 async function visitor(options = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block', ...options });
@@ -106,10 +108,12 @@ try {
     await reopen(host, league);
     await host.getByRole('heading', { name: 'Invita a tu gente' }).waitFor();
     ok((await host.getByLabel('Enlace').inputValue()) === link, 'al volver a la liga sigue siendo el mismo enlace');
-    await button(host, /Toyoda Yariz/).click();
-    await button(host, /BMV M3/).click();
+    await choose(host, /Toyoda Yariz/);
+    await choose(host, /BMV M3/);
     await host.getByText(/Con tracción trasera/).waitFor();
-    await host.waitForTimeout(500);
+    await host.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid=coche-liga]')).opacity === '1');
+    await host.waitForTimeout(1500);
+    await host.evaluate(() => document.querySelector('[role=group][aria-label=Coches]').scrollIntoView());
     await host.screenshot({ path: `${out}enlace-6-garaje.png` });
     await button(host, 'Entrar en la liga').click();
     await button(host, 'Correr intento 1 de 3').waitFor();
@@ -129,8 +133,8 @@ try {
     await button(guest, 'Entrar').click();
     await guest.getByRole('heading', { name: 'Monta tu garaje' }).waitFor();
     ok(guest.url().endsWith(league), 'con el enlace y un nombre se llega a la liga');
-    await button(guest, /Peugiot 208/).click();
-    await button(guest, /Skoba Favia/).click();
+    await choose(guest, /Peugiot 208/);
+    await choose(guest, /Skoba Favia/);
     await button(guest, 'Entrar en la liga').click();
     await button(guest, 'Correr intento 1 de 3').waitFor();
     ok(!(await button(guest, 'Invitar').count()), 'invita solo quien administra');
@@ -260,8 +264,8 @@ try {
   await button(a, 'Crear liga').click();
   await a.getByRole('heading', { name: 'Monta tu garaje' }).waitFor();
   const league = a.url().split('#')[1];
-  await button(a, /Toyoda Yariz/).click();
-  await button(a, /BMV M3/).click();
+  await choose(a, /Toyoda Yariz/);
+  await choose(a, /BMV M3/);
   await a.screenshot({ path: `${out}liga-garaje-elegir.png`, fullPage: true });
   await button(a, 'Entrar en la liga').click();
   await button(a, 'Correr intento 1 de 3').waitFor();
@@ -276,7 +280,8 @@ try {
     await a.waitForFunction(() => JSON.parse(localStorage.getItem('rc:v1:official'))?.started, null, { timeout: 90000 });
     ok(await a.getByTestId('danos').getByText('68 %').count(), 'la silueta sale con los daños que traía el coche');
     await a.waitForTimeout(5000);
-    await a.getByTestId('danos').screenshot({ path: `${out}liga-silueta.png` });
+    // Con recorte: pedir la captura del elemento espera a que esté quieto, y con gráficos por software no llega.
+    await a.screenshot({ path: `${out}liga-silueta.png`, clip: await a.getByTestId('danos').boundingBox() });
     await a.keyboard.down('ArrowUp');
     await a.keyboard.down('ArrowRight');
     await a.getByText('Abandono', { exact: false }).first().waitFor({ timeout: 90000 });
@@ -301,8 +306,8 @@ try {
 
   const b = await person(2, { ...devices['Pixel 7'], deviceScaleFactor: 1 });
   await b.getByText('Liga de Reyes').click();
-  await button(b, /Peugiot 208/).click();
-  await button(b, /Skoba Favia/).click();
+  await choose(b, /Peugiot 208/);
+  await choose(b, /Skoba Favia/);
   await button(b, 'Entrar en la liga').click();
   await button(b, 'Correr intento 1 de 3').waitFor();
   db.as(3, `select public.join_league((select id from public.leagues), '{skoba-favia-r2,peugiot-208-r4}')`);

@@ -52,7 +52,7 @@ export function CarPicker({ state, value, onChange, now }: { state: api.LeagueSt
   );
 }
 
-function Figures({ carId, levels, wear, next }: { carId: string; levels: Levels; wear: Wear; next: Upgrade | null }) {
+export function Figures({ carId, levels, wear, next = null }: { carId: string; levels: Levels; wear?: Wear; next?: Upgrade | null }) {
   const base = getCar(carId);
   const now = carFigures(upgraded(base, levels), fromPercent(wear));
   const then = next ? carFigures(upgraded(base, { ...levels, [next]: (levels[next] ?? 0) + 1 }), fromPercent(wear)) : now;
@@ -74,7 +74,7 @@ function Figures({ carId, levels, wear, next }: { carId: string; levels: Levels;
           </div>
         );
       })}
-      <p className="mt-1 text-xs text-white/45">Calculado en llano y sobre seco con los datos que usan las físicas, daños incluidos.</p>
+      <p className="mt-1 text-xs text-white/45">Calculado en llano y sobre seco con los datos que usan las físicas{!wear ? '' : ', daños incluidos'}.</p>
     </div>
   );
 }

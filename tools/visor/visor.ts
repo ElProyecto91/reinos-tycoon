@@ -39,12 +39,14 @@ interface View {
   pose?: [number, number, number, number];
   /** Suciedad 0–1. */
   polvo?: number;
+  /** Sin fondo ni asfalto, solo el coche y su sombra: para las miniaturas (scripts/miniaturas.mjs). */
+  recorte?: boolean;
   /** Solo el habitáculo, sin carrocería. */
   abierto?: boolean;
 }
 
 const canvas = document.querySelector('canvas')!;
-const gl = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
 applyLook();
 gl.toneMapping = THREE.AgXToneMapping;
 gl.shadowMap.enabled = true;
@@ -62,7 +64,7 @@ async function ver(v: View) {
   gl.toneMappingExposure = atm.exposure;
   scene.environment = environmentMap(gl, atm, 'seco', sky);
   scene.environmentIntensity = atm.skyIntensity;
-  scene.background = scene.environment;
+  scene.background = v.recorte ? null : scene.environment;
   scene.backgroundBlurriness = 0.25;
   scene.add(new THREE.HemisphereLight(atm.ambientColor, '#6d5a42', atm.ambient * 0.7));
   const sun = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity);
@@ -80,7 +82,7 @@ async function ver(v: View) {
     t.repeat.setScalar(16);
     t.anisotropy = 16;
   }
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), v.recorte ? new THREE.ShadowMaterial({ opacity: 0.55 }) : new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95 }));
   floor.receiveShadow = true;
   scene.add(floor);
 
@@ -194,4 +196,4 @@ const coste = (veces = 5) => {
   const { render, memory } = gl.info;
   return { dibujos: render.calls, triangulos: render.triangles, texturas: memory.textures, ms: Math.round(times.sort((a, b) => a - b)[veces >> 1]) };
 };
-Object.assign(window, { escena, coste });
+Object.assign(window, { escena, coste, juego: () => live });

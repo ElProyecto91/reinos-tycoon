@@ -3,7 +3,7 @@ import { enterFullscreen } from '../../app/fullscreen';
 import { go } from '../../app/router';
 import { DrivingOptions } from '../../components/DrivingOptions';
 import { Button, Panel, Screen } from '../../components/ui';
-import { CARS, getCar } from '../../data/cars';
+import { getCar } from '../../data/cars';
 import { getUpgrade, type Upgrade } from '../../data/cars/upgrades';
 import { ISLAS, getStage } from '../../data/stages';
 import { DAMAGE_OPTIONS, RETIRE, RETIRE_OPTIONS, RETIRE_TEXTS, VITAL } from '../../game/vehicles/damage';
@@ -20,6 +20,7 @@ import { Door } from './Access';
 import { Chat } from './Chat';
 import { day, Loading, Problem, ShareLink, Small, useAction, useLive, useLoad } from './kit';
 import { CarPicker, clock, EXTRAS, Garage, Workshop } from './LeagueGarage';
+import { CarPhoto, JoinLeague } from './JoinLeague';
 import { sectors, Sectors } from './Sectors';
 import { StageShot } from './StageShot';
 
@@ -59,30 +60,6 @@ function Invite({ league, onClose }: { league: api.League; onClose: () => void }
       {!data && !error && <Loading />}
       {data && <ShareLink page="invitacion" code={data} once={false} message={`Te invito a «${league.name}», mi liga de Rally Canarias. Solo tienes que poner tu nombre de piloto:`} text="Mándalo al grupo. Quien lo abra pone su nombre y ya está dentro. Vale para 50 personas y 30 días." onClose={onClose} />}
       {data && <button type="button" className="text-sm text-white/60 underline" onClick={() => setTurn((t) => t + 1)}>Crear otro enlace</button>}
-    </Panel>
-  );
-}
-
-function Join({ state, reload }: { state: api.LeagueState; reload: () => void }) {
-  const [cars, setCars] = useState<string[]>([]);
-  const { busy, error, run } = useAction();
-  const need = state.league.config.garage;
-  const toggle = (id: string) => setCars((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-need)));
-  return (
-    <Panel className="mb-4 border-l-4 !border-l-ambar">
-      <h2 className="race-title text-3xl">Monta tu garaje</h2>
-      <p className="mb-3 text-white/70">Elige {need === 1 ? 'tu coche' : `${need} coches`} para toda la liga. {need > 1 && 'Cuando uno esté en el taller podrás correr con otro.'}</p>
-      <div className="mb-3 grid gap-1.5 sm:grid-cols-2">
-        {CARS.map((c) => (
-          <button key={c.id} type="button" aria-pressed={cars.includes(c.id)} onClick={() => toggle(c.id)} className={`border-l-4 px-3 py-2 text-left ${cars.includes(c.id) ? 'border-ambar bg-white/12' : 'border-transparent bg-white/6 hover:bg-white/10'}`}>
-            <span className="race-label block text-lg">{c.name}</span><span className="text-xs text-white/55">{c.category} · {c.drive === 'awd' ? 'total' : c.drive === 'fwd' ? 'delantera' : 'trasera'}</span>
-          </button>
-        ))}
-      </div>
-      {CARS.some((c) => c.drive === 'rwd' && cars.includes(c.id)) && <p className="mb-3 text-sm text-ambar">En las ligas se corre sin ayudas. Con tracción trasera, en mojado es fácil hacer un trompo: es el más difícil de llevar.</p>}
-      <Problem text={error} />
-      <Button disabled={busy || cars.length !== need} onClick={() => void run(async () => { await api.joinLeague(state.league.id, cars); reload(); })}>Entrar en la liga</Button>
-      {cars.length !== need && <span className="ml-3 text-sm text-white/55">{cars.length} de {need}</span>}
     </Panel>
   );
 }
@@ -230,7 +207,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
               <>
                 {!entry.car_id && state.cars.length > 1 && (
                   <fieldset className="mb-3"><legend className="race-label mb-1 text-sm text-white/60">Coche para los tres intentos</legend>
-                    <div className="flex flex-wrap gap-1.5">{state.cars.map((c) => <button key={c.car_id} type="button" disabled={!!c.repair_until} aria-pressed={c.car_id === carId} onClick={() => setPick(c.car_id)} className={`cut race-label px-4 py-2 disabled:opacity-45 ${c.car_id === carId ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{getCar(c.car_id).name}{c.repair_until && ' · taller'}</button>)}</div>
+                    <div className="flex flex-wrap gap-1.5">{state.cars.map((c) => <button key={c.car_id} type="button" disabled={!!c.repair_until} aria-pressed={c.car_id === carId} onClick={() => setPick(c.car_id)} className={`race-label w-40 border-b-4 px-2 pt-1 pb-2 text-left leading-tight disabled:opacity-45 ${c.car_id === carId ? 'border-ambar bg-white/14' : 'border-transparent bg-white/6 hover:bg-white/10'}`}><CarPhoto id={c.car_id} className="w-full" />{getCar(c.car_id).name}{c.repair_until && ' · taller'}</button>)}</div>
                   </fieldset>
                 )}
                 {!waiting && <DrivingOptions condition={today.condition} league />}
@@ -419,7 +396,7 @@ export default function LeaguePage({ id }: { id: string }) {
     <Screen title={league.name} kicker={league.status === 'activa' ? 'Liga en juego' : league.status === 'finalizada' ? 'Liga finalizada' : 'Liga cancelada'} back="sala">
       <Problem text={error || act.error} retry={error ? reload : undefined} />
       {invite && <Invite league={league} onClose={() => setInviting(false)} />}
-      {!state.joined && league.status === 'activa' && <Join state={state} reload={reload} />}
+      {!state.joined && league.status === 'activa' && <JoinLeague state={state} reload={reload} />}
       <nav aria-label="Secciones" className="mb-4 flex flex-wrap items-center gap-1.5">
         {tabs.map(([t, text]) => <button key={t} type="button" aria-pressed={t === tab} onClick={() => setTab(t)} className={`cut race-label px-4 py-2 ${t === tab ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{text}</button>)}
         <span className="ml-auto flex items-center gap-3">
