@@ -3,7 +3,7 @@ import type { Game } from '../game/engine/game';
 import { useHud } from '../stores/hud';
 import { formatTime } from '../utils/math';
 
-const CAMERAS: [ReplayCamera, string][] = [['tv', 'Televisión'], ['helicoptero', 'Helicóptero'], ['coche', 'Coche']];
+const CAMERAS: [ReplayCamera, string][] = [['tv', 'Televisión'], ['lateral', 'Lateral'], ['helicoptero', 'Helicóptero'], ['coche', 'Coche']];
 const SPEEDS = [0.25, 0.5, 1, 2, 4];
 
 /** Mandos de la repetición. */

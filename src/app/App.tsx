@@ -3,6 +3,8 @@ import { SPRINTS, STAGES } from '../data/stages';
 import Home from '../pages/Home';
 import Records from '../pages/Records';
 import SettingsPage from '../pages/SettingsPage';
+import Achievements from '../pages/Achievements';
+import TouchEditor from '../pages/TouchEditor';
 import StageMap from '../pages/StageMap';
 import { lazyPage } from './lazyPage';
 import { go, useRoute } from './router';
@@ -42,6 +44,8 @@ export default function App() {
   else if (page === 'repeticion' && arg) view = <Replay key={arg} attempt={arg} />;
   else if (page === 'clasificacion') view = <Records />;
   else if (ONLINE.includes(page)) view = <OnlinePages page={page} arg={arg} />;
+  else if (page === 'logros') view = <Achievements />;
+  else if (page === 'botones') view = <TouchEditor />;
   else if (page === 'ajustes') view = <SettingsPage />;
   else view = <Home />;
   return (

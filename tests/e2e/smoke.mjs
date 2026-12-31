@@ -73,6 +73,19 @@ await (async () => {
     assert(speed > 20, `${name}: el botón táctil acelera (${speed} km/h)`);
     await page.screenshot({ path: out + name + '-carrera.png' });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // Los botones se colocan arrastrando, y en la carrera salen donde se dejaron.
+    await page.goto(base + '?b=1#botones');
+    const brake = page.getByRole('button', { name: 'Freno', exact: true });
+    const from = await brake.boundingBox();
+    const [bx, by] = [from.x + from.width / 2, from.y + from.height / 2];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx, y: by }] });
+    for (const k of [0.5, 1]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: bx - 30 * k, y: by - 60 * k }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.screenshot({ path: out + name + '-botones.png' });
+    await page.goto(base + '?m=2#carrera/valleseco-artenara');
+    await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
+    const to = await brake.boundingBox();
+    assert(Math.abs(to.x - from.x + 30) < 2 && Math.abs(to.y - from.y + 60) < 2, `${name}: el freno sale donde se dejó (${Math.round(to.x - from.x)}, ${Math.round(to.y - from.y)})`);
     assert(await blankFrames(page) === 0, `${name}: cambiar el tamaño de la pantalla no deja ningún fotograma en negro`);
     await ctx.close();
   }
@@ -125,7 +138,7 @@ await (async () => {
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(800);
   assert((await at()) > middle, 'las flechas mueven la barra de la repetición');
-  for (const camera of ['Helicóptero', 'Coche', 'Televisión']) {
+  for (const camera of ['Lateral', 'Helicóptero', 'Coche', 'Televisión']) {
     await page.getByRole('button', { name: camera }).click();
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}repeticion-${camera}.png` });
@@ -145,6 +158,8 @@ await (async () => {
   assert((await page.getByTestId('coche-portada').getAttribute('data-coche')) === 'bmv-m3-e30', 'la portada enseña el coche favorito');
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}portada-favorito.png` });
+  await page.goto(base + '?l=1#logros');
+  assert((await page.locator('main li, ul li').count()) >= 16 && !(await page.getByText('Conseguido el').count()), 'la demostración no da logros');
   // Sin conexión tras instalar el service worker.
   await page.goto(base);
   await page.evaluate(() => navigator.serviceWorker.ready);

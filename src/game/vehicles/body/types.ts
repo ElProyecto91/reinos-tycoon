@@ -5,7 +5,7 @@ export interface Look {
   body: string;
   accent: string;
   rims: string;
-  livery: 'lisa' | 'franjas' | 'diagonal' | 'bicolor' | 'ajedrez' | 'olas' | 'volcan';
+  livery: 'lisa' | 'franjas' | 'diagonal' | 'bicolor' | 'ajedrez' | 'olas' | 'volcan' | 'calima' | 'bandera' | 'pintadera' | 'rayo';
   number: number;
   /** Texto de la matrícula; sin él, una derivada del dorsal. */
   plate?: string;
@@ -155,6 +155,52 @@ function livery({ sh, l, look }: Pen) {
     sh.fill('rear', poly([[-1, 0], [1, 0], [1, 0.62], [0.5, 0.8], [0.2, 0.6], [-0.1, 0.92], [-0.45, 0.6], [-1, 0.75]]), a);
     sh.fill('front', poly([[-1, 0], [1, 0], [1, 0.42], [0.55, 0.3], [0.2, 0.44], [-0.2, 0.28], [-0.6, 0.42], [-1, 0.33]]), a);
     sh.fill('top', poly([[1.95, -0.2], [1.2, -0.34], [1.45, -0.1], [0.98, 0], [1.45, 0.12], [1.15, 0.32], [1.95, 0.2]]), a);
+  } else if (look.livery === 'calima') {
+    // Polvo del Sáhara: puntos que se espesan hacia la zaga.
+    const step = 0.075;
+    for (let i = 0; i < 62; i++) {
+      const z = z0 + i * step;
+      const r = step * 0.62 * Math.max(0, 1 - i / 46) ** 0.75;
+      if (r < 0.006) break;
+      for (let j = 0; j < 27; j++) {
+        const u = (j + (i % 2) / 2) * step;
+        sh.sides(circle(z, u, r), a);
+        sh.fill('top', circle(z, u - 1, r), a);
+      }
+    }
+    sh.fill('rear', everything, a);
+  } else if (look.livery === 'bandera') {
+    // Blanco, azul y amarillo en bandas inclinadas sobre la zaga.
+    const bands: [number, number, string][] = [[-3.2, 0.55, '#f4c81e'], [0.55, 1.35, '#1657a8'], [1.35, 2.05, '#f3f3ef']];
+    for (const [from, to, c] of bands) {
+      sh.sides(poly([[z0 + from, 0], [z0 + to, 0], [z0 + to + 0.55, 1.55], [z0 + from + 0.55, 1.55]]), { c });
+      sh.fill('top', poly([[z0 + from + 0.3, -1], [z0 + to + 0.3, -1], [z0 + to + 0.3, 1], [z0 + from + 0.3, 1]]), { c });
+    }
+    sh.fill('rear', everything, { c: '#f4c81e' });
+    sh.fill('front', poly([[-0.36, 0], [-0.12, 0], [-0.12, 2], [-0.36, 2]]), { c: '#f3f3ef' });
+    sh.fill('front', poly([[-0.12, 0], [0.12, 0], [0.12, 2], [-0.12, 2]]), { c: '#1657a8' });
+    sh.fill('front', poly([[0.12, 0], [0.36, 0], [0.36, 2], [0.12, 2]]), { c: '#f4c81e' });
+  } else if (look.livery === 'pintadera') {
+    // Sellos de barro de los antiguos canarios: triángulos enfrentados en fajas.
+    const tooth = 0.17;
+    const count = Math.ceil((z1 - z0) / tooth) + 1;
+    for (const [y, h] of [[0.33, 0.15], [0.5, -0.15]]) {
+      for (let i = 0; i < count; i++) sh.sides(poly([[z0 + i * tooth, y], [z0 + (i + 1) * tooth, y], [z0 + (i + 0.5) * tooth, y + h]]), a);
+    }
+    sh.sides(poly([[z0, 0.285], [z1, 0.285], [z1, 0.31], [z0, 0.31]]), a);
+    sh.sides(poly([[z0, 0.52], [z1, 0.52], [z1, 0.545], [z0, 0.545]]), a);
+    for (const z of [z1 - 0.72, -0.28, z0 + 0.42]) {
+      const at = (r: number, k: number): Pt => [z + Math.cos((k * Math.PI) / 8) * r, Math.sin((k * Math.PI) / 8) * r];
+      for (let k = 0; k < 16; k += 2) sh.fill('top', poly([at(0.13, k), at(0.36, k - 0.8), at(0.36, k + 0.8)]), a);
+      sh.stroke('top', circle(z, 0, 0.41), 0.035, a);
+      sh.fill('top', circle(z, 0, 0.075), a);
+    }
+    sh.fill('rear', poly([[-1, 0], [1, 0], [1, 0.3], [-1, 0.3]]), a);
+  } else if (look.livery === 'rayo') {
+    const bolt: Pt[] = [[z1 + 0.05, 0.5], [0.55, 0.72], [0.72, 0.5], [-0.75, 0.86], [-0.55, 0.62], [z0 - 0.05, 1.12], [z0 - 0.05, 0.62], [-0.95, 0.36], [-0.72, 0.6], [0.36, 0.26], [0.2, 0.47], [z1 + 0.05, 0.36]];
+    sh.sides(poly(bolt, 0.008), a);
+    sh.fill('top', poly([[2.3, -0.1], [1.3, 0.24], [1.5, 0], [0.5, 0.3], [0.5, 0.02], [1.35, -0.26], [1.18, -0.02], [2.3, -0.3]]), a);
+    sh.fill('rear', poly([[-1, 0.5], [1, 0.62], [1, 1.12], [-1, 1.12]]), a);
   }
 }
 

@@ -15,10 +15,12 @@ export function safeLook(look: unknown, carId: string): CarLook {
     body: color('body'), accent: color('accent'), rims: color('rims'),
     livery: LIVERIES.includes(l.livery as CarLook['livery']) ? (l.livery as CarLook['livery']) : base.livery,
     number: Number.isInteger(number) && number >= 1 && number <= 99 ? number : base.number,
+    ...(Array.isArray(l.extras) && { extras: EXTRAS.filter((x) => (l.extras as unknown[]).includes(x)) }),
     ...extra('suit'), ...extra('helmet'), ...text('plate', 10), ...text('driver', 20), ...text('codriver', 20),
   };
 }
-const LIVERIES: CarLook['livery'][] = ['lisa', 'franjas', 'diagonal', 'bicolor', 'ajedrez', 'olas', 'volcan'];
+const LIVERIES: CarLook['livery'][] = ['lisa', 'franjas', 'diagonal', 'bicolor', 'ajedrez', 'olas', 'volcan', 'calima', 'bandera', 'pintadera', 'rayo'];
+const EXTRAS = ['faros', 'dorsal', 'faldillas'];
 
 /** Descarga el fantasma de otro piloto y lo deja listo para correr contra él, también sin conexión. */
 export async function challenge(attempt: string): Promise<RemoteGhost['stage_attempts']> {

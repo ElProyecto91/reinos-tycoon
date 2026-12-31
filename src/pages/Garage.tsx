@@ -1,10 +1,11 @@
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Choice, Panel, Screen } from '../components/ui';
-import { CARS, carStats, getCar, type CarSpec } from '../data/cars';
+import { CARS, carStats, DRIVES, getCar, type CarSpec } from '../data/cars';
 import type { CarLook } from '../game/vehicles/carModel';
 import { createShowroom, parkedCar } from '../game/vehicles/showroom';
 import { crewLook, useSettings } from '../stores/settings';
+import { loadProgress, REWARDS, unlocked, type Progress } from '../systems/progress/achievements';
 
 const COLORS = ['#e9e9e4', '#111418', '#d6361f', '#f2821b', '#f2c21b', '#1f6b46', '#14437f', '#35a7d8', '#6a2c91', '#d9468f'];
 const RIMS: [string, string][] = [['#d9dde2', 'Plata'], ['#1f2328', 'Negro'], ['#c9a227', 'Oro'], ['#e8e4da', 'Blanco'], ['#c0392b', 'Rojo']];
@@ -68,7 +69,29 @@ function Swatches({ label, value, onChange }: { label: string; value: string; on
   );
 }
 
+/** Lo que se gana jugando: los detalles ya conseguidos se ponen y quitan, y lo que falta dice cómo se consigue. */
+function Rewards({ look, progress, update }: { look: CarLook; progress: Progress; update: (patch: Partial<CarLook>) => void }) {
+  const on = look.extras ?? [];
+  const locked = REWARDS.filter((r) => !unlocked(progress, r.id));
+  return (
+    <fieldset className="mb-3">
+      <legend className="race-label mb-1 text-sm text-white/60">Detalles ganados</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {REWARDS.filter((r) => r.kind === 'extra' && unlocked(progress, r.id)).map((r) => (
+          <button key={r.id} type="button" aria-pressed={on.includes(r.id)} onClick={() => update({ extras: on.includes(r.id) ? on.filter((x) => x !== r.id) : [...on, r.id] })} className={`cut race-label px-4 py-2 text-base ${on.includes(r.id) ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{r.name}</button>
+        ))}
+      </div>
+      {locked.length > 0 && (
+        <ul className="mt-2 border-l-2 border-line pl-3 text-sm text-white/60">
+          {locked.map((r) => <li key={r.id}><span className="race-label text-white/80">{r.name}</span> · {r.by.text}</li>)}
+        </ul>
+      )}
+    </fieldset>
+  );
+}
+
 export default function Garage() {
+  const [progress] = useState(loadProgress);
   const s = useSettings();
   const spec = getCar(s.carId);
   const look = s.looks[spec.id];
@@ -87,7 +110,7 @@ export default function Garage() {
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
           <Preview spec={spec} look={shown} />
-          <div className="race-label text-ambar">{spec.category} · {spec.drive === 'awd' ? 'Tracción total' : spec.drive === 'fwd' ? 'Delantera' : 'Trasera'}</div>
+          <div className="race-label text-ambar">{spec.category} · {DRIVES[spec.drive]}</div>
           <h2 className="race-title text-3xl">{spec.name}</h2>
           <p className="mb-3 text-sm text-white/70">{spec.description}</p>
           <p className="race-label mb-3 text-sm">{Math.round(spec.power / 1000)} kW · {spec.mass} kg · {Math.round(spec.gears[spec.gears.length - 1] * 3.6)} km/h</p>
@@ -102,7 +125,8 @@ export default function Garage() {
           <Swatches label="Carrocería" value={look.body} onChange={(body) => update({ body })} />
           <Swatches label="Detalles" value={look.accent} onChange={(accent) => update({ accent })} />
           <Choice label="Llantas" value={look.rims} options={RIMS} onChange={(rims) => update({ rims })} />
-          <Choice label="Decoración" value={look.livery} options={[['lisa', 'Lisa'], ['franjas', 'Franjas'], ['diagonal', 'Diagonal'], ['bicolor', 'Bicolor'], ['ajedrez', 'Ajedrez'], ['olas', 'Alisios'], ['volcan', 'Volcán']]} onChange={(livery) => update({ livery })} />
+          <Choice label="Decoración" value={look.livery} options={[['lisa', 'Lisa'], ['franjas', 'Franjas'], ['diagonal', 'Diagonal'], ['bicolor', 'Bicolor'], ['ajedrez', 'Ajedrez'], ['olas', 'Alisios'], ['volcan', 'Volcán'], ...REWARDS.filter((r) => r.kind === 'livery' && unlocked(progress, r.id)).map((r): [CarLook['livery'], string] => [r.id as CarLook['livery'], r.name])]} onChange={(livery) => update({ livery })} />
+          <Rewards look={look} progress={progress} update={update} />
           <label className="race-label mb-1 block text-sm text-white/60" htmlFor="dorsal">Dorsal</label>
           <input id="dorsal" type="number" inputMode="numeric" min={1} max={99} value={look.number} onChange={(e) => update({ number: Math.min(99, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} className="mb-3 w-24 border border-line bg-carbon px-3 py-2 text-lg" />
           <label className="race-label mb-1 block text-sm text-white/60" htmlFor="matricula">Matrícula</label>
@@ -115,7 +139,7 @@ export default function Garage() {
           </div>
           <Swatches label="Mono" value={suit} onChange={(c) => s.set({ suit: c })} />
           <Swatches label="Casco" value={helmet} onChange={(c) => s.set({ helmet: c })} />
-          <p className="text-xs text-white/50">Todo está disponible desde el principio. No hay compras.</p>
+          <p className="text-xs text-white/50">Los coches están disponibles desde el principio. Algunas decoraciones y detalles se ganan jugando; no hay compras.</p>
         </Panel>
       </div>
     </Screen>

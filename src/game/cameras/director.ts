@@ -3,8 +3,8 @@ import { clamp, smoothstep } from '../../utils/math';
 import type { StageData } from '../engine/world';
 import type { PropKind } from '../stages/scenery';
 
-export type ReplayCamera = 'tv' | 'helicoptero' | 'coche';
-export const REPLAY_CAMERAS: ReplayCamera[] = ['tv', 'helicoptero', 'coche'];
+export type ReplayCamera = 'tv' | 'lateral' | 'helicoptero' | 'coche';
+export const REPLAY_CAMERAS: ReplayCamera[] = ['tv', 'lateral', 'helicoptero', 'coche'];
 
 /** Metros de tramo que cubre cada cámara de televisión. */
 const WINDOW = 110;
@@ -22,6 +22,7 @@ export class Director {
   private readonly aim = new THREE.Vector3();
   private shot: unknown = null;
   private orbit = 0;
+  private flank = 1;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly data: StageData) {}
 
@@ -104,6 +105,32 @@ export class Director {
     this.pos.copy(spot);
     this.place(clamp((Math.atan(4.6 / Math.max(3, spot.distanceTo(car))) * 360) / Math.PI, 9, 58));
     return true;
+  }
+
+  /** Lateral: a la altura de la rueda, en paralelo al coche y sin salirse de la carretera. */
+  side(car: THREE.Vector3, s: number, dt: number) {
+    const p = this.data.track.at(s);
+    const [rx, rz] = [-Math.cos(p.h), Math.sin(p.h)];
+    const off = (car.x - p.x) * rx + (car.z - p.z) * rz;
+    const edge = p.width / 2 + 0.7;
+    const room = (side: number) => edge - side * off;
+    // Va por el lado con más sitio y solo cruza cuando el suyo se queda estrecho.
+    const change = this.shot !== 'lateral' || (room(this.flank) < 3 && room(-this.flank) > 3.6);
+    if (change) this.flank = room(1) > room(-1) ? 1 : -1;
+    const out = this.flank * Math.min(4.6, Math.max(2.7, room(this.flank)));
+    const want = new THREE.Vector3(car.x + rx * out + Math.sin(p.h) * 0.9, car.y + 0.28, car.z + rz * out + Math.cos(p.h) * 0.9);
+    if (change) {
+      this.shot = 'lateral';
+      this.pos.copy(want);
+    }
+    // A lo largo del tramo no se retrasa: solo se suaviza de lado, como una cámara sobre otro coche.
+    const lag = this.pos.clone().sub(want);
+    const along = lag.x * Math.sin(p.h) + lag.z * Math.cos(p.h);
+    lag.x -= along * Math.sin(p.h);
+    lag.z -= along * Math.cos(p.h);
+    this.pos.copy(want).addScaledVector(lag, change ? 0 : Math.exp(-dt * 5));
+    this.look.set(car.x + Math.sin(p.h) * 0.25, car.y + 0.12, car.z + Math.cos(p.h) * 0.25);
+    this.place(58);
   }
 
   helicopter(car: THREE.Vector3, velocity: THREE.Vector3, dt: number) {

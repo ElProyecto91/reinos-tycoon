@@ -3,6 +3,7 @@ import { getCar, type CarSpec } from '../../data/cars';
 import { upgraded } from '../../data/cars/upgrades';
 import { getStage } from '../../data/stages';
 import { useHud, initialHud } from '../../stores/hud';
+import { loadProgress, noteRun } from '../../systems/progress/achievements';
 import { assistFor, crewLook, useSettings, type Settings } from '../../stores/settings';
 import { validateResult, type Validation } from '../../systems/anti-cheat/validate';
 import { recordAttempt } from '../../systems/persistence/record';
@@ -24,7 +25,8 @@ import { ReplayPath } from '../replay/path';
 import { loadStage } from '../stages/files';
 import type { Condition } from '../physics/surfaces';
 import type { Hour } from '../world/hours';
-import { environmentMap } from '../world/sky';
+import { AIR_LIGHT } from '../world/hours';
+import { environmentMap, fogAt } from '../world/sky';
 import { loadPlants } from '../world/billboard';
 import { crowdFocus } from '../world/crowd';
 import { plantsIn } from '../world/vegetation';
@@ -274,7 +276,9 @@ export class Game {
   }
 
   private look() {
-    return this.options.replay?.look ?? { ...crewLook(this.settings, this.carSpec.id), extras: this.options.official?.extras };
+    const { replay, official } = this.options;
+    // En una liga mandan los detalles comprados en ella; fuera, los ganados jugando.
+    return replay?.look ?? { ...crewLook(this.settings, this.carSpec.id), ...(official?.league && { extras: official.extras }) };
   }
 
   private newCar() {
@@ -319,14 +323,14 @@ export class Game {
     }
     this.showWear();
 
-    this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140, atm.night ? 0.07 : s.hour === 'tarde' ? 0.7 : 1);
+    this.effects = new Effects(s.condition === 'mojado', this.quality.name === 'bajo' ? 40 : 140, AIR_LIGHT[s.hour]);
     this.effectScene.add(this.effects.group);
     this.effectScene.fog = this.scene.fog;
     if (s.condition === 'mojado') {
-      this.rain = new Rain({ bajo: 1200, medio: 2600, alto: 4500 }[this.quality.name], atm.night, new THREE.Color('#c3ccd6').multiplyScalar(s.hour === 'tarde' ? 0.55 : 1));
+      this.rain = new Rain({ bajo: 1200, medio: 2600, alto: 4500 }[this.quality.name], atm.night, new THREE.Color('#c3ccd6').multiplyScalar(s.hour === 'noche' ? 1 : AIR_LIGHT[s.hour] ** 1.7));
       this.effectScene.add(this.rain.mesh);
     } else if (s.cameraShake) {
-      this.motes = new Motes({ bajo: 140, medio: 260, alto: 420 }[this.quality.name], atm.night, new THREE.Color('#fff4dc').multiplyScalar(s.hour === 'tarde' ? 0.7 : 1));
+      this.motes = new Motes({ bajo: 140, medio: 260, alto: 420 }[this.quality.name], atm.night, new THREE.Color('#fff4dc').multiplyScalar(s.hour === 'noche' ? 1 : AIR_LIGHT[s.hour]));
       this.effectScene.add(this.motes.mesh);
     }
   }
@@ -433,6 +437,8 @@ export class Game {
         this.say('¡YA!', 1);
       } else if (e.type === 'impact') {
         this.audio.impact(e.strength);
+        const { body } = this.sim.vehicle;
+        if (Math.abs(this.sim.vehicle.speed) > 5) this.effects.strike(body.translation(), body.rotation(), body.linvel(), e.hit, e.strength);
         this.chase.bump(0.25 + e.strength);
         if (e.strength > 0.15) this.crowd.impact(this.clock);
         if (this.sim.config.damage && e.push > 0.4) {
@@ -464,6 +470,8 @@ export class Game {
       ? { userId: official.userId, groupId: official.groupId, attemptId: official.attemptId, ...(official.league && { league: official.league }) }
       : me.status === 'dentro' && me.groupId ? { userId: me.userId, groupId: me.groupId } : undefined;
     const recorded = this.sim.recorder.encode();
+    // Antes de guardar esta carrera: la primera vez, el progreso se saca de lo ya corrido.
+    const before = loadProgress();
     const outcome = recordAttempt(storage, r, check, {
       player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online, ...(retired && { retired }), ...(this.sim.config.damage && { wear: toPercent(this.sim.vehicle.damage.wear) }),
     }, recorded, demo);
@@ -471,7 +479,12 @@ export class Game {
       this.audio.beep(true);
       this.voice.say(['Meta']);
     }
-    this.arrival = { time: 0, result: { ...outcome, demo } };
+    const aids = assistFor(s.assist, official?.league);
+    const won = demo || retired || check.status === 'no_valido' ? [] : noteRun({
+      stageId, carId: this.carSpec.id, wet: s.condition === 'mojado', hour: s.hour, penalties: r.penalties.length, automatic: s.automatic, unaided: aids === 0,
+      improved: outcome.best !== null && r.total < outcome.best, unscathed: !!this.sim.config.damage && Object.values(this.sim.vehicle.damage.wear).every((w) => w < 0.01),
+    }, before);
+    this.arrival = { time: 0, result: { ...outcome, demo, won } };
     if (official) setOfficial(null);
     if (demo) return;
     const { record } = outcome;
@@ -564,7 +577,8 @@ export class Game {
       const { camera, path, time } = this.replay;
       if (camera === 'coche') return;
       if (camera === 'tv' && this.director.tv(pos, path.distanceAt(time), dt)) return;
-      this.director.helicopter(pos, velocity, dt);
+      if (camera === 'lateral') this.director.side(pos, path.distanceAt(time), dt);
+      else this.director.helicopter(pos, velocity, dt);
     } else if (session.phase === 'countdown') {
       if (!this.introduced) this.director.intro(pos, quat, session.countdown);
     } else if (this.arrival) {
@@ -605,6 +619,11 @@ export class Game {
     this.chase.update(dt, pos, quat, Math.max(0, v.speed), new THREE.Vector3(lv.x, lv.y, lv.z), (x, z) => this.data.terrain.height(x, z));
     this.direct(dt, pos, quat, new THREE.Vector3(lv.x, lv.y, lv.z));
     this.placeSun(pos);
+    if (this.stage.atmosphere.mist) {
+      const fog = this.scene.fog as THREE.FogExp2;
+      fog.density = fogAt(this.stage.atmosphere, this.data.track.samples[this.sim.trackIndex].s);
+      this.stage.backdrop.setFog(fog.density);
+    }
     crowdFocus.value.copy(pos);
     const frozen = this.paused || this.replay?.playing === false;
     if (!frozen) this.clock += dt * (this.replay?.speed ?? 1);
@@ -718,6 +737,7 @@ export class Game {
       retired: r ? null : s.retired,
       wear: this.sim.config.damage && !r ? { ...v.damage.wear } : null,
       message: this.message && this.message.until > now ? this.message.text : null,
+      missed: s.missedFinish,
     });
   }
 

@@ -1,3 +1,4 @@
+import type { Achievement } from '../systems/progress/achievements';
 import { create } from 'zustand';
 import type { ReplayCamera } from '../game/cameras/director';
 import type { PaceNote } from '../game/copiloto/pacenotes';
@@ -27,6 +28,8 @@ export interface Hud {
   /** Nombre del rival cuyo fantasma está en pista. */
   rival: string | null;
   message: string | null;
+  /** Ha pasado la meta por fuera del arco: hay que volver y cruzarlo. */
+  missed: boolean;
   /** Estado del coche, o null si se corre sin daños. */
   wear: Wear | null;
   /** Por qué el coche no ha podido seguir. */
@@ -35,12 +38,12 @@ export interface Hud {
   contextLost: boolean;
   /** Repetición en marcha. */
   replay: { time: number; duration: number; playing: boolean; speed: number; camera: ReplayCamera } | null;
-  result: { record: AttemptRecord; saved: boolean; best: number | null; demo: boolean } | null;
+  result: { record: AttemptRecord; saved: boolean; best: number | null; demo: boolean; won: Achievement[] } | null;
 }
 
 export const initialHud: Hud = {
   phase: 'loading', countdown: 3, x: 0, z: 0, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, boost: 0, splitMarks: [], progress: 0, remaining: 0,
-  notes: [], delta: null, rival: null, message: null, replay: null, wear: null, retired: null, paused: false, contextLost: false, result: null,
+  notes: [], delta: null, rival: null, message: null, missed: false, replay: null, wear: null, retired: null, paused: false, contextLost: false, result: null,
 };
 
 export const useHud = create<Hud>(() => initialHud);

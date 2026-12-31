@@ -3,6 +3,7 @@ import { CARS } from '../data/cars';
 import type { CameraMode } from '../game/cameras/chaseCamera';
 import type { QualityName } from '../game/engine/quality';
 import type { Condition, Tyre } from '../game/physics/surfaces';
+import type { TouchButton } from '../game/controls/input';
 import type { Hour } from '../game/world/hours';
 import type { CarLook } from '../game/vehicles/carModel';
 import type { DamageLevel } from '../game/vehicles/damage';
@@ -13,6 +14,8 @@ export type AssistLevel = 'altas' | 'medias' | 'ninguna';
 export const ASSIST: Record<AssistLevel, number> = { altas: 1, medias: 0.6, ninguna: 0 };
 /** En las ligas se corre sin ayudas, igual para todos; en lo demás decide cada piloto. */
 export const assistFor = (level: AssistLevel, league?: string) => (league ? 0 : ASSIST[level]);
+
+export type TouchLayout = Partial<Record<TouchButton, [number, number]>>;
 
 export interface Settings {
   player: string;
@@ -46,6 +49,8 @@ export interface Settings {
   touch: 'auto' | 'si' | 'no';
   touchSwap: boolean;
   touchScale: number;
+  /** Cuánto se ha movido cada botón desde su sitio, en fracción de pantalla; aparte en horizontal y en vertical. */
+  touchLayout: Record<'h' | 'v', TouchLayout>;
   fpsCap: 0 | 30 | 60;
 }
 
@@ -89,6 +94,7 @@ const DEFAULTS: Settings = {
   touch: 'auto',
   touchSwap: false,
   touchScale: 1,
+  touchLayout: { h: {}, v: {} },
   fpsCap: 0,
 };
 

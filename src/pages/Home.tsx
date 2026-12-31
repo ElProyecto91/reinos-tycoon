@@ -9,6 +9,7 @@ const ITEMS = [
   { to: 'sala', title: 'Ligas', text: 'Crea la tuya e invita con un enlace' },
   { to: 'garaje', title: 'Garaje', text: 'Coche, colores y tripulación' },
   { to: 'clasificacion', title: 'Tiempos', text: 'Récords e historial' },
+  { to: 'logros', title: 'Logros', text: 'Lo conseguido y lo que desbloquea' },
   { to: 'ajustes', title: 'Ajustes', text: 'Piloto, gráficos, sonido y controles' },
 ];
 

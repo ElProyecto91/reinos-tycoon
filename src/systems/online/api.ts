@@ -138,3 +138,8 @@ export async function comments(group: string, champ: string | null): Promise<Com
 }
 export const postComment = (group: string, champ: string | null, body: string) => rpc<string>('post_comment', { p_group: group, p_champ: champ, p_body: body });
 export const deleteComment = (id: string) => rpc('delete_comment', { p_id: id });
+
+/** Campeonatos que ha ganado un piloto. */
+export const titles = async (userId: string) =>
+  (await get<{ created_at: string; championships: { name: string } }[]>((await supabase()).from('championship_results').select('created_at, championships(name)').eq('user_id', userId).eq('position', 1).order('created_at', { ascending: false })))
+    .map((r) => ({ name: r.championships.name, date: r.created_at }));

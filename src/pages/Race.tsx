@@ -8,6 +8,7 @@ import { TouchControls } from '../components/TouchControls';
 import { Button } from '../components/ui';
 import { getStage } from '../data/stages';
 import { Game } from '../game/engine/game';
+import { PENALTY_RECOVER } from '../game/engine/session';
 import { PARTS, RETIRE, RETIRE_TEXTS, wearStage } from '../game/vehicles/damage';
 import { hasWebGL } from '../game/engine/quality';
 import { useHud } from '../stores/hud';
@@ -109,7 +110,7 @@ function Upload({ id, official }: { id: string; official: boolean }) {
 function Results({ onRestart, onReplay, home }: { onRestart: () => void; onReplay: () => void; home?: string }) {
   const { result, wear } = useHud();
   if (!result) return null;
-  const { record, saved, best, demo } = result;
+  const { record, saved, best, demo, won } = result;
   const ranking = storage.ranking(record.stageId, record.condition);
   const position = ranking.findIndex((a) => a.id === record.id) + 1;
   return (
@@ -123,6 +124,12 @@ function Results({ onRestart, onReplay, home }: { onRestart: () => void; onRepla
             {formatDelta(record.total - best)} frente a tu mejor{record.total < best ? ' · ¡récord personal!' : ''}
           </div>
         )}
+        {won.map((a) => (
+          <button key={a.id} type="button" onClick={() => go('logros')} className="rise-in mt-2 flex w-full items-center gap-3 bg-ambar px-3 py-2 text-left text-black">
+            <span aria-hidden className="race-title text-3xl">★</span>
+            <span><span className="race-title block text-xl">Logro: {a.name}</span>{a.reward && <span className="race-label block text-sm">Desbloqueas: {a.reward.name}</span>}</span>
+          </button>
+        ))}
         <dl className="race-label my-3 space-y-1 text-base">
           <div className="flex justify-between"><dt className="text-white/60">Conducción</dt><dd className="tabnum">{formatTime(record.driveTime)}</dd></div>
           {record.penalties.map((p, i) => (
@@ -233,7 +240,14 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
 
           {hud.notes.length > 0 && <div className="absolute top-20 left-1/2 -translate-x-1/2 sm:top-4 landscape:top-3"><Notes notes={hud.notes} /></div>}
 
-          {hud.message && <div className="race-title hud-shadow absolute top-[30%] w-full text-center text-4xl text-ambar">{hud.message}</div>}
+          {hud.missed && (
+            <div role="alert" className="absolute top-[26%] w-full px-4 text-center">
+              <div className="race-title hud-shadow text-4xl text-rojo">Meta no válida</div>
+              <p className="hud-shadow mx-auto mb-3 max-w-md text-lg">Has pasado por fuera del arco y el tiempo sigue corriendo. Da la vuelta y crúzalo por debajo.</p>
+              <button type="button" onClick={() => game.current?.action('recover')} className="cut race-label pointer-events-auto bg-ambar px-4 py-2 text-black">Volver antes de la meta · +{PENALTY_RECOVER} s</button>
+            </div>
+          )}
+          {hud.message && !hud.missed && <div className="race-title hud-shadow absolute top-[30%] w-full text-center text-4xl text-ambar">{hud.message}</div>}
           {hud.phase === 'countdown' && (
             <div className="race-title hud-shadow absolute top-[32%] w-full text-center text-9xl">{Math.ceil(hud.countdown)}</div>
           )}

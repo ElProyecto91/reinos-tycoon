@@ -25,7 +25,7 @@ Auditoría y plan para llevar el juego a un aspecto fotográfico, por fases. Una
 1. **Coches y portada.** Tripulación vestida (mono, guantes, casco, HANS, arnés), habitáculo completo, llantas y neumáticos modelados, frenos, faros con volumen, suciedad que se acumula; cámaras interior, parachoques y rueda; portada con el coche del jugador.
 2. **Carretera, islas y tiempo.** Desgaste del asfalto, mojado con reflejos, vegetación y suelo propios de cada isla, más condiciones de cielo.
    - Hecho: identidad por isla (`src/game/world/island.ts`: roca, tierra, casas, asfalto, cielo y calima), flora y cultivos propios (`src/game/stages/flora.ts`: tabaiba, tunera, pitera, drago, platanera, helecho, viña, hoyos de La Geria, bancales), carretera con grietas, sellados, parches, trozos nuevos y goma de frenada, y charcos.
-   - Falta: niebla, nublado y amanecer como condiciones propias.
+   - Hecho: amanecer, nublado y niebla en bancos (`src/game/world/hours.ts` y `sky.ts`).
 3. **Personas.** Corrección de caras y pelo, objetos en la mano y oficios (prensa, comisarios, asistencia). Hecho: ver «Personas».
 4. **Interfaz y rendimiento.** Revisión de pantallas, peso y calidad BAJO/MEDIO/ALTO.
 

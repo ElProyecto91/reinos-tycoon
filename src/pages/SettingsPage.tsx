@@ -1,6 +1,7 @@
+import { go } from '../app/router';
 import { canInstall, install } from '../app/install';
 import { Button, Choice, Panel, Screen, Toggle } from '../components/ui';
-import { CAMERA_MODES } from '../game/cameras/chaseCamera';
+import { CAMERA_MODES, CAMERA_NAMES } from '../game/cameras/chaseCamera';
 import { useSettings } from '../stores/settings';
 
 export default function SettingsPage() {
@@ -13,7 +14,7 @@ export default function SettingsPage() {
           <input id="name" value={s.player} maxLength={20} onChange={(e) => s.set({ player: e.target.value })} onBlur={() => !s.player.trim() && s.set({ player: 'Piloto' })} className="mb-4 w-full border border-line bg-carbon px-3 py-2 text-lg" />
           <Choice label="Calidad gráfica" value={s.quality} options={[['auto', 'Auto'], ['bajo', 'Bajo'], ['medio', 'Medio'], ['alto', 'Alto']]} onChange={(quality) => s.set({ quality })} />
           <Choice label="Límite de FPS" value={s.fpsCap} options={[[0, 'Sin límite'], [60, '60'], [30, '30']]} onChange={(fpsCap) => s.set({ fpsCap })} />
-          <Choice label="Cámara" value={s.camera} options={CAMERA_MODES.map((m) => [m, m])} onChange={(camera) => s.set({ camera })} />
+          <Choice label="Cámara" value={s.camera} options={CAMERA_MODES.map((m) => [m, CAMERA_NAMES[m]])} onChange={(camera) => s.set({ camera })} />
           <Toggle label="Vibración y efectos de velocidad (quítalo si te mareas)" value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
           <Toggle label="Coche fantasma (tu mejor tiempo)" value={s.ghost} onChange={(ghost) => s.set({ ghost })} />
         </Panel>
@@ -28,6 +29,7 @@ export default function SettingsPage() {
           <Choice label="Botones táctiles" value={s.touch} options={[['auto', 'Auto'], ['si', 'Siempre'], ['no', 'Nunca']]} onChange={(touch) => s.set({ touch })} />
           <Choice label="Lado del volante" value={s.touchSwap ? 1 : 0} options={[[0, 'Izquierda'], [1, 'Derecha']]} onChange={(v) => s.set({ touchSwap: v === 1 })} />
           <Choice label="Tamaño de botones" value={s.touchScale} options={[[0.85, 'Pequeño'], [1, 'Normal'], [1.2, 'Grande']]} onChange={(touchScale) => s.set({ touchScale })} />
+          <Button tone="ghost" className="mb-4 !px-5 !py-2" onClick={() => go('botones')}>Colocar los botones</Button>
           {canInstall() && <Button onClick={() => void install()}>Instalar aplicación</Button>}
         </Panel>
       </div>
