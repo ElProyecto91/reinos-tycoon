@@ -115,6 +115,7 @@ La instalación solo precarga Valleseco – Artenara. El resto se guarda al corr
 - **Sin correo ni contraseña.** Cualquiera crea una liga con su nombre de piloto e invita con un enlace (aleatorio, 50 usos y 30 días). La función `cuentas` crea la cuenta y devuelve un pase de un solo uso que el navegador cambia por su sesión. Supabase exige un identificador con forma de correo; se genera uno interno que no existe.
 - **Nadie ve una liga sin su enlace**, pero crear ligas está abierto a quien conozca la dirección del juego: hay un tope de 60 altas sin invitación al día y de cinco ligas en juego por persona.
 - **Otro dispositivo o datos borrados:** cada piloto crea en «Mi cuenta» su enlace personal (30 días, un uso). Si no lo tiene, quien administra todas sus ligas puede darle uno desde «Pilotos» (24 h, un uso) y queda anunciado en la charla.
+- **Panel de administración** (`#admin`, y en el menú principal): quién está en línea y qué corre, tiempo y carreras de cada piloto, últimos resultados y salas. Solo lo ve quien haya usado un código de dueño, y el servidor lo comprueba en cada consulta. Cada cuenta avisa una vez por minuto mientras tiene el juego a la vista; se guarda el último aviso y un total por día, que se borra a los 90 días. No se guardan IP, lugar ni dispositivo, y se dice antes de crear la cuenta. Quien juega sin cuenta no aparece.
 - El cliente solo lee lo de su sala. Tiempos, altas y resultados se escriben mediante funciones.
 - En campeonato, `start_attempt` concede el intento con conexión y el juego lo da por gastado al tomar la salida. Después se puede correr sin red: el tiempo queda en cola y se admite hasta 24 h tras el cierre.
 - El servidor rechaza tiempos imposibles, recorridos incompletos y tiempos mayores que el reloj transcurrido. Si el envío llega más de 15 minutos después de lo que duró la carrera, queda en revisión.
@@ -123,9 +124,9 @@ La instalación solo precarga Valleseco – Artenara. El resto se guarda al corr
 ### Montarlo en otro proyecto de Supabase
 
 1. Aplicar las migraciones en orden y desplegar `cuentas` sin verificación de JWT (la autorización es el código).
-2. Opcional: en el editor SQL, crear un código de dueño, que permite crear salas sin liga para campeonatos:
+2. En el editor SQL, crear un código de dueño, que abre el panel de administración y permite crear salas sin liga para campeonatos:
    `insert into app.founder_codes values (app.hash('UN-CODIGO-LARGO-Y-ALEATORIO'), now() + interval '3 days');`
-3. Abrir `https://TU-DIRECCION/#invitacion/UN-CODIGO-LARGO-Y-ALEATORIO` y poner el nombre.
+3. Abrir `https://TU-DIRECCION/#invitacion/UN-CODIGO-LARGO-Y-ALEATORIO` y poner el nombre. Si ya hay una cuenta en ese dispositivo, pasa a ser de dueño.
 4. Recomendable: desactivar en Authentication las altas públicas. No hacen falta y sin invitación no dan acceso a nada.
 
 En el proyecto actual las migraciones se aplicaron repartidas de otra forma, aunque el resultado es idéntico. Antes de usar `supabase db push` hay que poner al día su historial con `supabase migration repair`.

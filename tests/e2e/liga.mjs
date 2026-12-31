@@ -1,6 +1,6 @@
 // Recorrido completo de una liga con el navegador, contra un servidor local con las migraciones reales.
 //   VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir /tmp/liga
-//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion y PARTE=abandono)
+//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono y PARTE=admin)
 // PostgREST se descarga de https://github.com/PostgREST/postgrest/releases (un solo archivo).
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { startBackend, uid } from './servidor-local.mjs';
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const PART = process.env.PARTE ?? 'gestion';
-const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351 }[PART];
+const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361 }[PART];
 const db = await startBackend({ port, postgrest: process.env.POSTGREST });
 const server = spawn('python3', ['-I', '-m', 'http.server', String(port + 5), '-d', process.env.DIST], { stdio: 'ignore' });
 const base = `http://localhost:${port + 5}/`;
@@ -42,6 +42,13 @@ async function person(n, options) {
   await button(page, 'Entrar en este dispositivo').click();
   await button(page, 'Crear liga').waitFor();
   return page;
+}
+async function until(test, seconds) {
+  for (let i = 0; i < seconds * 2; i++) {
+    if (test()) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('no ha llegado a tiempo');
 }
 let turn = 0;
 const reopen = (p, page) => p.goto(`${base}?${++turn}#${page}`);
@@ -166,6 +173,68 @@ try {
     ok((await host.getByLabel('Enlace').inputValue()) !== link, 'y la liga da un enlace nuevo');
     const wide = await host.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     ok(!wide, 'en el móvil nada se sale de la pantalla');
+    throw 'fin';
+  }
+  if (PART === 'admin') {
+    db.sql(`insert into app.founder_codes values (app.hash('codigo-de-prueba-uno'), now() + interval '30 days'), (app.hash('codigo-de-prueba-dos'), now() + interval '30 days')`);
+    const boss = await visitor({ ...devices['Pixel 7'], deviceScaleFactor: 2 });
+    await boss.goto(`${base}#invitacion/codigo-de-prueba-uno`);
+    await boss.getByLabel('Tu nombre de piloto').fill('Dácil');
+    await button(boss, 'Entrar').click();
+    await boss.waitForURL(/#admin$/);
+    await boss.getByTestId('ahora').getByText('Dácil').waitFor();
+    ok(true, 'el enlace de dueño lleva al panel');
+
+    const player = await visitor();
+    let pass = '';
+    player.on('request', (r) => { if (r.url().includes('/rpc/ping')) pass = r.headers().authorization; });
+    await player.goto(`${base}#nueva-liga`);
+    await player.getByLabel('Tu nombre de piloto').fill('Nira');
+    await player.getByLabel('Nombre de la liga').fill('Los del Norte');
+    await button(player, 'Crear liga').click();
+    await player.getByRole('heading', { name: 'Invita a tu gente' }).waitFor();
+    await reopen(player, 'admin');
+    await player.getByText(/solo para quien lleva el juego\. Si es/).waitFor();
+    const direct = await fetch(`http://127.0.0.1:${port}/rest/v1/rpc/admin_overview`, { method: 'POST', headers: { authorization: pass, 'content-type': 'application/json' }, body: '{}' });
+    const answer = { status: direct.status, body: await direct.text() };
+    ok(answer.status === 403 && /sin_permiso/.test(answer.body), 'quien juega no ve el panel ni pidiéndolo directamente al servidor');
+    await reopen(player, '');
+    await button(player, /^Ligas/).waitFor();
+    ok(!(await button(player, /^Administración/).count()), 'ni le sale en el menú');
+
+    await reopen(player, 'carrera/la-salemera');
+    await until(() => db.sql(`select count(*) from app.play_days d join public.profiles p on p.id = d.user_id where p.display_name = 'Nira' and d.runs = 1`) === '1', 100);
+    ok(true, 'la salida de una carrera por libre queda contada');
+    await boss.getByTestId('ahora').getByText(/^Corriendo La Salemera/).waitFor({ timeout: 40000 });
+    ok(true, 'y el panel lo enseña solo, sin recargar');
+    await boss.waitForTimeout(500);
+    await boss.screenshot({ path: `${out}admin-1-ahora.png`, fullPage: true });
+    await player.context().close();
+    await button(boss, 'Salas y ligas').click();
+    await boss.getByText('Los del Norte (en juego)').waitFor();
+    await boss.screenshot({ path: `${out}admin-2-salas.png`, fullPage: true });
+    db.advance('4 minutes');
+    await reopen(boss, 'admin');
+    await boss.getByText(/^Última vez: hace [45] min/).waitFor();
+    ok(!(await boss.getByTestId('ahora').getByText('Nira').count()), 'al irse deja de salir conectado');
+    ok(!(await boss.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'en el móvil nada se sale de la pantalla');
+    await reopen(boss, '');
+    await button(boss, /^Administración/).waitFor();
+    await boss.waitForTimeout(3000);
+    await boss.screenshot({ path: `${out}admin-3-portada.png` });
+
+    const second = await visitor();
+    await second.goto(`${base}#nueva-liga`);
+    await second.getByLabel('Tu nombre de piloto').fill('Yeray');
+    await second.getByLabel('Nombre de la liga').fill('Los del Sur');
+    await button(second, 'Crear liga').click();
+    await second.getByRole('heading', { name: 'Invita a tu gente' }).waitFor();
+    await reopen(second, 'invitacion/codigo-de-prueba-dos');
+    await button(second, 'Entrar como Yeray').click();
+    await second.getByTestId('ahora').getByText('Yeray').waitFor();
+    await second.waitForTimeout(900);
+    await second.screenshot({ path: `${out}admin-4-escritorio.png`, fullPage: true });
+    ok(true, 'el enlace de dueño también vale para una cuenta que ya existía');
     throw 'fin';
   }
   db.sql(`insert into auth.users (id, raw_user_meta_data) values ('${uid(1)}', '{"display_name":"Dácil"}'), ('${uid(2)}', '{"display_name":"Nira"}'), ('${uid(3)}', '{"display_name":"Yeray"}');

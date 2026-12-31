@@ -78,6 +78,9 @@ export function Small({ children, danger, ...props }: { children: ReactNode; dan
   return <button type="button" {...props} className={`race-label px-2.5 py-1.5 text-sm disabled:opacity-40 ${danger ? 'bg-rojo/20 text-rojo hover:bg-rojo/30' : 'bg-white/8 hover:bg-white/15'}`}>{children}</button>;
 }
 
+/** Se dice antes de crear la cuenta y en «Mi cuenta». */
+export const SEEN = 'Quien lleva el juego ve cuándo te conectas y qué tramo corres.';
+
 export const Loading = () => <p className="py-6 text-center text-white/50">Cargando…</p>;
 
 export const linkTo = (page: string, code: string) => `${location.origin}${location.pathname}#${page}/${code}`;

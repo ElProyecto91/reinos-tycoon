@@ -37,13 +37,24 @@ export const claimEntry = async (code: string) => (await account<{ token: string
 export const preview = (code: string) => account<Preview>({ action: 'mirar', code });
 
 export const createGroup = (name: string) => rpc<string>('create_group', { p_name: name });
-export const redeem = (code: string) => rpc<string>('redeem_invitation', { p_code: code });
+/** Devuelve la sala, o null si era un código de dueño. */
+export const redeem = (code: string) => rpc<string | null>('redeem_invitation', { p_code: code });
 export const createInvitation = (group: string, uses: number, hours: number) => rpc<string>('create_invitation', { p_group: group, p_max_uses: uses, p_hours: hours });
 export const revokeInvitation = (id: string) => rpc('revoke_invitation', { p_id: id });
 export const setRole = (group: string, user: string, role: Member['role']) => rpc('set_member_role', { p_group: group, p_user: user, p_role: role });
 export const expel = (group: string, user: string) => rpc('expel_member', { p_group: group, p_user: user });
 /** Enlace de un solo uso para entrar con una cuenta desde otro dispositivo. Sin `user`, la propia. */
 export const entryLink = (user?: string) => rpc<string>('entry_link', { p_user: user ?? null });
+
+export type Doing = 'menu' | 'garaje' | 'carrera' | 'repeticion';
+export interface AdminPlayer {
+  id: string; name: string; created_at: string; seen_at: string | null; doing: Doing | null; stage_id: string | null; car_id: string | null;
+  online: boolean; owner: boolean; seconds_today: number; runs_today: number; seconds_week: number; runs_week: number; rooms: string[];
+}
+export interface AdminResult { id: string; name: string; stage_id: string; car_id: string; status: string; total_ms: number | null; at: string; place: string; kind: 'liga' | 'campeonato' | 'entrenamiento' }
+export interface AdminRoom { id: string; name: string; created_at: string; host: string; members: number; max_members: number; leagues: { name: string; status: 'activa' | 'finalizada' | 'cancelada' }[]; championships: number }
+export interface AdminOverview { now: string; accounts: number; players: AdminPlayer[]; results: AdminResult[]; rooms: AdminRoom[] }
+export const adminOverview = () => rpc<AdminOverview>('admin_overview');
 
 export const members = async (group: string) =>
   get<Member[]>((await supabase()).from('group_members').select('user_id, role, joined_at, profiles(display_name)').eq('group_id', group).order('joined_at'));

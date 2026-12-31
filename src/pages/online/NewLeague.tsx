@@ -8,7 +8,7 @@ import { signUp } from '../../systems/online/api';
 import { createLeague, madridHour, madridToday, newLeague, type Severity } from '../../systems/online/league';
 import { enter, refreshIdentity, useOnline } from '../../systems/online/session';
 import { usePilotName } from './Access';
-import { Field, Problem, useAction } from './kit';
+import { Field, Problem, SEEN, useAction } from './kit';
 
 const REPAIRS: [Severity, string, number][] = [['leve', 'Leve (hasta 30 %)', 5], ['moderado', 'Moderado (31-50 %)', 15], ['importante', 'Importante (51-62 %)', 30], ['grave', 'Grave (63-75 %)', 45], ['critico', 'Crítico (más de 75 %)', 60]];
 
@@ -66,7 +66,7 @@ export default function NewLeague() {
     <Screen title="Nueva liga" kicker="Después, el enlace para invitar" back="sala">
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Panel className="mb-4 max-w-2xl">
-          {!inside && <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={pilot} onChange={(e) => setPilot(e.target.value)} />}
+          {!inside && <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={pilot} onChange={(e) => setPilot(e.target.value)} hint={SEEN} />}
           <Field label="Nombre de la liga" required minLength={3} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
           {rooms.length > 0 && <Choice label="Con quién" value={group} options={[...rooms.map((g) => [g.id, g.name] as [string, string]), ['', 'Gente nueva']]} onChange={setGroup} />}
           <Choice label="Duración" value={days} options={[[7, '7 días'], [14, '14 días'], [21, '21 días'], [30, '30 días']]} onChange={setDays} />

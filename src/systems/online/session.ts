@@ -3,6 +3,7 @@ import { useSettings } from '../../stores/settings';
 import { storage } from '../persistence/storage';
 import { hasSavedSession, supabase } from './client';
 import { isNetworkError } from './errors';
+import { startPresence } from './presence';
 import { syncPending } from './sync';
 
 export interface Group {
@@ -16,7 +17,7 @@ interface Identity {
   name: string;
   groups: Group[];
   groupId: string | null;
-  /** Puede crear salas sueltas, sin liga. */
+  /** Dueño del juego: ve el panel de administración y puede crear salas sueltas, sin liga. */
   owner: boolean;
 }
 
@@ -54,7 +55,7 @@ function forget() {
 }
 
 /** Vuelve a leer del servidor quién soy y en qué salas estoy. */
-export async function refreshIdentity(preferred?: string) {
+export async function refreshIdentity(preferred?: string | null) {
   const db = await supabase();
   const { data, error } = await db.auth.getSession();
   const user = data.session?.user;
@@ -112,6 +113,7 @@ export function startOnline() {
       })
       .then(() => syncPending());
   }
+  startPresence(() => useOnline.getState().status === 'dentro');
   window.addEventListener('online', () => void syncPending());
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void syncPending();

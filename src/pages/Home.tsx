@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { go } from '../app/router';
 import { getCar } from '../data/cars';
 import { crewLook, homeCar, useSettings } from '../stores/settings';
+import { useOnline } from '../systems/online/session';
 import { HomeCar } from './HomeCar';
 
 const ITEMS = [
@@ -13,6 +14,7 @@ const ITEMS = [
 
 export default function Home() {
   const s = useSettings();
+  const owner = useOnline((o) => o.owner);
   const { carId, why } = homeCar(s);
   const car = getCar(carId);
   const { player, codriver, suit, helmet, looks } = s;
@@ -47,6 +49,12 @@ export default function Home() {
                 <span className="block text-xs text-white/65">{item.text}</span>
               </button>
             ))}
+            {owner && (
+              <button type="button" onClick={() => go('admin')} className="home-item group col-span-full px-5 py-2.5 text-left">
+                <span className="race-title block text-2xl text-ambar">Administración</span>
+                <span className="block text-xs text-white/65">Quién está jugando, pilotos y salas</span>
+              </button>
+            )}
           </nav>
           <button type="button" onClick={() => go('garaje')} className="home-card rise-in pointer-events-auto flex items-stretch text-left" aria-label={`${car.name}, abrir garaje`}>
             <span className="race-title flex w-16 items-center justify-center bg-ambar text-4xl text-black">{look.number}</span>

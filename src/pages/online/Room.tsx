@@ -7,7 +7,7 @@ import { activeGroup, refreshIdentity, rename, selectGroup, signOut, useOnline, 
 import { Chat } from './Chat';
 import { Stats } from './Stats';
 import { Door } from './Access';
-import { day, Field, Loading, Problem, ShareLink, Small, useAction, useLoad } from './kit';
+import { day, Field, Loading, Problem, SEEN, ShareLink, Small, useAction, useLoad } from './kit';
 
 const STATUS = { borrador: ['Borrador', 'text-white/50'], publicado: ['En juego', 'text-emerald-400'], finalizado: ['Finalizado', 'text-ambar'] } as const;
 
@@ -149,7 +149,8 @@ function Account() {
           <Problem text={error} />
           <Button type="submit" disabled={busy || !draft.trim() || draft.trim() === name}>Guardar</Button>
         </form>
-        <button type="button" className="mt-6 text-sm underline" disabled={busy} onClick={leave}>Salir de este dispositivo</button>
+        {owner ? <Button tone="ghost" className="mt-4 !py-2" onClick={() => go('admin')}>Administración</Button> : <p className="mt-4 text-xs text-white/50">{SEEN}</p>}
+        <button type="button" className="mt-6 block text-sm underline" disabled={busy} onClick={leave}>Salir de este dispositivo</button>
       </Panel>
       <Panel>
         <h2 className="race-title mb-1 text-2xl">Tu enlace personal</h2>

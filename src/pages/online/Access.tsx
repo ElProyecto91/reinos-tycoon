@@ -5,7 +5,7 @@ import { DEFAULT_PLAYER, useSettings } from '../../stores/settings';
 import { claimEntry, preview, redeem, signUp } from '../../systems/online/api';
 import { leagues } from '../../systems/online/league';
 import { enter, refreshIdentity, useOnline } from '../../systems/online/session';
-import { Field, Loading, Problem, useAction, useLoad } from './kit';
+import { Field, Loading, Problem, SEEN, useAction, useLoad } from './kit';
 
 const send = (fn: () => void) => (e: FormEvent) => {
   e.preventDefault();
@@ -73,10 +73,12 @@ export function Invitation({ code }: { code: string }) {
   const join = () => {
     let to = 'sala';
     void run(async () => {
+      const wasOwner = useOnline.getState().owner;
       if (inside) await refreshIdentity(await redeem(code));
       else await enter(await signUp(name.trim(), code));
-      const { groupId } = useOnline.getState();
-      if (groupId) to = await landing(groupId).catch(() => 'sala');
+      const { groupId, owner } = useOnline.getState();
+      if (owner && !wasOwner) to = 'admin';
+      else if (groupId) to = await landing(groupId).catch(() => 'sala');
     }).then((ok) => ok && go(to));
   };
 
@@ -96,7 +98,7 @@ export function Invitation({ code }: { code: string }) {
           </>
         ) : data ? (
           <form onSubmit={send(join)}>
-            <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} hint="Es lo único que hace falta. Lo verá el resto." />
+            <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} hint={`Es lo único que hace falta. Lo verá el resto. ${SEEN}`} />
             <Problem text={error} />
             <Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Entrando…' : 'Entrar'}</Button>
           </form>
