@@ -418,6 +418,8 @@ try {
 
   if (PART === 'abandono') {
     // Sale tocado y se tira contra lo primero que encuentra: aquí conduce el teclado, no el piloto automático.
+    // El sorteo puede dar un llano sin nada contra lo que chocar, así que se fija un tramo con riscos desde la salida.
+    db.sql(`update public.league_days set sprint_id = 'santa-cruz-de-la-palma.150' where n = 1`);
     db.sql(`update public.league_cars set wear = wear || '{"motor":55,"suspension_del":68,"direccion":40,"carroceria":30}'`);
     await reopen(a, league);
     await button(a, 'Correr intento 1 de 3').click();
