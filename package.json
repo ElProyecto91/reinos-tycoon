@@ -23,6 +23,7 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/barlow": "^6.0.2",
     "@fontsource/barlow-condensed": "^6.0.2",
+    "@supabase/supabase-js": "^2.121.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0",

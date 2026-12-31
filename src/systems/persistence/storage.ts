@@ -1,6 +1,7 @@
 import type { Condition, Tyre } from '../../game/physics/surfaces';
 import type { Penalty } from '../../game/engine/session';
 import type { ResultStatus } from '../anti-cheat/validate';
+import { toCsv } from '../../utils/csv';
 
 export interface KeyValue {
   getItem(k: string): string | null;
@@ -26,8 +27,12 @@ export interface AttemptRecord {
   attempt: number;
   status: ResultStatus;
   flags: string[];
-  /** Para la fase online: todavía no publicado. */
+  /** Todavía no enviado al servidor (solo se envían los que llevan "online"). */
   pendingSync: boolean;
+  /** Cuenta y sala a las que pertenece; attemptId si es un intento oficial de campeonato. */
+  online?: { userId: string; groupId: string; attemptId?: string };
+  serverStatus?: string;
+  syncError?: string;
 }
 
 export interface Ghost {
@@ -83,6 +88,10 @@ export class GameStorage {
     return this.save('attempts', list.slice(-MAX_RECORDS));
   }
 
+  updateAttempt(id: string, patch: Partial<AttemptRecord>): boolean {
+    return this.save('attempts', this.attempts().map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  }
+
   /** Clasificación local de un tramo: mejores tiempos válidos primero. */
   ranking(stageId: string, condition?: Condition): AttemptRecord[] {
     return this.attempts()
@@ -103,12 +112,7 @@ export class GameStorage {
 
   exportCsv(): string {
     const cols = ['id', 'player', 'stageId', 'carId', 'condition', 'tyre', 'attempt', 'date', 'driveTime', 'total', 'status', 'flags'] as const;
-    const cell = (v: unknown) => {
-      let s = Array.isArray(v) ? v.join(' ') : String(v ?? '');
-      if (/^[=+\-@]/.test(s)) s = `'${s}`; // evita fórmulas al abrir en una hoja de cálculo
-      return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    return [cols.join(','), ...this.attempts().map((a) => cols.map((c) => cell(a[c])).join(','))].join('\n');
+    return toCsv([[...cols], ...this.attempts().map((a) => cols.map((c) => a[c]))]);
   }
 }
 

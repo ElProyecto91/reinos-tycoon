@@ -1,4 +1,6 @@
+import { enterFullscreen } from '../app/fullscreen';
 import { go } from '../app/router';
+import { DrivingOptions } from '../components/DrivingOptions';
 import { Button, Choice, Panel, Screen } from '../components/ui';
 import { CARS, getCar } from '../data/cars';
 import { getStage } from '../data/stages';
@@ -10,9 +12,7 @@ export default function Prep({ stageId }: { stageId: string }) {
   const car = getCar(s.carId);
 
   const start = () => {
-    const touch = s.touch === 'si' || (s.touch === 'auto' && window.matchMedia('(pointer: coarse)').matches);
-    // La pantalla completa solo se puede pedir desde un gesto del usuario.
-    if (touch) void document.documentElement.requestFullscreen?.().catch(() => {});
+    enterFullscreen();
     go(`carrera/${stageId}`);
   };
 
@@ -26,9 +26,7 @@ export default function Prep({ stageId }: { stageId: string }) {
         </Panel>
         <Panel>
           <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition })} />
-          <Choice label="Neumáticos" value={s.tyre} options={[['asfalto', 'Asfalto'], ['mixto', 'Mixto'], ['lluvia', 'Lluvia']]} onChange={(tyre) => s.set({ tyre })} />
-          <Choice label="Ayudas a la conducción" value={s.assist} options={[['altas', 'Altas'], ['medias', 'Medias'], ['ninguna', 'Ninguna']]} onChange={(assist) => s.set({ assist })} />
-          <Choice label="Cambio" value={s.automatic ? 'auto' : 'manual'} options={[['auto', 'Automático'], ['manual', 'Manual']]} onChange={(v) => s.set({ automatic: v === 'auto' })} />
+          <DrivingOptions />
         </Panel>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-4">

@@ -10,6 +10,9 @@ import { hasWebGL } from '../game/engine/quality';
 import { useHud } from '../stores/hud';
 import { useSettings } from '../stores/settings';
 import { FLAG_LABELS } from '../systems/anti-cheat/validate';
+import { getOfficial } from '../systems/online/official';
+import { useOnline } from '../systems/online/session';
+import { useSync } from '../systems/online/sync';
 import { storage } from '../systems/persistence/storage';
 import { formatDelta, formatTime } from '../utils/math';
 
@@ -91,7 +94,16 @@ function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }
   );
 }
 
-function Results({ onRestart }: { onRestart: () => void }) {
+/** Qué ha pasado con el tiempo en el servidor. */
+function Upload({ id, official }: { id: string; official: boolean }) {
+  const outcome = useSync((s) => s.outcomes[id]);
+  if (!outcome) return <p className="text-sm text-ambar">{official ? 'Tiempo oficial pendiente de envío' : 'Pendiente de compartir con la sala'}: se enviará en cuanto haya conexión.</p>;
+  if (outcome.error) return <p className="text-sm text-rojo">El servidor no lo ha aceptado. {outcome.error}</p>;
+  const text = outcome.status === 'valido' ? 'tiempo válido' : outcome.status === 'revision' ? 'lo revisará quien administra la sala' : 'no válido';
+  return <p className={`text-sm ${outcome.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>{official ? 'Resultado oficial recibido' : 'Compartido con la sala'}: {text}.</p>;
+}
+
+function Results({ onRestart, championship }: { onRestart: () => void; championship?: string }) {
   const { result } = useHud();
   if (!result) return null;
   const { record, saved, best, demo } = result;
@@ -128,8 +140,9 @@ function Results({ onRestart }: { onRestart: () => void }) {
             <p className="text-xs text-white/50">{saved ? 'Guardado en este dispositivo.' : 'No se ha podido guardar: el almacenamiento del navegador está lleno o bloqueado.'}</p>
           </>
         )}
+        {!demo && record.online && (championship || record.status !== 'no_valido') && <Upload id={record.id} official={!!championship} />}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={onRestart}>Repetir</Button>
+          {championship ? <Button onClick={() => go(`campeonato/${championship}`)}>Ver campeonato</Button> : <Button onClick={onRestart}>Repetir</Button>}
           <Button tone="ghost" onClick={() => go('clasificacion')}>Tiempos</Button>
           <Button tone="ghost" onClick={() => go('inicio')}>Menú</Button>
         </div>
@@ -138,17 +151,24 @@ function Results({ onRestart }: { onRestart: () => void }) {
   );
 }
 
-export default function Race({ stageId, demo, skip }: { stageId: string; demo: boolean; skip: number }) {
+export default function Race({ stageId, demo, skip, official: wantsOfficial }: { stageId: string; demo: boolean; skip: number; official: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
-  const [error, setError] = useState(() => (hasWebGL() ? '' : 'Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.'));
+  // Se lee una sola vez: al tomar la salida queda marcado como empezado y ya no se puede recargar.
+  const [official] = useState(() => {
+    const o = wantsOfficial ? getOfficial() : null;
+    return o && !o.started && o.stageId === stageId && o.userId === useOnline.getState().userId ? o : null;
+  });
+  const blocked = wantsOfficial && !official;
+  const [error, setError] = useState(() => (blocked ? 'Este intento oficial ya tomó la salida o no es de tu cuenta, así que no se puede repetir. Si fue un corte, quien administra la sala puede devolvértelo.'
+    : hasWebGL() ? '' : 'Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.'));
   const hud = useHud();
   const settings = useSettings();
   const touch = settings.touch === 'si' || (settings.touch === 'auto' && window.matchMedia('(pointer: coarse)').matches);
 
   useEffect(() => {
-    if (!hasWebGL()) return;
-    const g = new Game(canvas.current!, { stageId, demo, skip });
+    if (blocked || !hasWebGL()) return;
+    const g = new Game(canvas.current!, { stageId, demo: demo && !official, skip, official });
     game.current = g;
     g.start().catch((e: unknown) => {
       console.error(e);
@@ -158,7 +178,7 @@ export default function Race({ stageId, demo, skip }: { stageId: string; demo: b
       g.dispose();
       game.current = null;
     };
-  }, [stageId, demo, skip]);
+  }, [stageId, demo, skip, official, blocked]);
 
   const restart = () => game.current?.restart();
 
@@ -189,6 +209,7 @@ export default function Race({ stageId, demo, skip }: { stageId: string; demo: b
               <div className="race-title tabnum border-r-4 border-rojo bg-black/65 px-3 py-1 text-3xl not-italic sm:text-4xl">{formatTime(hud.time)}</div>
               {hud.penalty > 0 && <div className="race-title text-2xl text-rojo">+{hud.penalty} s</div>}
               {hud.delta !== null && <div className={`race-title text-2xl ${hud.delta <= 0 ? 'text-emerald-400' : 'text-rojo'}`}>{formatDelta(hud.delta)}</div>}
+              {official && <div className="race-label text-sm text-ambar">Oficial</div>}
               {demo && <div className="race-label text-sm text-ambar">Demostración</div>}
             </div>
             <button type="button" onClick={() => game.current?.action('pause')} className="race-title pointer-events-auto bg-black/65 px-3 py-2 text-xl" aria-label="Pausa">❚❚</button>
@@ -217,14 +238,14 @@ export default function Race({ stageId, demo, skip }: { stageId: string; demo: b
           <h2 className="race-title text-6xl">Pausa</h2>
           {hud.contextLost && <p className="max-w-sm text-center text-ambar">El dispositivo ha interrumpido los gráficos. Espera unos segundos; si no vuelve, sal al menú.</p>}
           <Button className="w-64" onClick={() => game.current?.setPaused(false)} disabled={hud.contextLost}>Continuar</Button>
-          <Button className="w-64" tone="ghost" onClick={restart}>Reiniciar tramo</Button>
+          {!official && <Button className="w-64" tone="ghost" onClick={restart}>Reiniciar tramo</Button>}
           <Button className="w-64" tone="ghost" onClick={() => { game.current?.setPaused(false); game.current?.action('recover'); }} disabled={hud.phase !== 'running'}>Volver a la carretera</Button>
-          <Button className="w-64" tone="ghost" onClick={() => go('inicio')}>Abandonar</Button>
+          <Button className="w-64" tone="ghost" onClick={() => { if (!official || hud.phase !== 'running' || window.confirm('Abandonar gasta este intento oficial. ¿Seguro?')) go(official ? `campeonato/${official.championshipId}` : 'inicio'); }}>Abandonar</Button>
           <p className="text-xs text-white/50">Una carrera con pausas queda marcada para revisión.</p>
         </div>
       )}
 
-      <Results onRestart={restart} />
+      <Results onRestart={restart} championship={official?.championshipId} />
     </div>
   );
 }

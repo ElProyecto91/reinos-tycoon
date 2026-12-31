@@ -4,6 +4,7 @@ import { useSettings } from '../stores/settings';
 
 const ITEMS = [
   { to: 'mapa', title: 'Correr', text: 'Diez rallies y treinta tramos sobre carreteras reales', main: true },
+  { to: 'sala', title: 'Campeonatos', text: 'Compite con tu sala privada' },
   { to: 'garaje', title: 'Garaje', text: 'Coche, colores y dorsal' },
   { to: 'clasificacion', title: 'Tiempos', text: 'Récords e historial' },
   { to: 'ajustes', title: 'Ajustes', text: 'Piloto, gráficos, sonido y controles' },
@@ -26,13 +27,13 @@ export default function Home() {
           </h1>
           <div className="mt-2 h-1.5 w-40 -skew-x-12 bg-rojo" />
         </div>
-        <nav className="grid gap-3 sm:grid-cols-3">
+        <nav className="grid gap-3 sm:grid-cols-4">
           {ITEMS.map((item) => (
             <button
               key={item.to}
               type="button"
               onClick={() => go(item.to)}
-              className={`cut group px-7 py-5 text-left transition hover:brightness-125 ${item.main ? 'bg-rojo sm:col-span-3 sm:py-8' : 'bg-panel/85 backdrop-blur-sm'}`}
+              className={`cut group px-6 py-5 text-left transition hover:brightness-125 ${item.main ? 'bg-rojo sm:col-span-4 sm:py-8' : 'bg-panel/85 backdrop-blur-sm'}`}
             >
               <span className={`race-title block ${item.main ? 'text-5xl' : 'text-3xl'}`}>{item.title} <span className="opacity-50">›</span></span>
               <span className="text-sm text-white/75">{item.text}</span>

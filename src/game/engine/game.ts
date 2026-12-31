@@ -6,6 +6,9 @@ import { ASSIST, useSettings, type Settings } from '../../stores/settings';
 import { validateResult } from '../../systems/anti-cheat/validate';
 import { recordAttempt } from '../../systems/persistence/record';
 import { storage, type Ghost } from '../../systems/persistence/storage';
+import { markOfficialStarted, setOfficial, type OfficialAttempt } from '../../systems/online/official';
+import { useOnline } from '../../systems/online/session';
+import { syncPending } from '../../systems/online/sync';
 import { AudioEngine } from '../audio/audioEngine';
 import { ChaseCamera, CAMERA_MODES } from '../cameras/chaseCamera';
 import { InputManager, type Action } from '../controls/input';
@@ -31,9 +34,13 @@ export interface GameOptions {
   demo?: boolean;
   /** Metros que el piloto automático avanza antes de empezar a dibujar (solo demo). */
   skip?: number;
+  /** Intento de campeonato: fija coche, carretera y neumáticos, y no se puede repetir. */
+  official?: OfficialAttempt | null;
 }
 
 const MAX_STEPS = 12;
+/** Solo en compilaciones de prueba (tests/e2e/online.mjs): conduce el piloto automático en una carrera normal. */
+const TEST_DRIVER = import.meta.env.VITE_TEST_DRIVER === '1';
 
 export class Game {
   private renderer!: SceneRenderer;
@@ -78,7 +85,8 @@ export class Game {
 
   async start() {
     useHud.setState(initialHud, true);
-    this.settings = useSettings.getState();
+    const { official } = this.options;
+    this.settings = { ...useSettings.getState(), ...(official && { carId: official.carId, condition: official.condition, tyre: official.tyre }) };
     await initPhysics();
     await document.fonts?.load('italic 800 80px "Barlow Condensed"').catch(() => {});
     if (this.disposed) return;
@@ -126,7 +134,7 @@ export class Game {
     this.resizeObserver.observe(this.canvas);
     this.resize();
 
-    if (this.options.demo && this.options.skip) this.fastForward(this.options.skip);
+    if ((this.options.demo || TEST_DRIVER) && this.options.skip) this.fastForward(this.options.skip);
     this.syncTransforms(true);
     this.last = performance.now();
     this.loop(this.last);
@@ -228,6 +236,7 @@ export class Game {
   }
 
   restart() {
+    if (this.options.official) return;
     this.sim.reset();
     this.copilot.reset();
     this.chase.reset();
@@ -251,6 +260,7 @@ export class Game {
   private handleEvents() {
     for (const e of this.sim.events.splice(0)) {
       if (e.type === 'go') {
+        if (this.options.official) markOfficialStarted();
         this.audio.beep(true);
         this.say('¡YA!', 1);
       } else if (e.type === 'impact') {
@@ -274,12 +284,19 @@ export class Game {
     const track = this.data.track;
     const check = validateResult(r, this.carSpec, track.finishS - track.startS, this.sim.session.checkpoints.length + 1);
     const demo = !!this.options.demo;
+    const { official } = this.options;
+    const me = useOnline.getState();
+    const online = official
+      ? { userId: official.userId, groupId: official.groupId, attemptId: official.attemptId }
+      : me.status === 'dentro' && me.groupId ? { userId: me.userId, groupId: me.groupId } : undefined;
     const outcome = recordAttempt(storage, r, check, {
-      player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic,
+      player: s.player, stageId, carId: this.carSpec.id, condition: s.condition, tyre: s.tyre, automatic: s.automatic, online,
     }, this.sim.recorder.encode(), demo);
     this.audio.beep(true);
     this.voice.say('Meta');
     useHud.setState({ result: { ...outcome, demo } });
+    if (official) setOfficial(null);
+    if (!demo && online) void syncPending(outcome.record);
   }
 
   private syncTransforms(snap = false) {
@@ -308,7 +325,7 @@ export class Game {
       this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= STEP && steps < MAX_STEPS) {
-        this.sim.step(this.options.demo ? autopilot(this.sim) : input);
+        this.sim.step(this.options.demo || TEST_DRIVER ? autopilot(this.sim) : input);
         this.syncTransforms();
         this.accumulator -= STEP;
         steps++;

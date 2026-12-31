@@ -10,6 +10,8 @@ import { go, useRoute } from './router';
 const Garage = lazy(() => import('../pages/Garage'));
 const Race = lazy(() => import('../pages/Race'));
 const Prep = lazy(() => import('../pages/Prep'));
+const OnlinePages = lazy(() => import('../pages/online'));
+const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato'];
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -34,8 +36,9 @@ export default function App() {
   if (page === 'mapa') view = <StageMap />;
   else if (page === 'garaje') view = <Garage />;
   else if (page === 'preparacion' && playable) view = <Prep stageId={arg} />;
-  else if (page === 'carrera' && playable) view = <Race stageId={arg} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
+  else if (page === 'carrera' && playable) view = <Race stageId={arg} official={query.has('oficial')} demo={query.has('demo')} skip={Number(query.get('skip')) || 0} />;
   else if (page === 'clasificacion') view = <Records />;
+  else if (ONLINE.includes(page)) view = <OnlinePages page={page} arg={arg} />;
   else if (page === 'ajustes') view = <SettingsPage />;
   else view = <Home />;
   return (

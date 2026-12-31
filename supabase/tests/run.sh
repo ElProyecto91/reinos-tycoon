@@ -18,7 +18,7 @@ trap '"${AS[@]}" "$PGBIN/pg_ctl" -D "$DIR/db" -m immediate stop >/dev/null; rm -
 SQL=("${AS[@]}" psql -X -q -v ON_ERROR_STOP=1 -h "$DIR" -U postgres -d postgres)
 
 for f in tests/00_auth_local.sql migrations/*.sql; do "${SQL[@]}" -f "$f"; done
-"${SQL[@]}" -f tests/10_seguridad.sql | grep -v '^$'
+for f in tests/[1-9]*.sql; do "${SQL[@]}" -f "$f" | grep -v '^$'; done
 
 # Concurrencia: dos altas a la vez para la última plaza; solo una puede entrar.
 "${SQL[@]}" <<'SQL' >/dev/null

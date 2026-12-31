@@ -22,6 +22,7 @@ Poly Haven (https://polyhaven.com), CC0 1.0, reducidos y combinados en `public/m
 | @dimforge/rapier3d-compat | Apache-2.0 |
 | react, react-dom | MIT |
 | zustand | MIT |
+| @supabase/supabase-js | MIT |
 | Tailwind CSS | MIT |
 | Barlow y Barlow Condensed (vía @fontsource) | SIL OFL 1.1 |
 | Vite, vite-plugin-pwa, Workbox, Vitest, ESLint, Playwright, TypeScript (solo desarrollo) | MIT / Apache-2.0 |
