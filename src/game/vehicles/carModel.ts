@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CarSpec } from '../../data/cars';
-import { flareGeometry, loft, shellGeometry } from './body/loft';
+import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
 import { Sheet } from './body/sheet';
 import { paintBody, type BodyDef, type Look } from './body/types';
@@ -51,6 +51,65 @@ function rimShape(kind: BodyDef['spokes']): THREE.Shape {
   return s;
 }
 
+/** El cristal se reconoce en el atlas por su mezcla única de brillo y metal (GLASS en body/types.ts). */
+const IS_GLASS = `
+  bool isGlass(vec4 s){ return s.g < 0.12 && abs(s.b - 0.65) < 0.1 && s.r > 0.9; }`;
+
+interface Interior {
+  p: number[];
+  n: number[];
+  c: number[];
+  i: number[];
+}
+
+let interior: Promise<Interior> | undefined;
+const loadInterior = () => (interior ??= fetch(`${import.meta.env.BASE_URL}coches/interior.json`).then((r) => {
+  if (!r.ok) throw new Error(`interior.json: ${r.status}`);
+  return r.json() as Promise<Interior>;
+}).catch((e: unknown) => {
+  interior = undefined; // se vuelve a intentar con el siguiente coche
+  throw e;
+}));
+
+/** Lo que se ve por los cristales: tripulación y baquets modelados en Blender, y la jaula, a medida de cada techo. */
+function furnish(shell: THREE.Group, def: BodyDef, l: Loft, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T) {
+  const header = def.screen[1];
+  const z0 = header - 0.62; // arco principal, tras los asientos
+  const top = (z: number) => new THREE.Vector3(l.rail(z) - 0.075, l.railY(z) - 0.075, z);
+  const sill = (z: number) => new THREE.Vector3(l.skin(z, l.belt(z)) - 0.12, l.belt(z) - 0.02, z);
+  const cage: THREE.BufferGeometry[] = [];
+  const tube = (...points: THREE.Vector3[]) => cage.push(track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.12), (points.length - 1) * 5, 0.021, 7)));
+  const flip = (v: THREE.Vector3) => new THREE.Vector3(-v.x, v.y, v.z);
+  const low = new THREE.Vector3(sill(z0).x, 0.3, z0);
+  tube(low, sill(z0), top(z0), flip(top(z0)), flip(sill(z0)), flip(low));
+  tube(low, flip(top(z0)));
+  tube(flip(low), top(z0));
+  const back = new THREE.Vector3(0.45, l.belt(def.back[0]) - 0.22, def.back[0] + 0.25);
+  for (const side of [(v: THREE.Vector3) => v, flip]) {
+    // Montante del parabrisas, larguero del techo y apoyo trasero.
+    tube(side(sill(def.screen[0] - 0.22)), side(top(header - 0.02)), side(top(z0)));
+    tube(side(top(z0)), side(back));
+    tube(side(sill(def.screen[0] - 0.22)), side(low));
+  }
+  tube(top(header - 0.02), flip(top(header - 0.02)));
+  const steel = track(new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.45, metalness: 0.1 }));
+  for (const g of cage) shell.add(new THREE.Mesh(g, steel));
+
+  loadInterior().then((d) => {
+    if (gone()) return;
+    const g = track(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3));
+    g.setIndex(d.i);
+    const crew = new THREE.Mesh(g, track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
+    // El modelo es para un techo a 1,43 m y 0,60 m de media anchura.
+    crew.scale.set(l.rail(header - 0.3) / 0.6, (l.top(header - 0.35) - 0.02) / 1.41, 1);
+    crew.position.z = header - 0.2;
+    shell.add(crew);
+  }, () => undefined);
+}
+
 /** Modelo 3D procedural, con origen en el centro de gravedad. */
 export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detail = 1): CarMesh {
   const def = BODIES[spec.body];
@@ -75,7 +134,10 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
   const brake = { value: 0 };
-  const paint = std(ghost ? look.body : '#ffffff', { roughness: 0.32, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, side: ghost ? THREE.DoubleSide : THREE.FrontSide });
+  const paint = std(ghost ? look.body : '#ffffff', { roughness: 0.32, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
+  paint.shadowSide = THREE.BackSide; // con las dos caras, la chapa se haría sombra a sí misma
+  let glass: THREE.MeshPhysicalMaterial | undefined;
+  let disposed = false;
   if (!ghost) {
     const sheet = new Sheet(detail);
     paintBody(def, { sh: sheet, l, look }, WHEEL_RADIUS);
@@ -84,10 +146,39 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
       map, alphaTest: 0.5, roughnessMap: surface, metalnessMap: surface, clearcoatMap: surface, roughness: 1, metalness: 1,
       bumpMap: relief, bumpScale: 5, emissiveMap: glow, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1,
     });
+    // Oclusión ambiental horneada en Blender para esta carrocería; hasta que llega, blanco.
+    const shade = { value: track(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)) as THREE.Texture };
+    shade.value.needsUpdate = true;
+    new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}coches/${spec.body}.webp`).then((t) => {
+      if (disposed) return t.dispose();
+      shade.value = track(t);
+    }, () => undefined);
+    glass = std('#0b1013', { map, roughnessMap: surface, metalnessMap: surface, metalness: 0, roughness: 0.04, clearcoat: 0, transparent: true, opacity: 0.4, depthWrite: false, envMapIntensity: 1.5 });
+    glass.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>${IS_GLASS}`)
+        .replace('#include <map_fragment>', '')
+        .replace('#include <roughnessmap_fragment>', 'if (!isGlass(texture2D(roughnessMap, vRoughnessMapUv))) discard;\nfloat roughnessFactor = roughness;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')
+        // De refilón el cristal refleja más de lo que deja ver.
+        .replace('#include <opaque_fragment>', `diffuseColor.a = mix(diffuseColor.a, 1.0, pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0));
+          diffuseColor.a = max(diffuseColor.a, min(1.0, dot(totalSpecular, vec3(0.4))));
+          #include <opaque_fragment>`);
+    };
     paint.onBeforeCompile = (shader) => {
       shader.uniforms.brakeOn = brake;
+      shader.uniforms.shadeMap = shade;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float brakeOn;')
+        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform sampler2D shadeMap;${IS_GLASS}`)
+        .replace('#include <map_fragment>', `if (isGlass(texture2D(roughnessMap, vRoughnessMapUv))) discard;
+          #include <map_fragment>
+          float shade = texture2D(shadeMap, vMapUv).r;
+          diffuseColor.rgb *= mix(1.0, shade, 0.75);
+          // Por dentro, la chapa va pintada de gris oscuro.
+          if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.022);`)
+        .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nspecularShade = smoothstep(0.1, 0.75, shade) * (gl_FrontFacing ? 1.0 : 0.0);')
+        .replace('void main() {', 'float specularShade = 1.0;\nvoid main() {')
+        .replace('#include <opaque_fragment>', 'outgoingLight -= (totalSpecular + clearcoatSpecularDirect + clearcoatSpecularIndirect) * (1.0 - specularShade) * 0.8;\noutgoingLight = max(outgoingLight, vec3(0.0));\n#include <opaque_fragment>')
         .replace('#include <emissivemap_fragment>', `vec3 glow = texture2D(emissiveMap, vEmissiveMapUv).rgb;
           float red = step(glow.g * 3.0, glow.r) * glow.r;
           totalEmissiveRadiance = mix(glow * 1.5, vec3(1.0, 0.045, 0.02) * red * (0.16 + brakeOn * 3.2), step(0.02, red));`);
@@ -100,7 +191,13 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
 
   const { shape } = def;
   const wb = shape.wheelbase / 2;
-  add(shellGeometry(l), paint);
+  const skin = add(shellGeometry(l), paint);
+  if (glass) {
+    const panes = new THREE.Mesh(skin.geometry, glass);
+    panes.renderOrder = 2;
+    shell.add(panes);
+    furnish(shell, def, l, () => disposed, track);
+  }
   const flares = flareGeometry(l, WHEEL_RADIUS);
   if (flares.getAttribute('position').count) add(flares, paint);
 
@@ -290,5 +387,8 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     group.add(wheel);
   }
 
-  return { group, wheels, setBrake: (on) => { brake.value = on ? 1 : 0; }, dispose: () => disposables.forEach((d) => d.dispose()) };
+  return { group, wheels, setBrake: (on) => { brake.value = on ? 1 : 0; }, dispose: () => {
+    disposed = true;
+    disposables.forEach((d) => d.dispose());
+  } };
 }

@@ -12,7 +12,12 @@ Todo es gratuito. No hay modelos de coches ni logotipos descargados: carrocería
 
 ## Materiales, plantas y cielos
 
-Poly Haven (https://polyhaven.com), CC0 1.0, reducidos y combinados en `public/materiales/`: tarred_gravel, asphalt_04, rock_face_03, rocks_ground_02, forrest_ground_01, brown_mud_rocks_01, rock_wall_13, pine_bark, clay_roof_tiles_02, namaqualand_boulders_01, pine_sapling_small, searsia_lucida, grass_medium_01, grass_medium_02, sunflowers_puresky, overcast_soil_puresky.
+Poly Haven (https://polyhaven.com), CC0 1.0:
+
+- **Reducidos y combinados en `public/materiales/`:** tarred_gravel, asphalt_04, rock_face_03, rocks_ground_02, forrest_ground_01, brown_mud_rocks_01, rock_wall_13, clay_roof_tiles_02, sunflowers_puresky, overcast_soil_puresky.
+- **Plantas escaneadas, fotografiadas con Blender en `public/plantas/`:** pine_tree_01, island_tree_02, tree_small_02, searsia_burchellii, searsia_lucida, wild_rooibos_bush, leipoldtia_schultzei, othonna_cerarioides, grass_medium_01, grass_medium_02. Los cardones y la palmera canaria son modelos propios (`tools/blender/canarias.py`).
+- **Roca escaneada, simplificada con Blender (`risco_*`, `pena_*`):** namaqualand_cliff_01, namaqualand_cliff_02, namaqualand_boulder_02, namaqualand_boulder_03.
+- **Fachadas modeladas en Blender (`fachada*`), con revoco y madera de** white_plaster_02 y brown_planks_03.
 
 ## Sonido y voz
 

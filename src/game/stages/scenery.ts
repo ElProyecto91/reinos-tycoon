@@ -140,7 +140,13 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
     if (kind !== 'hierba' && kind !== 'chevron' && kind !== 'hito' && taken.has(`${Math.floor(x / 4)},${Math.floor(z / 4)}`)) return;
     let y = terrain.height(x, z);
     // En un talud, el peñasco se asienta en su apoyo más bajo: si no, queda flotando.
-    if (kind === 'roca') for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, terrain.height(x + a * scale, z + b * scale) + 0.15 * scale);
+    if (kind === 'roca') {
+      const around = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => terrain.height(x + a * scale, z + b * scale));
+      const lowest = Math.min(...around);
+      // En una pared no se sostendría: ahí la roca la pone el propio talud.
+      if (Math.max(...around) - lowest > 1.3 * scale) return;
+      y = Math.min(y - 0.12 * scale, lowest);
+    }
     out.push({ kind, x, z, y: y - 0.05, rot, scale, s, variant });
   };
   const place = (kind: PropKind, p: TrackSample, lateral: number, rot: number, scale: number, clearance: number, jitter = 2.5) =>
@@ -152,7 +158,7 @@ export function buildProps(track: Track, terrain: Terrain, houses: House[]): Pro
     const zone = p.zone;
     for (const sgn of [-1, 1]) {
       // Hierba y matas de cuneta.
-      for (let n = 0; n < (dem.vegetation(p.x, p.z) >= 2 ? 24 : 16); n++) place('hierba', p, sgn * (edge + 0.55 + rand() ** 1.8 * 13), rand() * 6.3, 0.55 + rand() * 0.95, 0.35, 5);
+      for (let n = 0; n < (dem.vegetation(p.x, p.z) >= 2 ? 42 : 28); n++) place('hierba', p, sgn * (edge + 0.55 + rand() ** 1.8 * 17), rand() * 6.3, 0.55 + rand() * 0.95, 0.35, 5);
       // Vegetación repartida según lo que ve el satélite en cada punto.
       for (let n = 0; n < 9; n++) {
         const lateral = sgn * (edge + 3.5 + rand() ** 1.5 * 85);

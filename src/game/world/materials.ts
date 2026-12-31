@@ -4,8 +4,8 @@ import * as THREE from 'three';
  * Materiales escaneados de Poly Haven (CC0), servidos desde el propio juego.
  * Los nombres con `_n` son mapas de normales; `_a`, máscaras de transparencia.
  */
-const COLOR = ['asfalto', 'asfalto_gastado', 'roca', 'tierra', 'hierba', 'grava', 'muro', 'corteza', 'teja', 'pedrusco', 'ramas_c', 'matas_c', 'cielo_seco', 'cielo_mojado'] as const;
-const DATA = ['asfalto_n', 'roca_n', 'tierra_n', 'grava_n', 'muro_n', 'teja_n', 'pedrusco_n', 'ramas_a', 'matas_a'] as const;
+const COLOR = ['asfalto', 'asfalto_gastado', 'roca', 'tierra', 'hierba', 'grava', 'muro', 'teja', 'risco_a', 'risco_b', 'pena_a', 'pena_b', 'fachada', 'cielo_seco', 'cielo_mojado'] as const;
+const DATA = ['asfalto_n', 'roca_n', 'tierra_n', 'grava_n', 'muro_n', 'teja_n', 'risco_a_n', 'risco_b_n', 'pena_a_n', 'pena_b_n', 'fachada_n'] as const;
 
 export type MaterialName = (typeof COLOR)[number] | (typeof DATA)[number];
 
@@ -13,7 +13,17 @@ export interface RockShape { p: number[]; n: number[]; u: number[]; i: number[] 
 
 export interface Library {
   tex: Record<MaterialName, THREE.Texture>;
-  rocks: RockShape[];
+  /** Riscos de talud y peñascos sueltos, cada uno en dos niveles de detalle. */
+  rocks: Record<'risco_a' | 'risco_b' | 'pena_a' | 'pena_b', RockShape[]>;
+}
+
+export function rockGeometry(r: RockShape): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(r.u, 2));
+  g.setIndex(r.i);
+  return g;
 }
 
 const url = (file: string) => `${import.meta.env.BASE_URL}materiales/${file}`;
@@ -21,11 +31,13 @@ const url = (file: string) => `${import.meta.env.BASE_URL}materiales/${file}`;
 export async function loadLibrary(sky: 'cielo_seco' | 'cielo_mojado', anisotropy: number): Promise<Library> {
   const loader = new THREE.TextureLoader();
   const wanted = [...COLOR.filter((n) => !n.startsWith('cielo') || n === sky), ...DATA];
+  const json = async (file: string): Promise<unknown> => {
+    const r = await fetch(url(file));
+    if (!r.ok) throw new Error(`${file}: ${r.status}`);
+    return r.json();
+  };
   const [rocks, ...textures] = await Promise.all([
-    fetch(url('rocas.json')).then((r) => {
-      if (!r.ok) throw new Error(`rocas.json: ${r.status}`);
-      return r.json() as Promise<RockShape[]>;
-    }),
+    json('riscos.json') as Promise<Library['rocks']>,
     ...wanted.map(async (name) => {
       const t = await loader.loadAsync(url(`${name}.webp`));
       t.wrapS = THREE.RepeatWrapping;

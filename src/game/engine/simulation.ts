@@ -38,6 +38,7 @@ export class Simulation {
   private safeIndex = 0;
   private troubleTime = 0;
   private farTime = 0;
+  private wedgedTime = 0;
   private tick = 0;
   private cutSpan = -1;
   private prevPos = { x: 0, y: 0, z: 0 };
@@ -74,7 +75,7 @@ export class Simulation {
     this.recorder = new Recorder();
     this.events = [];
     this.tick = 0;
-    this.troubleTime = this.farTime = 0;
+    this.troubleTime = this.farTime = this.wedgedTime = 0;
     this.cutSpan = -1;
   }
 
@@ -92,7 +93,7 @@ export class Simulation {
     this.vehicle.place(p.x, p.y, p.z, p.h);
     this.trackIndex = this.safeIndex;
     this.prevPos = { ...this.vehicle.body.translation() };
-    this.troubleTime = this.farTime = 0;
+    this.troubleTime = this.farTime = this.wedgedTime = 0;
     this.session.addPenalty('recuperacion', PENALTY_RECOVER);
     this.events.push({ type: 'penalty', reason: 'recuperacion', seconds: PENALTY_RECOVER });
   }
@@ -171,11 +172,14 @@ export class Simulation {
       this.safeIndex = Math.max(this.safeIndex, q.index - 4);
     }
 
-    // Se puede volver conduciendo: solo se rescata al que ha volcado, ha caído lejos o se aleja del tramo.
+    // Se puede volver conduciendo: solo se rescata al que ha volcado, ha caído lejos, se aleja del tramo
+    // o lleva cinco segundos empotrado fuera de la calzada aunque acelere.
     const lost = q.dist > half + 28 || pos.y < sample.y - 12;
     this.farTime = q.dist > half + 16 ? this.farTime + STEP : 0;
     this.troubleTime = upY < 0.35 ? this.troubleTime + STEP : 0;
-    if (lost || this.troubleTime > 2.2 || this.farTime > 6) this.recover();
+    const wedged = Math.abs(q.offset) > half && Math.abs(this.vehicle.speed) < 0.6 && Math.max(input.throttle, input.brake) > 0.3;
+    this.wedgedTime = wedged ? this.wedgedTime + STEP : 0;
+    if (lost || this.troubleTime > 2.2 || this.farTime > 6 || this.wedgedTime > 5) this.recover();
   }
 
   private followSteer(): number {

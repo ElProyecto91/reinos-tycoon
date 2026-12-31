@@ -7,7 +7,7 @@ import type { Barrier, House, Prop } from '../stages/scenery';
 import { SHOULDER } from '../stages/track';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import type { Library } from './materials';
-import { facade, textBanner, texture } from './textures';
+import { textBanner, texture } from './textures';
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
 
@@ -35,6 +35,27 @@ class Mesher {
     g.computeVertexNormals();
     return g;
   }
+}
+
+/** Módulos modelados en Blender (tools/blender/fachadas.py): solo la pared toma el color de cada casa. */
+function facadeMaterial(lib: Library) {
+  const mat = new THREE.MeshStandardMaterial({ map: lib.tex.fachada, vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.reliefMap = { value: lib.tex.fachada_n };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D reliefMap;')
+      .replace('#include <color_fragment>', `vec3 relief = texture2D(reliefMap, vMapUv).rgb;
+        diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, relief.b);`)
+      .replace('#include <normal_fragment_maps>', `{
+        // Las paredes son verticales: el eje horizontal del módulo sale de la propia normal.
+        vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        vec3 side = normalize(cross(up, normal));
+        vec2 t = relief.rg * 2.0 - 1.0;
+        normal = normalize(side * t.x + up * t.y + normal * sqrt(max(0.05, 1.0 - dot(t, t))));
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'fachada';
+  return mat;
 }
 
 /** Casas sobre las huellas reales: azotea con pretil o tejado canario a dos aguas. */
@@ -175,8 +196,7 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
   const fixed = new THREE.Group();
 
   // Edificios
-  const wallTex = keep(texture(facade()));
-  const wallMat = keep(new THREE.MeshStandardMaterial({ map: wallTex, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+  const wallMat = keep(facadeMaterial(lib));
   const tileMat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.teja, normalMap: lib.tex.teja_n, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
   const flatMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
   for (const items of bySector(houses, 250).values()) {
@@ -263,7 +283,7 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
   const dark = keep(new THREE.MeshLambertMaterial({ color: '#4a4e54' }));
   const poleGeo = keep(new THREE.CylinderGeometry(0.11, 0.15, 8.2, 8).translate(0, 4.1, 0));
   const arm = keep(new THREE.BoxGeometry(1.3, 0.09, 0.09).translate(0, 7.8, 0));
-  const wood = keep(new THREE.MeshLambertMaterial({ color: '#6b5138' }));
+  const wood = keep(new THREE.MeshLambertMaterial({ color: '#5b5046' }));
   const kmPost = keep(new THREE.BoxGeometry(0.36, 0.95, 0.16).translate(0, 0.47, 0));
   const kmMat = keep(new THREE.MeshLambertMaterial({ color: '#ece9df' }));
   const kmTop = keep(new THREE.BoxGeometry(0.38, 0.26, 0.18).translate(0, 0.9, 0));

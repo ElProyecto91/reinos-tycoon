@@ -20,7 +20,7 @@ export function atmosphere(condition: Condition): Atmosphere {
   const sunDir = new THREE.Vector3(0.66, 0.6, 0.45).normalize();
   return wet
     ? { sunDir, sunColor: new THREE.Color('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, fogColor: new THREE.Color('#8e979d'), fogDensity: 0.0009, exposure: 1.15 }
-    : { sunDir, sunColor: new THREE.Color('#ffd9a8'), sunIntensity: 4.6, skyIntensity: 0.62, fogColor: new THREE.Color('#aab7c2'), fogDensity: 0.00012, exposure: 1.12 };
+    : { sunDir, sunColor: new THREE.Color('#ffe2bd'), sunIntensity: 5.6, skyIntensity: 0.72, fogColor: new THREE.Color('#a3b8cc'), fogDensity: 0.00019, exposure: 1.32 };
 }
 
 /** Dónde está el sol en cada fotografía (fracción horizontal) para alinearlo con la luz. */
@@ -76,6 +76,18 @@ export function environmentMap(renderer: THREE.WebGLRenderer, atm: Atmosphere, c
   return rt.texture;
 }
 
+/**
+ * El satélite no distingue matas ni peñas: de lejos cada ladera sería una mancha lisa.
+ * Este grano, sacado de la tierra escaneada a dos escalas, devuelve el moteado del monte.
+ */
+export const MOUNTAIN_GRAIN = /* glsl */ `
+  float grain(sampler2D m, vec2 p){
+    float a = texture2D(m, p / 83.0).g;
+    float b = texture2D(m, mat2(0.8, -0.6, 0.6, 0.8) * p / 310.0).g;
+    return clamp(0.25 + (a * 0.6 + b * 0.4) * 5.4, 0.45, 1.75);
+  }
+  vec3 calmSat(vec3 c){ return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.76); }`;
+
 export interface Backdrop {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -117,7 +129,7 @@ function reliefMesh(grid: GridRect, heights: Int16Array, sink: number, hole?: { 
  */
 export function buildBackdrop(
   files: StageFiles,
-  far: { isla: Int16Array; lejos: Int16Array | null; islaTexture: THREE.Texture; sky: THREE.Texture },
+  far: { isla: Int16Array; lejos: Int16Array | null; islaTexture: THREE.Texture; soil: THREE.Texture; sky: THREE.Texture },
   atm: Atmosphere,
   condition: Condition,
 ): Backdrop {
@@ -137,7 +149,15 @@ export function buildBackdrop(
   scene.add(sun, new THREE.HemisphereLight('#bcd4f0', '#6a5a44', atm.skyIntensity * 1.3));
 
   const { meta } = files;
-  const island = new THREE.Mesh(keep(reliefMesh(meta.isla, far.isla, 6, meta.satelite)), keep(new THREE.MeshLambertMaterial({ map: far.islaTexture })));
+  const land = keep(new THREE.MeshLambertMaterial({ map: far.islaTexture }));
+  land.onBeforeCompile = (shader) => {
+    shader.uniforms.soilMap = { value: far.soil };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D soilMap; varying vec2 vXZ;${MOUNTAIN_GRAIN}`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = calmSat(diffuseColor.rgb) * grain(soilMap, vXZ);');
+  };
+  const island = new THREE.Mesh(keep(reliefMesh(meta.isla, far.isla, 6, meta.satelite)), land);
   scene.add(island);
 
   const sea = new THREE.Mesh(

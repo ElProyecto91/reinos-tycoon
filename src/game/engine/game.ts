@@ -18,6 +18,8 @@ import { CopilotVoice } from '../copiloto/voice';
 import { decodeReplay, REPLAY_HZ, type Frame } from '../replay/recorder';
 import { fetchStageFiles } from '../stages/files';
 import { environmentMap } from '../world/sky';
+import { loadPlants } from '../world/billboard';
+import { plantsIn } from '../world/vegetation';
 import { buildStageScene, loadStageAssets, sky, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
 import { createCarMesh, type CarMesh } from '../vehicles/carModel';
@@ -105,6 +107,8 @@ export class Game {
     await new Promise((done) => setTimeout(done, 30));
     if (this.disposed) return;
     this.data = cachedStage(def.id) ?? buildStageData(def, files);
+    assets.plants = await loadPlants(plantsIn(this.data.props), this.quality);
+    if (this.disposed) return;
     this.renderer = new SceneRenderer(this.canvas, this.quality);
     const max = this.renderer.pixelRatio;
     this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
@@ -154,7 +158,7 @@ export class Game {
 
   private buildScene() {
     const s = this.settings;
-    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition, this.renderer.gl);
+    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition);
     const atm = this.stage.atmosphere;
     this.renderer.gl.toneMappingExposure = atm.exposure;
     this.scene.add(this.stage.group, this.chase.camera);

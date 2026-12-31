@@ -7,6 +7,7 @@ import { SHOULDER } from '../stages/track';
 import type { Condition } from '../physics/surfaces';
 import type { Sector } from './instancing';
 import type { Library } from './materials';
+import { MOUNTAIN_GRAIN } from './sky';
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
 
@@ -43,6 +44,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
         `#include <common>
         uniform sampler2D satMap, soilMap, soilNormal, grassMap, rockMap, rockNormal; uniform vec4 satRect; uniform float wetness, ash;
         varying vec3 vW; varying vec3 vWN;
+        ${MOUNTAIN_GRAIN}
         float gLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
         vec3 tri(sampler2D m, vec3 p, vec3 dX, vec3 dY, float size, vec3 w){
           p /= size; dX /= size; dY /= size;
@@ -56,7 +58,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
       .replace(
         '#include <map_fragment>',
         `vec2 suv = (vW.xz - satRect.xy) / satRect.zw;
-        vec3 sat = texture2D(satMap, vec2(suv.x, 1.0 - suv.y)).rgb * 0.82;
+        vec3 sat = calmSat(texture2D(satMap, vec2(suv.x, 1.0 - suv.y)).rgb) * 0.82;
         float dist = length(vW - cameraPosition);
         float near = 1.0 - smoothstep(35.0, 190.0, dist);
         vec3 n = normalize(vWN);
@@ -71,7 +73,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
         vec3 mean = mix(vec3(0.185, 0.14, 0.085), vec3(0.184, 0.157, 0.074), green);
         // A lo lejos el dibujo del material se repetiría en cuadrícula: se funde con su media.
         detail = mix(detail, mean, smoothstep(160.0, 900.0, dist) * 0.75);
-        vec3 tinted = sat * (detail / mean);
+        vec3 tinted = sat * (detail / mean) * mix(1.0, grain(soilMap, vW.xz), smoothstep(60.0, 420.0, dist));
         vec3 ground = mix(tinted, detail, near * 0.45 * (1.0 - ash));
         ground *= mix(vec3(1.0), vec3(0.62, 0.56, 0.53), ash * (1.0 - green * 0.6));
 
@@ -98,7 +100,7 @@ export function groundMaterial(data: StageData, satellite: THREE.Texture, lib: L
           vec3 rx = texture2D(rockNormal, vW.zy / 6.5).xyz * 2.0 - 1.0;
           vec3 rz = texture2D(rockNormal, vW.xy / 6.5).xyz * 2.0 - 1.0;
           vec3 flatN = vec3(sn.x, 0.0, sn.y) * 1.1;
-          vec3 wallN = (vec3(0.0, rx.y, rx.x) * bw.x + vec3(rz.x, rz.y, 0.0) * bw.z) * 1.7;
+          vec3 wallN = (vec3(0.0, rx.y, rx.x) * bw.x + vec3(rz.x, rz.y, 0.0) * bw.z) * 1.25;
           vec3 worldN = normalize(n + mix(flatN, wallN, steep) * fade);
           normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
         }`,

@@ -67,7 +67,8 @@ El motor no depende de React. `Simulation` corre sin gráficos, así que las pru
 
 - **Física:** cuerpo rígido de Rapier a 120 Hz, suspensión por rayos y neumático propio (curva de deriva y círculo de fricción). Es *simcade*: lleva una ayuda suave de estabilidad.
 - **Cronómetro:** cuenta pasos de física; no depende de los FPS y se detiene en pausa.
-- **Gráficos:** materiales PBR escaneados, cielo fotográfico, sombras, reflejos y etalonaje propio. El decorado va instanciado y se oculta por sectores; terreno, pinos y laureles tienen nivel de detalle lejano.
+- **Gráficos:** materiales PBR escaneados, cielo fotográfico, sombras, reflejos y etalonaje propio. El decorado va instanciado y se oculta por sectores.
+- **Blender, solo al preparar los recursos (`tools/blender/`, con el módulo `bpy`):** `arboles.py` fotografía plantas escaneadas desde ocho ángulos con su relieve y `laminas.py` las reduce; `riscos.py` simplifica rocas escaneadas; `canarias.py` modela palmera y cardones; `fachadas.py`, las fachadas; `habitaculo.py`, el interior de los coches; `sombras.py`, la sombra propia de cada carrocería (parte de `coches.ts`); `gente.py`, el público. El juego nunca ejecuta Blender: solo carga el resultado.
 - **Coches:** carrocerías propias modeladas por código a partir de las medidas de los coches reales (`src/game/vehicles/body/`), con el nombre alterado y sin logotipos.
 
 ### Tramos
