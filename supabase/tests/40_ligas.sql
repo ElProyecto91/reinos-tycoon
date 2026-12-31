@@ -270,7 +270,11 @@ select public.league_state(test.get('l')::uuid) \g /dev/null
 select test.denied(format('select public.league_start(%L, %L)', test.day(3), 'bmv-m3-e30'), 'coche_no_apto', 'con daño crítico no se toma la salida');
 select public.league_repair(test.get('l')::uuid, 'bmv-m3-e30', '{motor}') \g /dev/null
 select test.pass(interval '61 minutes');
-select test.ok(public.league_start(test.day(3), 'bmv-m3-e30') ->> 'retire' = 'critico', 'reparado, sí');
+select test.ok(test.retire(3, 'bmv-m3-e30', '{"motor":90}') || test.retire(3, 'bmv-m3-e30', '{"direccion":85}', 'direccion') = 'abandonoabandono', 'reparado, sale y abandona dos veces');
+select test.ok((test.car(502, 'bmv-m3-e30')).wear = test.wear(), 'con un intento por delante aún no hay daños');
+select test.ok(test.retire(3, 'bmv-m3-e30', '{"radiador":95}', 'radiador') = 'abandono', 'y tres');
+select test.ok((test.car(502, 'bmv-m3-e30')).wear = test.wear('{"radiador":95}'), 'sin ninguna vuelta válida se aplican los daños del último abandono, y solo esos');
+select test.ok(test.saldo(502) = 500 + 500, 'y ese día no hay premio');
 select test.login(503);
-select test.denied(format('select public.league_retire((select id from public.league_attempts where status = %L limit 1), null, %L)', 'en_curso', 'motor'), 'sin_permiso', 'nadie hace abandonar a otro');
+select test.denied(format('select public.league_retire(%L, null, %L)', test.get('ultimo'), 'motor'), 'sin_permiso', 'nadie hace abandonar a otro');
 reset role;

@@ -354,7 +354,7 @@ function Calendar({ state }: { state: api.LeagueState }) {
             <li>A igualdad, desempatan el segundo y el tercer intento. Si sigue el empate se comparte puesto y sus premios se reparten a partes iguales.</li>
             <li>Puntos: {c.points.join(', ')}. En la general desempatan victorias, jornadas corridas y suma de tiempos.</li>
             <li>Daños: {DAMAGE_OPTIONS.find(([d]) => d === c.damage)![1].toLowerCase()}. Solo quedan los del mejor intento.</li>
-            {RETIRE[c.retire] && <li>Abandono: {RETIRE_OPTIONS.find(([r]) => r === c.retire)![1].toLowerCase()}. El intento se pierde sin tiempo ni daños, y un coche en ese estado no toma la salida.</li>}
+            {RETIRE[c.retire] && <li>Abandono: {RETIRE_OPTIONS.find(([r]) => r === c.retire)![1].toLowerCase()}. El intento se pierde. Si ese día no terminas ninguna vuelta válida, el coche se queda con los daños del último abandono. Con esos daños no toma la salida hasta repararse.</li>}
             <li>Taller: leve {c.repair.leve} min, moderado {c.repair.moderado}, importante {c.repair.importante}, grave {c.repair.grave} y crítico {c.repair.critico}.</li>
             <li>Mejoras: {c.start_levels} niveles por coche al empezar y uno más cada {c.level_days} jornadas, hasta {c.max_levels}.</li>
             <li>Para adelantar jornada hace falta que todos acaben y voten que sí. La siguiente se abre antes, pero conserva su fecha de cierre.</li>

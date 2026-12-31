@@ -246,7 +246,7 @@ language sql stable security definer set search_path = '' as $$
   select p, (count(*) over (partition by p))::int, user_id, id, car_id, t1, penalty_ms, t2, t3, done, rev from placed order by p, user_id $$;
 
 ----------------------------------------------------------------------- Ciclo diario
--- Aplica al coche los daños de la mejor vuelta, y solo esos. Sin ninguna vuelta válida no hay daños.
+-- Aplica al coche los daños de la mejor vuelta, y solo esos.
 create function app.settle(p_day public.league_days, p_user uuid, p_at timestamptz) returns void
 language plpgsql security definer set search_path = '' as $$
 declare e public.league_entries; best public.league_attempts;
@@ -257,6 +257,11 @@ begin
   if e.car_id is null then return; end if;
   select * into best from public.league_attempts
    where day_id = p_day.id and user_id = p_user and status in ('valido', 'revision') order by total_ms, submitted_at, n limit 1;
+  if not found then
+    -- Sin ninguna vuelta válida, quien abandonó se lleva el coche como quedó la última vez.
+    select * into best from public.league_attempts
+     where day_id = p_day.id and user_id = p_user and status = 'abandono' order by n desc limit 1;
+  end if;
   if not found or best.wear_end is null or best.wear_end = e.wear_start then return; end if;
   update public.league_cars set wear = best.wear_end where league_id = p_day.league_id and user_id = p_user and car_id = e.car_id;
   if found then
