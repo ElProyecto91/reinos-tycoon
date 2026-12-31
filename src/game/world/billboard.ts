@@ -22,8 +22,9 @@ export interface PlantPhoto {
 }
 
 export type PlantName =
-  | 'pino_a' | 'laurel_a' | 'laurel_b' | 'brezo_a' | 'brezo_b' | 'retama_a'
-  | 'arbusto_a' | 'arbusto_b' | 'arbusto_c' | 'arbusto_d' | 'palmera' | 'hierba_a' | 'hierba_b' | 'cardon_a' | 'cardon_b';
+  | 'pino' | 'pino_alto' | 'laurel' | 'laurel_b' | 'brezo_a' | 'brezo_b' | 'retama_a'
+  | 'arbusto_a' | 'arbusto_b' | 'arbusto_c' | 'arbusto_d' | 'palmera' | 'hierba_a' | 'hierba_b' | 'cardon_a' | 'cardon_b'
+  | 'tabaiba' | 'tunera' | 'platanera' | 'drago' | 'aulaga' | 'tajinaste' | 'pitera' | 'pitera_flor' | 'helecho' | 'vid';
 
 export type Plants = Partial<Record<PlantName, PlantPhoto>>;
 

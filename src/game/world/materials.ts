@@ -5,8 +5,8 @@ import type { SkyImage } from './sky';
  * Materiales escaneados de Poly Haven (CC0), servidos desde el propio juego.
  * Los nombres con `_n` son mapas de normales; `_a`, máscaras de transparencia.
  */
-const COLOR = ['asfalto', 'asfalto_gastado', 'roca', 'tierra', 'hierba', 'grava', 'muro', 'teja', 'risco_a', 'risco_b', 'pena_a', 'pena_b', 'fachada', 'cielo_seco', 'cielo_mojado', 'cielo_tarde', 'cielo_noche'] as const;
-const DATA = ['asfalto_n', 'roca_n', 'tierra_n', 'grava_n', 'muro_n', 'teja_n', 'risco_a_n', 'risco_b_n', 'pena_a_n', 'pena_b_n', 'fachada_n'] as const;
+const COLOR = ['asfalto', 'asfalto_gastado', 'roca', 'tierra', 'hierba', 'grava', 'muro', 'teja', 'risco_a', 'risco_b', 'pena_a', 'pena_b', 'fachada', 'cielo_seco', 'cielo_cumulos', 'cielo_alisios', 'cielo_calima', 'cielo_mojado', 'cielo_tarde', 'cielo_noche'] as const;
+const DATA = ['asfalto_n', 'roca_n', 'tierra_n', 'grava_n', 'muro_n', 'teja_n', 'risco_a_n', 'risco_b_n', 'pena_a_n', 'pena_b_n', 'fachada_n', 'grietas'] as const;
 
 export type MaterialName = (typeof COLOR)[number] | (typeof DATA)[number];
 

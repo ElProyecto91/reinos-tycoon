@@ -23,10 +23,10 @@ const MODELS = [
 ] as const;
 
 /** Roca escaneada que toma el tono del terreno donde está, según el satélite. */
-export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null, mean: number, tone: Tone, dark: boolean): THREE.MeshStandardMaterial {
+export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null, mean: number, tone: Tone, tint: THREE.Color): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.95, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { satMap: { value: tone.map }, satRect: { value: tone.rect }, mean: { value: mean }, dark: { value: dark ? 0.6 : 1 } });
+    Object.assign(shader.uniforms, { satMap: { value: tone.map }, satRect: { value: tone.rect }, mean: { value: mean }, dark: { value: tint } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D satMap; uniform vec4 satRect; varying vec3 vSat;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -34,7 +34,7 @@ export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null
         vSat = textureLod(satMap, vec2(suv.x, 1.0 - suv.y), 2.0).rgb;
         vSat = mix(vec3(dot(vSat, vec3(0.2126, 0.7152, 0.0722))), vSat, 0.7);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float mean, dark; varying vec3 vSat;')
+      .replace('#include <common>', '#include <common>\nuniform float mean; uniform vec3 dark; varying vec3 vSat;')
       .replace('#include <map_fragment>', `vec3 stone = texture2D(map, vMapUv).rgb / mean;
         diffuseColor.rgb *= stone * mix(vec3(0.17, 0.155, 0.14), vSat * 0.85 + 0.02, 0.55) * dark;`);
   };
@@ -97,15 +97,13 @@ export function placeCliffs({ track, terrain, houses }: StageData, shapes: Recor
   return out;
 }
 
-export function buildCliffs(data: StageData, lib: Library, tone: Tone, quality: Quality, keep: Keep): Sector[] {
+export function buildCliffs(data: StageData, lib: Library, tone: Tone, tint: THREE.Color, quality: Quality, keep: Keep): Sector[] {
   const low = quality.name === 'bajo';
   const sectors: Sector[] = [];
-  const { zones } = data.track.files.meta;
-  const ash = zones.split('v').length - 1 > zones.length * 0.3;
   placeCliffs(data, lib.rocks).forEach((list, v) => {
     const { name, mean } = MODELS[v];
     const [fine, coarse] = lib.rocks[name].map((r) => keep(rockGeometry(r)));
-    const mat = keep(rockMaterial(lib.tex[name], lib.tex[`${name}_n`], mean, tone, ash));
+    const mat = keep(rockMaterial(lib.tex[name], lib.tex[`${name}_n`], mean, tone, tint));
     for (const items of bySector(list, 90).values()) {
       const make = (geo: THREE.BufferGeometry) => instanced(items, geo, mat, {
         scale: (c) => [c.scale, c.tall, c.scale], rot: (c) => [c.rot, 0], tint: (c) => c.tint, cast: quality.shadows, receive: quality.shadows,

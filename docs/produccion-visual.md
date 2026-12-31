@@ -24,12 +24,18 @@ Auditoría y plan para llevar el juego a un aspecto fotográfico, por fases. Una
 
 1. **Coches y portada.** Tripulación vestida (mono, guantes, casco, HANS, arnés), habitáculo completo, llantas y neumáticos modelados, frenos, faros con volumen, suciedad que se acumula; cámaras interior, parachoques y rueda; portada con el coche del jugador.
 2. **Carretera, islas y tiempo.** Desgaste del asfalto, mojado con reflejos, vegetación y suelo propios de cada isla, más condiciones de cielo.
+   - Hecho: identidad por isla (`src/game/world/island.ts`: roca, tierra, casas, asfalto, cielo y calima), flora y cultivos propios (`src/game/stages/flora.ts`: tabaiba, tunera, pitera, drago, platanera, helecho, viña, hoyos de La Geria, bancales), carretera con grietas, sellados, parches, trozos nuevos y goma de frenada, y charcos.
+   - Falta: niebla, nublado y amanecer como condiciones propias.
 3. **Personas.** Corrección de caras y pelo, objetos en la mano y oficios (prensa, comisarios, asistencia).
 4. **Interfaz y rendimiento.** Revisión de pantallas, peso y calidad BAJO/MEDIO/ALTO.
+
+## Regla del paisaje
+
+`flora.ts` es solo dibujo: no entra en la física, y `tests/flora.test.ts` comprueba que nada invade la calzada y que adaptar especies no mueve ningún árbol ni piedra con choque. Así los tiempos y fantasmas anteriores siguen valiendo.
 
 ## Cómo se revisa un recurso
 
 `npx vite` y abrir `/tools/visor/`: una página de desarrollo (no se publica) con dos funciones en la consola.
 
 - `ver({ coche, look, giro, alto, lejos, hora, tiempo, pose, polvo, abierto })`: coche o persona en un plató, de cerca y desde cualquier ángulo.
-- `escena({ tramo, metro, altura, rumbo, campo, ajustes })`: cualquier punto de un tramo con el motor del juego. De ahí sale el fondo de la portada.
+- `escena({ tramo, metro, altura, rumbo, campo, ajustes })`: cualquier punto de un tramo con el motor del juego. De ahí sale el fondo de la portada. Con la escena abierta, `coste()` da llamadas, triángulos y milisegundos por imagen.

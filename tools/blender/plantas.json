@@ -1,21 +1,4 @@
 {
- "pino_a": {
-  "escaneo": "pine_tree_01",
-  "celda": [
-   448,
-   768
-  ],
-  "muestras": 32
- },
- "laurel_a": {
-  "escaneo": "island_tree_02",
-  "objeto": "island_tree_02_LOD0",
-  "celda": [
-   512,
-   448
-  ],
-  "muestras": 32
- },
  "laurel_b": {
   "escaneo": "tree_small_02",
   "objeto": "tree_small_02_LOD0",
@@ -136,5 +119,109 @@
   "matas": 34,
   "radio": 0.42,
   "semilla": 9
+ },
+ "tabaiba": {
+  "escaneo": "tabaiba",
+  "celda": [
+   320,
+   256
+  ],
+  "muestras": 32
+ },
+ "tunera": {
+  "escaneo": "tunera",
+  "celda": [
+   384,
+   320
+  ],
+  "muestras": 32
+ },
+ "platanera": {
+  "escaneo": "platanera",
+  "celda": [
+   448,
+   448
+  ],
+  "muestras": 32
+ },
+ "drago": {
+  "escaneo": "drago",
+  "celda": [
+   448,
+   448
+  ],
+  "muestras": 32
+ },
+ "aulaga": {
+  "escaneo": "aulaga",
+  "celda": [
+   256,
+   192
+  ],
+  "muestras": 32
+ },
+ "tajinaste": {
+  "escaneo": "tajinaste",
+  "celda": [
+   192,
+   320
+  ],
+  "muestras": 32
+ },
+ "pitera": {
+  "escaneo": "pitera",
+  "celda": [
+   352,
+   160
+  ],
+  "muestras": 32
+ },
+ "pitera_flor": {
+  "escaneo": "pitera_flor",
+  "celda": [
+   256,
+   512
+  ],
+  "muestras": 32
+ },
+ "helecho": {
+  "escaneo": "helecho",
+  "celda": [
+   256,
+   192
+  ],
+  "muestras": 32
+ },
+ "laurel": {
+  "escaneo": "laurel",
+  "celda": [
+   512,
+   512
+  ],
+  "muestras": 20
+ },
+ "vid": {
+  "escaneo": "vid",
+  "celda": [
+   256,
+   160
+  ],
+  "muestras": 32
+ },
+ "pino": {
+  "escaneo": "pino",
+  "celda": [
+   384,
+   704
+  ],
+  "muestras": 20
+ },
+ "pino_alto": {
+  "escaneo": "pino_alto",
+  "celda": [
+   384,
+   768
+  ],
+  "muestras": 20
  }
 }

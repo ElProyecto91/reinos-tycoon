@@ -170,4 +170,21 @@ async function escena(v: Scene) {
   if (v.altura !== undefined) cancelAnimationFrame(g.raf); // imagen fija: deja la máquina libre para la captura
   return info;
 }
-Object.assign(window, { escena });
+/** Lo que cuesta dibujar la escena abierta: llamadas, triángulos y milisegundos por imagen. */
+const coste = (veces = 5) => {
+  const g = live as unknown as { renderer: { gl: THREE.WebGLRenderer; render: (...a: unknown[]) => void }; scene: THREE.Scene; chase: { camera: THREE.Camera }; stage: { backdrop: unknown }; effectScene: THREE.Scene };
+  const { gl } = g.renderer;
+  const ctx = gl.getContext();
+  const times: number[] = [];
+  gl.info.autoReset = false;
+  for (let i = 0; i <= veces; i++) {
+    gl.info.reset();
+    const t = performance.now();
+    g.renderer.render(g.scene, g.chase.camera, g.stage.backdrop, g.effectScene, 0);
+    ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, new Uint8Array(4));
+    if (i) times.push(performance.now() - t);
+  }
+  const { render, memory } = gl.info;
+  return { dibujos: render.calls, triangulos: render.triangles, texturas: memory.textures, ms: Math.round(times.sort((a, b) => a - b)[veces >> 1]) };
+};
+Object.assign(window, { escena, coste });

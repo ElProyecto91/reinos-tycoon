@@ -49,6 +49,18 @@ export class Terrain {
     return h;
   }
 
+  /** Altura del suelo tal como se dibuja: la malla de 4 m, cuyos vértices hay que calcular de todos modos. */
+  surface(x: number, z: number): number {
+    const i = Math.floor(x / NEAR_CELL);
+    const j = Math.floor(z / NEAR_CELL);
+    const u = x / NEAR_CELL - i;
+    const v = z / NEAR_CELL - j;
+    const at = (a: number, b: number) => this.height((i + a) * NEAR_CELL, (j + b) * NEAR_CELL);
+    const [b, c] = [at(1, 0), at(0, 1)];
+    if (u + v <= 1) return at(0, 0) * (1 - u - v) + b * u + c * v;
+    return at(1, 1) * (u + v - 1) + b * (1 - v) + c * (1 - u);
+  }
+
   private compute(x: number, z: number): number {
     const samples = this.track.samples;
     let lower = -Infinity;

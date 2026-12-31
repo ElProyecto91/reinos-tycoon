@@ -28,7 +28,7 @@ import { environmentMap } from '../world/sky';
 import { loadPlants } from '../world/billboard';
 import { crowdFocus } from '../world/crowd';
 import { plantsIn } from '../world/vegetation';
-import { buildStageScene, loadStageAssets, type StageAssets, type StageScene } from '../world/stageScene';
+import { buildStageScene, dressStage, loadStageAssets, type Scenery, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
 import { Headlights } from '../vehicles/headlights';
 import { DAMAGE, fromPercent, PART_NAMES, STAGE_NAMES, wearStage, toPercent, type RetireCause, type Wear } from '../vehicles/damage';
@@ -96,6 +96,7 @@ export class Game {
   private rain: Rain | null = null;
   private effects!: Effects;
   private assets!: StageAssets;
+  private scenery!: Scenery;
   private clock = 0;
   private motes: Motes | null = null;
   private passing!: Passing;
@@ -147,7 +148,8 @@ export class Game {
     await new Promise((done) => setTimeout(done, 30));
     if (this.disposed) return;
     this.data = cachedStage(def.id) ?? buildStageData(def, files);
-    assets.plants = await loadPlants(plantsIn(this.data.props), this.quality);
+    this.scenery = dressStage(this.data);
+    assets.plants = await loadPlants(plantsIn(this.scenery.plants), this.quality);
     if (this.disposed) return;
     this.passing = new Passing(this.data);
     this.spectators = this.data.props.filter((p) => p.kind === 'persona');
@@ -285,7 +287,7 @@ export class Game {
 
   private buildScene() {
     const s = this.settings;
-    this.stage = buildStageScene(this.data, this.assets, this.quality, s.condition, s.hour);
+    this.stage = buildStageScene(this.data, this.scenery, this.assets, this.quality, s.condition, s.hour);
     const atm = this.stage.atmosphere;
     this.renderer.gl.toneMappingExposure = atm.exposure;
     this.scene.add(this.stage.group, this.chase.camera);

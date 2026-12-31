@@ -9,7 +9,7 @@ De cada planta salen 8 fotos ortográficas alrededor del tronco, guardadas en SA
   n  relieve: normales en el espacio de la cámara, para que el sol del juego la ilumine
 Después, laminas.py las junta en los archivos que carga el juego.
 """
-import json, math, random, re, sys, time
+import json, math, os, random, re, sys, time
 from pathlib import Path
 import bpy
 import numpy as np
@@ -105,7 +105,7 @@ def shoot(name, spec):
     sc.render.film_transparent = True
     c.pixel_filter_type = 'BLACKMAN_HARRIS'
     sc.render.threads_mode = 'FIXED'
-    sc.render.threads = 4
+    sc.render.threads = int(os.environ.get("HILOS", 4))
     sc.render.use_persistent_data = True
     sc.render.resolution_x, sc.render.resolution_y = w, hh
     sc.view_settings.view_transform = 'Raw'

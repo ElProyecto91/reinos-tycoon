@@ -7,10 +7,10 @@ import { SHOULDER } from '../stages/track';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import type { Library } from './materials';
 import { textBanner, texture } from './textures';
+import type { Flora } from '../stages/flora';
+import type { IslandLook } from './island';
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
-
-const WALLS = ['#f4efe2', '#efd9ac', '#e2a585', '#f7f5ee', '#d9c3a5', '#c9d8d2', '#f2e3c3', '#cf8f74'];
 
 class Mesher {
   private readonly pos: number[] = [];
@@ -37,14 +37,15 @@ class Mesher {
 }
 
 /** Módulos modelados en Blender (tools/blender/fachadas.py): solo la pared toma el color de cada casa. */
-function facadeMaterial(lib: Library, night: boolean) {
+function facadeMaterial(lib: Library, joinery: string, night: boolean) {
   const mat = new THREE.MeshStandardMaterial({ map: lib.tex.fachada, vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.reliefMap = { value: lib.tex.fachada_n };
+    shader.uniforms.joinery = { value: new THREE.Color(joinery) };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D reliefMap;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D reliefMap; uniform vec3 joinery;')
       .replace('#include <color_fragment>', `vec3 relief = texture2D(reliefMap, vMapUv).rgb;
-        diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, relief.b);`)
+        diffuseColor.rgb *= mix(joinery, vColor.rgb, relief.b);`)
       .replace('#include <normal_fragment_maps>', `{
         // Las paredes son verticales: el eje horizontal del módulo sale de la propia normal.
         vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -78,11 +79,11 @@ function facadeMaterial(lib: Library, night: boolean) {
 }
 
 /** Casas sobre las huellas reales: azotea con pretil o tejado canario a dos aguas. */
-function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
+function addHouse(h: House, look: IslandLook, walls: Mesher, tiles: Mesher, flat: Mesher) {
   const c = Math.cos(h.rot);
   const s = Math.sin(h.rot);
   const at = (a: number, y: number, b: number) => new THREE.Vector3(h.x + c * a + s * b, h.y + y, h.z - s * a + c * b);
-  const color = new THREE.Color(WALLS[h.variant]);
+  const color = new THREE.Color(look.walls[h.variant]);
   const plinth = color.clone().multiplyScalar(0.5).lerp(new THREE.Color('#6b6257'), 0.4);
   const hw = h.w / 2;
   const hd = h.d / 2;
@@ -94,7 +95,7 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
     const u = Math.max(1, Math.round(len / 3)) / 4;
     // El entero no cambia el dibujo (se repite); de noche distingue unas casas de otras.
     const u0 = ((h.variant * 3 + i * 5) % 4) / 4 + ((Math.abs(Math.round(h.x * 7 + h.z * 13)) + i) % 23) * 4;
-    flat.quad([at(a0, -1.2, b0), at(a1, -1.2, b1), at(a1, 0, b1), at(a0, 0, b0)], [[0, 0], [1, 0], [1, 1], [0, 1]], plinth);
+    flat.quad([at(a0, -4, b0), at(a1, -4, b1), at(a1, 0, b1), at(a0, 0, b0)], [[0, 0], [1, 0], [1, 1], [0, 1]], plinth);
     const floors = Math.max(1, Math.round(h.h / 3));
     for (let f = 0; f < floors; f++) {
       const [y0, y1] = [(h.h * f) / floors, (h.h * (f + 1)) / floors];
@@ -104,7 +105,7 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
     }
   }
   const uvs: [number, number][] = [[0, 0], [h.w / 3, 0], [h.w / 3, h.d / 3], [0, h.d / 3]];
-  if (h.variant % 3 === 0 && Math.min(h.w, h.d) > 4) {
+  if (look.tiled && h.variant % (look.tiled + 1) === 0 && Math.min(h.w, h.d) > 4) {
     const rise = Math.min(1.7, h.d * 0.24);
     const o = 0.25;
     const ridge0 = at(-hw, h.h + rise, 0);
@@ -117,7 +118,7 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
       flat.quad([tri[0], tri[1], tri[2], tri[2]], [[0, 0], [1, 0], [0.5, 1], [0.5, 1]], color);
     }
   } else {
-    const roof = color.clone().multiplyScalar(0.55).lerp(new THREE.Color('#8d5a45'), h.variant % 2 ? 0.55 : 0.15);
+    const roof = color.clone().multiplyScalar(0.55).lerp(new THREE.Color(look.tiled ? '#8d5a45' : '#d8d2c4'), h.variant % 2 ? 0.55 : 0.15);
     flat.quad([at(-hw, h.h - 0.02, hd), at(hw, h.h - 0.02, hd), at(hw, h.h - 0.02, -hd), at(-hw, h.h - 0.02, -hd)], uvs, roof);
     for (let i = 0; i < 4; i++) {
       const [a0, b0] = corners[i];
@@ -128,13 +129,13 @@ function addHouse(h: House, walls: Mesher, tiles: Mesher, flat: Mesher) {
 }
 
 /** Pretiles continuos de mampostería: una sola pieza que sigue la curva, con albardilla. */
-function stoneWalls(list: Barrier[]): THREE.BufferGeometry {
+function stoneWalls(list: Barrier[], lift = 0): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
   const T = 2.1; // metros por repetición de la textura
   // Sección: base exterior hundida → coronación → base interior.
-  const section: [number, number][] = [[-0.21, -2.6], [-0.21, 0.62], [-0.27, 0.62], [-0.27, 0.76], [0.27, 0.76], [0.27, 0.62], [0.21, 0.62], [0.21, -2.6]];
+  const section: [number, number][] = ([[-0.21, -2.6], [-0.21, 0.62], [-0.27, 0.62], [-0.27, 0.76], [0.27, 0.76], [0.27, 0.62], [0.21, 0.62], [0.21, -2.6]] as [number, number][]).map(([x, y]) => [x * (1 + lift * 0.6), y > 0 ? y + lift : y]);
   let run = 0;
   let prev: Barrier | null = null;
   const end = (b: Barrier, k: number) => [b.x + Math.sin(b.rot) * b.len * 0.5 * k, b.y - Math.sin(b.pitch) * b.len * 0.5 * k, b.z + Math.cos(b.rot) * b.len * 0.5 * k];
@@ -186,20 +187,71 @@ function stoneWalls(list: Barrier[]): THREE.BufferGeometry {
   return g;
 }
 
-export function buildStructures(data: StageData, lib: Library, quality: Quality, night: boolean, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
+/** Hoyos de La Geria: cráter de picón que sigue el terreno y medio corro de piedra a barlovento (nordeste). */
+function pitMeshes(pits: Prop[], { terrain }: StageData) {
+  const N = 12;
+  const mesh = () => ({ pos: [] as number[], uv: [] as number[], idx: [] as number[] });
+  const [bed, wall] = [mesh(), mesh()];
+  for (const p of pits) {
+    const vertex = (m: typeof bed, a: number, r: number, h: number, u: number, v: number) => {
+      const x = p.x + Math.cos(a) * r;
+      const z = p.z + Math.sin(a) * r;
+      m.pos.push(x, terrain.surface(x, z) + h, z);
+      m.uv.push(u, v);
+      return m.pos.length / 3 - 1;
+    };
+    const middle = vertex(bed, 0, 0, 0.03, p.x / 2.4, p.z / 2.4);
+    const rings = [[1.25, 0.16], [1.75, 0.26], [2.7, -0.2]].map(([r, h]) => Array.from({ length: N }, (_, k) => {
+      const a = (k / N) * Math.PI * 2;
+      return vertex(bed, a, r * p.scale, h, (p.x + Math.cos(a) * r) / 2.4, (p.z + Math.sin(a) * r) / 2.4);
+    }));
+    for (let k = 0; k < N; k++) {
+      const n = (k + 1) % N;
+      bed.idx.push(middle, rings[0][n], rings[0][k]);
+      for (const i of [0, 1]) bed.idx.push(rings[i][k], rings[i][n], rings[i + 1][k], rings[i][n], rings[i + 1][n], rings[i + 1][k]);
+    }
+    const profile: [number, number][] = [[1.55, 0], [1.6, 0.62], [1.92, 0.62], [2, -0.1]];
+    let last: number[] = [];
+    for (let k = 0; k <= 9; k++) {
+      const a = -Math.PI / 4 + (k / 9 - 0.5) * 3.1;
+      let v = 0;
+      const row = profile.flatMap(([r, h], i) => {
+        if (i) v += Math.hypot(r - profile[i - 1][0], h - profile[i - 1][1]);
+        const low = k === 0 || k === 9 ? Math.min(h, 0.2) : h;
+        return [0, 1].map(() => vertex(wall, a, r * p.scale, low, (a * 1.75 + p.x) / 2.1, v / 2.1));
+      });
+      for (let i = 0; last.length && i + 1 < profile.length; i++) {
+        const [a0, b0, a1, b1] = [last[i * 2 + 1], last[i * 2 + 2], row[i * 2 + 1], row[i * 2 + 2]];
+        wall.idx.push(a0, b0, a1, a1, b0, b1);
+      }
+      last = row;
+    }
+  }
+  const build = (m: typeof bed) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2));
+    g.setIndex(m.idx);
+    g.computeVertexNormals();
+    return g;
+  };
+  return { bed: build(bed), walls: build(wall) };
+}
+
+export function buildStructures(data: StageData, lib: Library, look: IslandLook, flora: Flora, quality: Quality, night: boolean, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
   const { track, barriers, houses, props } = data;
   const sectors: Sector[] = [];
   const fixed = new THREE.Group();
 
   // Edificios
-  const wallMat = keep(facadeMaterial(lib, night));
+  const wallMat = keep(facadeMaterial(lib, look.joinery, night));
   const tileMat = keep(new THREE.MeshStandardMaterial({ map: lib.tex.teja, normalMap: lib.tex.teja_n, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
   const flatMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
   for (const items of bySector(houses, 250).values()) {
     const walls = new Mesher();
     const tiles = new Mesher();
     const flat = new Mesher();
-    items.forEach((h) => addHouse(h, walls, tiles, flat));
+    items.forEach((h) => addHouse(h, look, walls, tiles, flat));
     const group = new THREE.Group();
     for (const [mesher, mat] of [[walls, wallMat], [tiles, tileMat], [flat, flatMat]] as const) {
       const geo = mesher.build();
@@ -229,7 +281,7 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
   keep(profile);
   const postGeo = keep(new THREE.BoxGeometry(0.07, 0.78, 0.1).translate(0, 0.36, -0.42));
   const steel = keep(new THREE.MeshStandardMaterial({ color: '#aab2b9', metalness: 0.85, roughness: 0.42, side: THREE.DoubleSide }));
-  const stone = keep(new THREE.MeshStandardMaterial({ map: lib.tex.muro, normalMap: lib.tex.muro_n, normalScale: new THREE.Vector2(1.4, 1.4), color: '#ffffff', roughness: 0.95 }));
+  const stone = keep(new THREE.MeshStandardMaterial({ map: lib.tex.muro, normalMap: lib.tex.muro_n, normalScale: new THREE.Vector2(1.4, 1.4), color: look.masonry, roughness: 0.95 }));
   stone.color.multiplyScalar(1.7);
   const barrierOpts = { scale: (b: Barrier): [number, number, number] => [1, 1, b.len], rot: (b: Barrier): [number, number] => [b.rot, b.pitch] };
   for (const items of bySector(barriers, 200).values()) {
@@ -246,6 +298,30 @@ export function buildStructures(data: StageData, lib: Library, quality: Quality,
       group.add(m);
     }
     sectors.push({ near: group, ...centre(items), reach: 0.8 });
+  }
+
+  // Bancales de piedra seca
+  const dry = keep(stone.clone());
+  dry.color.set(look.masonry).lerp(new THREE.Color('#ffffff'), 0.35).multiplyScalar(2.6);
+  for (const items of bySector(flora.terraces, 160).values()) {
+    // Cada muro va seguido: se ordena por altura en la ladera y luego por recorrido, tal como se generó.
+    const m = new THREE.Mesh(keep(stoneWalls(items, 0.45)), dry);
+    m.castShadow = m.receiveShadow = quality.shadows;
+    sectors.push({ near: m, ...centre(items), reach: 0.8 });
+  }
+  if (flora.pits.length) {
+    const cinder = keep(new THREE.MeshStandardMaterial({ map: lib.tex.tierra, color: '#5a5350', roughness: 1 }));
+    for (const items of bySector(flora.pits, 110).values()) {
+      const { bed, walls } = pitMeshes(items, data);
+      const group = new THREE.Group();
+      for (const [geo, mat] of [[bed, cinder], [walls, stone]] as const) {
+        const m = new THREE.Mesh(keep(geo), mat);
+        m.receiveShadow = quality.shadows;
+        m.castShadow = quality.shadows && mat === stone;
+        group.add(m);
+      }
+      sectors.push({ near: group, ...centre(items), reach: 0.7 });
+    }
   }
 
   // Señales y postes

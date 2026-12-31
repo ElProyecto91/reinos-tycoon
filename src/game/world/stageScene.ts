@@ -3,6 +3,7 @@ import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
 import type { Condition } from '../physics/surfaces';
 import { fetchBuffer, stageUrl } from '../stages/files';
+import { SAMPLE_SPACING } from '../stages/track';
 import type { StageMeta } from '../stages/types';
 import { buildCliffs } from './cliffs';
 import { buildAds } from './ads';
@@ -14,7 +15,10 @@ import { atmosphere, buildBackdrop, type Atmosphere, type Backdrop } from './sky
 import type { Hour } from './hours';
 import { buildStructures } from './structures';
 import { windTime, type Plants } from './billboard';
-import { buildVegetation } from './vegetation';
+import { buildVegetation, native } from './vegetation';
+import { buildFlora, type Flora } from '../stages/flora';
+import { Climate, islandLook, type IslandLook } from './island';
+import type { Prop } from '../stages/scenery';
 
 export interface StageAssets {
   satellite: THREE.Texture;
@@ -41,10 +45,28 @@ export async function loadStageAssets(id: string, fondo: StageMeta['fondo'], con
     image(stageUrl('islas', `${fondo.isla}.jpg`)),
     fetchBuffer(stageUrl('islas', `${fondo.isla}.bin`)),
     fondo.lejos ? fetchBuffer(stageUrl('islas', `${fondo.lejos}.bin`)) : null,
-    loadLibrary(atmosphere(condition, hour).sky.image, quality.name === 'bajo' ? 4 : 8),
+    loadLibrary(atmosphere(condition, hour, fondo.isla).sky.image, quality.name === 'bajo' ? 4 : 8),
     loadPeople(quality),
   ]);
   return { satellite, islandTexture, isla: new Int16Array(isla), lejos: lejos && new Int16Array(lejos), lib, plants: {}, people };
+}
+
+/** Lo propio de la isla para un tramo ya generado. */
+export interface Scenery {
+  look: IslandLook;
+  climate: Climate;
+  flora: Flora;
+  /** Todo lo que se dibuja como planta o peñasco. */
+  plants: Prop[];
+}
+
+export function dressStage(data: StageData): Scenery {
+  const { isla } = data.track.files.meta.fondo;
+  const climate = new Climate(data.track);
+  const flora = buildFlora(data.track, data.terrain, data.houses, climate.humid);
+  const last = climate.humid.length - 1;
+  const plants = [...native(data.props, isla, (s) => climate.humid[Math.min(last, Math.round(s / SAMPLE_SPACING))]), ...flora.plants];
+  return { look: islandLook(isla), climate, flora, plants };
 }
 
 export interface StageScene {
@@ -56,20 +78,23 @@ export interface StageScene {
   dispose(): void;
 }
 
-export function buildStageScene(data: StageData, assets: StageAssets, quality: Quality, condition: Condition, hour: Hour): StageScene {
+export function buildStageScene(data: StageData, scenery: Scenery, assets: StageAssets, quality: Quality, condition: Condition, hour: Hour): StageScene {
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [assets.satellite, ...Object.values(assets.lib.tex), ...Object.values(assets.plants).flatMap((p) => [p.colour, p.extra]), ...assets.people.flatMap((p) => [p.near, p.far, p.colour, p.poses])];
   const keep = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
-  const atm = atmosphere(condition, hour);
+  const { look, climate, flora } = scenery;
+  const atm = atmosphere(condition, hour, data.track.files.meta.fondo.isla);
+  const biome = keep(climate.map(data.track));
+  const rock = new THREE.Color(look.rock);
 
-  const ground = groundMaterial(data, assets.satellite, assets.lib, condition, quality.name !== 'bajo', keep);
+  const ground = groundMaterial(data, assets.satellite, biome, look, assets.lib, condition, quality.name !== 'bajo', keep);
   const { satelite: r } = data.track.files.meta;
   const tone = { map: assets.satellite, rect: new THREE.Vector4(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0) };
-  const structures = buildStructures(data, assets.lib, quality, atm.night, keep);
+  const structures = buildStructures(data, assets.lib, look, flora, quality, atm.night, keep);
   const sectors: Sector[] = [
     ...buildGround(data, ground, quality, keep),
-    ...buildRoad(data, assets.lib, quality, condition, keep),
-    ...[...structures.sectors, ...buildAds(data.props, quality, keep), ...buildCrowd(data.props, assets.people, quality, keep), ...buildCliffs(data, assets.lib, tone, quality, keep), ...buildVegetation(data.props, assets.lib, assets.plants, tone, quality, keep)].map((s) => ({ ...s, scenery: true })),
+    ...buildRoad(data, assets.lib, look, climate, quality, condition, keep),
+    ...[...structures.sectors, ...buildAds(data.props, quality, keep), ...buildCrowd(data.props, assets.people, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
   ];
   for (const s of sectors) {
     group.add(s.near);

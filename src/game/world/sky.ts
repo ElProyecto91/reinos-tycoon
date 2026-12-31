@@ -3,8 +3,9 @@ import { rng } from '../../utils/math';
 import type { GridRect, StageFiles } from '../stages/types';
 import type { Condition } from '../physics/surfaces';
 import type { Hour } from './hours';
+import { islandLook } from './island';
 
-export type SkyImage = 'cielo_seco' | 'cielo_mojado' | 'cielo_tarde' | 'cielo_noche';
+export type SkyImage = 'cielo_seco' | 'cielo_cumulos' | 'cielo_alisios' | 'cielo_calima' | 'cielo_mojado' | 'cielo_tarde' | 'cielo_noche';
 
 export interface Atmosphere {
   sunDir: THREE.Vector3;
@@ -24,7 +25,8 @@ export interface Atmosphere {
 }
 
 /** Luz de cada hora con el cielo despejado (seco) o cerrado por los alisios (mojado). */
-export function atmosphere(condition: Condition, hour: Hour = 'dia'): Atmosphere {
+export function atmosphere(condition: Condition, hour: Hour = 'dia', isla = 'gran-canaria'): Atmosphere {
+  const look = islandLook(isla);
   const wet = condition === 'mojado';
   const c = (hex: string) => new THREE.Color(hex);
   // x = este, z = sur.
@@ -34,19 +36,22 @@ export function atmosphere(condition: Condition, hour: Hour = 'dia'): Atmosphere
     const sunDir = dir(-0.86, 0.27, 0.34);
     return wet
       ? { sunDir, sunColor: c('#e0b9a0'), sunIntensity: 0.4, skyIntensity: 0.9, ambient: 0.5, ambientColor: c('#b7b3c6'), fogColor: c('#5f5c69'), fogDensity: 0.0011, exposure: 1.2, sky: { ...cloudy, gain: 0.42, tint: c('#e8d6e6') }, cloud: c('#77737f'), night: false }
-      : { sunDir, sunColor: c('#ff9d52'), sunIntensity: 4.6, skyIntensity: 0.75, ambient: 0.5, ambientColor: c('#b9b4d6'), fogColor: c('#a08a92'), fogDensity: 0.00026, exposure: 1.3, sky: { image: 'cielo_tarde', sunU: 0.62, gain: 0.95, tint: c('#ffffff') }, cloud: c('#e2b9ad'), night: false };
+      : { sunDir, sunColor: c('#ff9d52'), sunIntensity: 4.6, skyIntensity: 0.75, ambient: 0.5, ambientColor: c('#c3bdcb'), fogColor: c('#a08a92'), fogDensity: 0.00026, exposure: 1.3, sky: { image: 'cielo_tarde', sunU: 0.62, gain: 0.95, tint: c('#ffffff') }, cloud: c('#e2b9ad'), night: false };
   }
   if (hour === 'noche') {
     const sunDir = dir(0.5, 0.62, 0.6);
     return wet
       ? { sunDir, sunColor: c('#9fb4d2'), sunIntensity: 0.3, skyIntensity: 0.9, ambient: 0.3, ambientColor: c('#8ea2c4'), fogColor: c('#0c1016'), fogDensity: 0.003, exposure: 1.35, sky: { ...cloudy, gain: 0.11, tint: c('#8fa4c8') }, cloud: c('#10141a'), night: true }
-      : { sunDir, sunColor: c('#a9c1ea'), sunIntensity: 0.42, skyIntensity: 0.9, ambient: 0.13, ambientColor: c('#7f9ac8'), fogColor: c('#101a2a'), fogDensity: 0.0003, exposure: 1.35, sky: { image: 'cielo_noche', sunU: 0.5985, gain: 0.15, tint: c('#ffffff') }, cloud: c('#2a3446'), night: true };
+      : { sunDir, sunColor: c('#a9c1ea'), sunIntensity: 0.85, skyIntensity: 1.1, ambient: 0.26, ambientColor: c('#7f9ac8'), fogColor: c('#101a2a'), fogDensity: 0.0003, exposure: 1.35, sky: { image: 'cielo_noche', sunU: 0.5985, gain: 0.15, tint: c('#ffffff') }, cloud: c('#2a3446'), night: true };
   }
   // Sol bajo-medio del este-sureste.
   const sunDir = dir(0.66, 0.6, 0.45);
   return wet
     ? { sunDir, sunColor: c('#d8dde2'), sunIntensity: 0.7, skyIntensity: 1.25, ambient: 1.25, ambientColor: c('#c9d3dd'), fogColor: c('#8e979d'), fogDensity: 0.0009, exposure: 1.15, sky: { ...cloudy, gain: 0.85, tint: c('#ffffff') }, cloud: c('#b9c0c7'), night: false }
-    : { sunDir, sunColor: c('#ffe2bd'), sunIntensity: 5.6, skyIntensity: 0.72, ambient: 0.72, ambientColor: c('#cfd9e4'), fogColor: c('#a3b8cc'), fogDensity: 0.00019, exposure: 1.32, sky: { image: 'cielo_seco', sunU: 0.6016, gain: 1.15, tint: c('#ffffff') }, cloud: c('#f2f4f7'), night: false };
+    : {
+      sunDir, sunColor: c(look.sun), sunIntensity: look.sunIntensity, skyIntensity: 0.72, ambient: 0.72, ambientColor: c('#cfd9e4'), fogColor: c(look.haze), fogDensity: look.hazeDensity, exposure: 1.32,
+      sky: { image: look.sky.image, sunU: look.sky.sunU, gain: look.sky.gain, tint: c(look.sky.tint) }, cloud: c('#f2f4f7'), night: false,
+    };
 }
 
 /** Cielo fotográfico: panorama equirectangular desde el cenit hasta justo bajo el horizonte. */
