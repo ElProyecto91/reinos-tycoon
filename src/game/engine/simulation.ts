@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { CarSpec } from '../../data/cars';
 import { surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
 import { Recorder, REPLAY_EVERY } from '../replay/recorder';
-import { SHOULDER } from '../stages/track';
+import { archHalf, SHOULDER } from '../stages/track';
 import { Damage, hitPoint, type Hit, type Part, type RetireCause, type RetireRule, type Wear } from '../vehicles/damage';
 import { NO_INPUT, rotate, Vehicle, type DriveInput } from '../vehicles/vehicleSim';
 import { PENALTY_CUT, PENALTY_RECOVER, RaceSession, STEP } from './session';
@@ -45,6 +45,7 @@ export class Simulation {
   private queue!: RAPIER.EventQueue;
   private obstacles!: Obstacles;
   private safeIndex = 0;
+  private beforeFinish = 0;
   private troubleTime = 0;
   private farTime = 0;
   private wedgedTime = 0;
@@ -80,6 +81,7 @@ export class Simulation {
     );
     const start = track.at(track.startS - 3);
     this.trackIndex = this.safeIndex = start.i;
+    this.beforeFinish = track.at(track.finishS - 30).i;
     this.vehicle.place(start.x, start.y, start.z, start.h);
     this.prevPos = { ...this.vehicle.body.translation() };
     this.recorder = new Recorder();
@@ -182,7 +184,7 @@ export class Simulation {
     this.prevPos = { x: pos.x, y: pos.y, z: pos.z };
 
     const splits = this.session.splits.length;
-    this.session.step(q.s);
+    this.session.step(q.s, Math.abs(q.offset) < archHalf(sample));
     if (before === 'countdown' && this.session.phase === 'running') this.events.push({ type: 'go' });
     if (this.session.splits.length > splits) this.events.push({ type: 'split', index: splits, time: this.session.splits[splits] });
     if (before === 'running' && this.session.phase === 'finished' && !this.session.retired) this.events.push({ type: 'finish' });
@@ -205,7 +207,8 @@ export class Simulation {
 
     if (Math.abs(q.offset) <= half && upY > 0.85 && this.tick % 30 === 0) {
       // Punto seguro: unos metros antes para recuperar con margen.
-      this.safeIndex = Math.max(this.safeIndex, q.index - 4);
+      // Nunca más allá de la meta: quien la pasa por fuera del arco vuelve a salir delante de él.
+      this.safeIndex = Math.max(this.safeIndex, Math.min(q.index - 4, this.beforeFinish));
     }
 
     // Se puede volver conduciendo: solo se rescata al que ha volcado, ha caído lejos, se aleja del tramo

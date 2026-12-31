@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
 import type { Barrier, House, Prop } from '../stages/scenery';
-import { SHOULDER } from '../stages/track';
+import { archHalf } from '../stages/track';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import type { Library } from './materials';
 import { textBanner, texture } from './textures';
@@ -394,7 +394,7 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
   const arch = (s: number, label: string, color: string) => {
     const p = track.at(s);
     const g = new THREE.Group();
-    const half = p.width / 2 + SHOULDER + 0.7;
+    const half = archHalf(p);
     const tube = keep(new THREE.MeshStandardMaterial({ color: '#b9bfc6', metalness: 0.8, roughness: 0.35 }));
     const upright = keep(new THREE.CylinderGeometry(0.09, 0.09, 5.4, 8).translate(0, 2.7, 0));
     for (const x of [-half, half]) {

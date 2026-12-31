@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { driveRibbons } from '../stages/road';
 import { buildBarriers, buildHouses, buildProps, type Barrier, type House, type Prop } from '../stages/scenery';
 import { Terrain } from '../stages/terrain';
-import { Track } from '../stages/track';
+import { archHalf, Track } from '../stages/track';
 import type { StageDef, StageFiles } from '../stages/types';
 import { OBSTACLE } from '../vehicles/vehicleSim';
 
@@ -107,6 +107,15 @@ function obstacleCells(data: StageData): Map<string, RAPIER.ColliderDesc[]> {
     if (p.kind === 'pino' || p.kind === 'laurel' || p.kind === 'palmera' || p.kind === 'poste') {
       put(p.x, p.z, 0, () => RAPIER.ColliderDesc.cylinder(2, 0.24 * p.scale).setTranslation(p.x, p.y + 2, p.z));
     } else if (p.kind === 'roca') put(p.x, p.z, 0, () => RAPIER.ColliderDesc.ball(0.8 * p.scale).setTranslation(p.x, p.y + 0.2, p.z));
+  }
+  // Los postes de los arcos: quien se los lleva por delante, choca.
+  for (const s of [data.track.startS, data.track.finishS]) {
+    const p = data.track.at(s);
+    for (const side of [-1, 1]) {
+      const x = p.x + Math.cos(p.h) * side * archHalf(p);
+      const z = p.z - Math.sin(p.h) * side * archHalf(p);
+      put(x, z, 0, () => RAPIER.ColliderDesc.cylinder(2.5, 0.3).setTranslation(x, p.y + 2.2, z));
+    }
   }
   return cells;
 }

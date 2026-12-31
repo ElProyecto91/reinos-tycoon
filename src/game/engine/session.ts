@@ -82,8 +82,13 @@ export class RaceSession {
     return { driveTime: this.driveTime, penalties: [...this.penalties], total: this.driveTime + this.penaltyTime, splits, telemetry: { ...this.telemetry } };
   }
 
-  /** Avanza un paso. `s` es la posición actual del coche en el tramo. */
-  step(s: number) {
+  /** Ha pasado de la meta por fuera del arco: el tiempo sigue corriendo hasta que vuelva y lo cruce. */
+  get missedFinish() {
+    return this.phase === 'running' && this.s >= this.track.finishS;
+  }
+
+  /** Avanza un paso. `s` es la posición actual del coche en el tramo; `inside`, si va entre los postes del arco. */
+  step(s: number, inside = true) {
     if (this.phase === 'countdown') {
       this.countdown -= STEP;
       this.s = s;
@@ -95,10 +100,11 @@ export class RaceSession {
     }
     if (this.phase !== 'running') return;
     this.ticks++;
+    const crossing = this.s < this.track.finishS && s >= this.track.finishS;
     this.s = s;
     const next = this.checkpoints[this.splits.length];
     if (next !== undefined && s >= next) this.splits.push(this.driveTime);
-    if (s >= this.track.finishS && this.splits.length === this.checkpoints.length) {
+    if (crossing && inside && this.splits.length === this.checkpoints.length) {
       this.phase = 'finished';
       this.result = this.summary([...this.splits, this.driveTime]);
     }

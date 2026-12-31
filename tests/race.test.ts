@@ -7,7 +7,7 @@ import { Simulation } from '../src/game/engine/simulation';
 import { buildStageData, initPhysics } from '../src/game/engine/world';
 import { readStage } from './stage-files';
 import { decodeReplay, Recorder } from '../src/game/replay/recorder';
-import { Track } from '../src/game/stages/track';
+import { archHalf, Track } from '../src/game/stages/track';
 import { validateResult } from '../src/systems/anti-cheat/validate';
 import { recordAttempt } from '../src/systems/persistence/record';
 import { GameStorage, memoryStore, type KeyValue } from '../src/systems/persistence/storage';
@@ -173,6 +173,35 @@ describe('simulación en el tramo real', () => {
     expect(sim.session.phase).toBe('countdown');
     expect(sim.session.telemetry.resets).toBe(1);
     expect(sim.session.penaltyTime).toBe(0);
+  });
+
+  it('la meta solo vale pasando por el arco', () => {
+    // En Maspalomas la meta no tiene quitamiedos: se puede pasar por fuera.
+    const sim = new Simulation({ data: buildStageData(getStage('maspalomas'), readStage('maspalomas')), car, condition: 'seco', tyre: 'asfalto', automatic: true });
+    const t = sim.config.data.track;
+    /** Pone el coche `behind` metros antes de la meta, apartado del eje, y lo lleva recto hacia ella. */
+    const cross = (side: number, seconds: number) => {
+      const p = t.at(t.finishS - 6);
+      const goal = t.at(t.finishS);
+      sim.vehicle.place(p.x + Math.cos(goal.h) * side, p.y + 0.3, p.z - Math.sin(goal.h) * side, goal.h);
+      sim.trackIndex = p.i;
+      sim.vehicle.body.setLinvel({ x: Math.sin(goal.h) * 14, y: 0, z: Math.cos(goal.h) * 14 }, true);
+      for (let i = 0; i < seconds / STEP && sim.session.phase === 'running'; i++) sim.step();
+    };
+    run(sim, 4);
+    sim.session.splits.push(...sim.session.checkpoints.slice(sim.session.splits.length).map(() => 1));
+    const edge = archHalf(t.at(t.finishS));
+    cross(edge + 1.6, 0.7);
+    expect(sim.session.phase).toBe('running');
+    expect(sim.session.missedFinish).toBe(true);
+    // Volver a la pista deja el coche delante del arco, no detrás.
+    sim.recover();
+    sim.step();
+    expect(sim.session.missedFinish).toBe(false);
+    expect(sim.session.s).toBeLessThan(t.finishS);
+    cross(edge - 2, 0.7);
+    expect(sim.session.phase).toBe('finished');
+    sim.dispose();
   });
 
   it('salirse del tramo recupera el coche automáticamente', () => {

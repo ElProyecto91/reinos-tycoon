@@ -4,6 +4,8 @@ import type { SideType, StageFiles, TrackSample, Zone } from './types';
 
 export const SAMPLE_SPACING = 2;
 export const SHOULDER = 0.9;
+/** Del eje de la carretera a cada poste de los arcos de salida y meta (m). */
+export const archHalf = (p: { width: number }) => p.width / 2 + SHOULDER + 0.7;
 
 export interface Corner {
   /** Distancia donde empieza y termina el giro. */
