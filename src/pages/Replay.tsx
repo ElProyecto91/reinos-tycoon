@@ -12,6 +12,7 @@ import { safeLook } from '../systems/online/ghosts';
 import { leagueReplay } from '../systems/online/league';
 import { useOnline } from '../systems/online/session';
 import { formatTime } from '../utils/math';
+import { tr } from '../i18n';
 
 interface Film { title: string; kicker?: string; options: GameOptions; missing: string[] }
 
@@ -32,7 +33,7 @@ async function together(day: string): Promise<Film> {
   const first = field.find((r) => r.id === useOnline.getState().userId) ?? field[0];
   if (!first) throw { message: 'sin_repeticiones' };
   return {
-    title: getStage(d.sprint_id).name, kicker: `Jornada ${d.n} · ${d.closed ? 'todos a la vez' : 'provisional'}`, missing,
+    title: getStage(d.sprint_id).name, kicker: tr`Jornada ${d.n} · ${d.closed ? tr`todos a la vez` : tr`provisional`}`, missing,
     options: { stageId: d.sprint_id, replay: { ...first, condition: d.condition, hour: d.hour, field, follow: first.id } },
   };
 }
@@ -42,7 +43,7 @@ export default function Replay({ attempt, day }: { attempt?: string; day?: strin
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
   const [film, setFilm] = useState<Film | null>(null);
-  const [error, setError] = useState(() => (hasWebGL() ? '' : 'Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.'));
+  const [error, setError] = useState(() => (hasWebGL() ? '' : tr`Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.`));
   const loading = useHud((h) => !h.replay);
   useEffect(() => {
     if (!hasWebGL()) return;
@@ -68,15 +69,15 @@ export default function Replay({ attempt, day }: { attempt?: string; day?: strin
     return (
       <div className="carbon-bg flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
         <p className="max-w-sm">{error}</p>
-        <Button onClick={back}>Volver</Button>
+        <Button onClick={back}>{tr`Volver`}</Button>
       </div>
     );
   }
   return (
     <div className="no-select relative h-full overflow-hidden bg-black">
       <canvas ref={canvas} className="block h-full w-full" />
-      {loading && <div className="carbon-bg race-title absolute inset-0 flex items-center justify-center text-4xl">Cargando repetición…</div>}
-      <ReplayBar title={film?.title ?? ''} kicker={film?.kicker} control={control} onExit={back} exit="Volver">
+      {loading && <div className="carbon-bg race-title absolute inset-0 flex items-center justify-center text-4xl">{tr`Cargando repetición…`}</div>}
+      <ReplayBar title={film?.title ?? ''} kicker={film?.kicker} control={control} onExit={back} exit={tr`Volver`}>
         {day && <FieldBoard control={control} missing={film?.missing ?? []} />}
       </ReplayBar>
     </div>

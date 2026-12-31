@@ -1,4 +1,5 @@
 import { PARTS, PART_NAMES, STAGE_NAMES, VITAL, wearStage, type Part, type Wear } from '../game/vehicles/damage';
+import { tr } from '../i18n';
 
 const COLORS = ['#4ade80', '#d9e04a', '#ffb400', '#ff6a1f', '#ff2a1f'];
 export const wearColor = (v: number) => COLORS[wearStage(v)];
@@ -19,7 +20,7 @@ const DRAW: Record<Part, React.ReactNode> = {
 
 /** Coche visto desde arriba, con cada parte en el color de su estado. Al empeorar una, destella. */
 export function CarWear({ wear, className = '' }: { wear: Wear; className?: string }) {
-  const text = PARTS.map((p) => `${PART_NAMES[p]} ${STAGE_NAMES[wearStage(wear[p])]}`).join(', ');
+  const text = PARTS.map((p) => `${tr(PART_NAMES[p])} ${tr(STAGE_NAMES[wearStage(wear[p])])}`).join(', ');
   return (
     <svg viewBox="0 0 64 124" className={className} role="img" aria-label={text}>
       <path d="M19 7Q32 2 45 7Q52 10 53.500 22L54.500 40L53.500 58L54.500 88L53.500 106Q52 114 44 116Q32 119 20 116Q12 114 10.500 106L9.500 88L10.500 58L9.500 40L10.500 22Q12 10 19 7Z" fill="rgb(11 16 22 / 0.78)" />
@@ -46,7 +47,7 @@ export function LiveWear({ wear, limit }: { wear: Wear; limit?: number }) {
       <CarWear wear={wear} className="h-28 sm:h-36" />
       {wearStage(wear[worst]) > 0 && (
         <div className={`race-label mt-1 w-full bg-black/65 px-1 py-0.5 text-center text-[11px] leading-tight ${danger ? 'animate-pulse' : ''}`} style={{ color: wearColor(wear[worst]) }}>
-          {PART_NAMES[worst]}<span className="tabnum block text-sm">{pct} %{limit ? <span className="text-white/60"> / {limit}</span> : null}</span>
+          {tr(PART_NAMES[worst])}<span className="tabnum block text-sm">{pct} %{limit ? <span className="text-white/60"> / {limit}</span> : null}</span>
         </div>
       )}
     </div>
@@ -59,7 +60,7 @@ export function WearList({ wear, children }: { wear: Wear; children?: (p: Part) 
     <ul className="grid gap-1.5">
       {PARTS.map((p) => (
         <li key={p} className="race-label flex items-center gap-3 text-sm">
-          <span className="w-36">{PART_NAMES[p]}</span>
+          <span className="w-36">{tr(PART_NAMES[p])}</span>
           <span className="h-2 min-w-12 flex-1 -skew-x-12 bg-white/10"><span className="block h-full" style={{ width: `${Math.round(wear[p] * 100)}%`, background: wearColor(wear[p]) }} /></span>
           <span className="tabnum w-10 text-right">{Math.round(wear[p] * 100)} %</span>
           {children?.(p)}

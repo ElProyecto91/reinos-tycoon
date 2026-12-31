@@ -9,6 +9,7 @@ import { createLeague, madridHour, madridToday, newLeague, type Severity } from 
 import { enter, refreshIdentity, useOnline } from '../../systems/online/session';
 import { usePilotName } from './Access';
 import { Field, Problem, SEEN, useAction } from './kit';
+import { tr, trOptions } from '../../i18n';
 
 const REPAIRS: [Severity, string, number][] = [['leve', 'Leve (hasta 30 %)', 5], ['moderado', 'Moderado (31-50 %)', 15], ['importante', 'Importante (51-62 %)', 30], ['grave', 'Grave (63-75 %)', 45], ['critico', 'Crítico (más de 75 %)', 60]];
 
@@ -50,7 +51,7 @@ export default function NewLeague() {
 
   const save = () => {
     const lists = [numbers(prizes), numbers(points)];
-    if (lists.some((l) => !l.length || l.length > 50 || l.some((v) => !Number.isInteger(v) || v < 0 || v > 100000))) return setProblem('Premios y puntos deben ser números enteros separados por comas.');
+    if (lists.some((l) => !l.length || l.length > 50 || l.some((v) => !Number.isInteger(v) || v < 0 || v > 100000))) return setProblem(tr`Premios y puntos deben ser números enteros separados por comas.`);
     setProblem('');
     const rules = { garage, damage, retire: damage === 'no' ? 'no' as const : retire, wet, max_levels: cap, prizes: lists[0], bonus, points: lists[1], repair };
     let id = '';
@@ -63,45 +64,45 @@ export default function NewLeague() {
 
   const soon = [today, plusDays(today, 1)];
   return (
-    <Screen title="Nueva liga" kicker="Después, el enlace para invitar" back="sala">
+    <Screen title={tr`Nueva liga`} kicker={tr`Después, el enlace para invitar`} back="sala">
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Panel className="mb-4 max-w-2xl">
-          {!inside && <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={pilot} onChange={(e) => setPilot(e.target.value)} hint={SEEN} />}
-          <Field label="Nombre de la liga" required minLength={3} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-          {rooms.length > 0 && <Choice label="Con quién" value={group} options={[...rooms.map((g) => [g.id, g.name] as [string, string]), ['', 'Gente nueva']]} onChange={setGroup} />}
-          <Choice label="Duración" value={days} options={[[7, '7 días'], [14, '14 días'], [21, '21 días'], [30, '30 días']]} onChange={setDays} />
-          <Choice label="Empieza" value={soon.includes(start) ? start : ''} options={[[soon[0], 'Hoy'], [soon[1], 'Mañana'], ['', 'Otro día']]} onChange={(v) => setStart(v || plusDays(today, 2))} />
-          {!soon.includes(start) && <Field label="Primer día" type="date" required min={today} value={start} onChange={(e) => setStart(e.target.value)} />}
+          {!inside && <Field label={tr`Tu nombre de piloto`} required maxLength={20} autoComplete="nickname" value={pilot} onChange={(e) => setPilot(e.target.value)} hint={tr(SEEN)} />}
+          <Field label={tr`Nombre de la liga`} required minLength={3} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          {rooms.length > 0 && <Choice label={tr`Con quién`} value={group} options={[...rooms.map((g) => [g.id, g.name] as [string, string]), ['', tr`Gente nueva`]]} onChange={setGroup} />}
+          <Choice label={tr`Duración`} value={days} options={[[7, tr`7 días`], [14, tr`14 días`], [21, tr`21 días`], [30, tr`30 días`]]} onChange={setDays} />
+          <Choice label={tr`Empieza`} value={soon.includes(start) ? start : ''} options={[[soon[0], tr`Hoy`], [soon[1], tr`Mañana`], ['', tr`Otro día`]]} onChange={(v) => setStart(v || plusDays(today, 2))} />
+          {!soon.includes(start) && <Field label={tr`Primer día`} type="date" required min={today} value={start} onChange={(e) => setStart(e.target.value)} />}
           {damage !== 'no' && (
             <>
-              <Choice label="Si el coche se rompe" value={retire} options={RETIRE_OPTIONS} onChange={setRetire} />
-              <p className="-mt-2 mb-3 text-xs text-white/50">{RETIRE_HELP[retire]}</p>
+              <Choice label={tr`Si el coche se rompe`} value={retire} options={trOptions(RETIRE_OPTIONS)} onChange={setRetire} />
+              <p className="-mt-2 mb-3 text-xs text-white/50">{tr(RETIRE_HELP[retire])}</p>
             </>
           )}
           <Problem text={problem || error} />
           <div className="mt-4 flex flex-wrap items-center gap-4">
-            <Button type="submit" disabled={busy}>{busy ? 'Creando…' : 'Crear liga'}</Button>
-            <button type="button" aria-expanded={more} className="text-sm underline" onClick={() => setMore(!more)}>{more ? 'Ocultar las demás reglas' : 'Cambiar más reglas'}</button>
+            <Button type="submit" disabled={busy}>{busy ? tr`Creando…` : tr`Crear liga`}</Button>
+            <button type="button" aria-expanded={more} className="text-sm underline" onClick={() => setMore(!more)}>{more ? tr`Ocultar las demás reglas` : tr`Cambiar más reglas`}</button>
           </div>
-          <p className="mt-3 text-xs text-white/50">{garage === 1 ? 'Un coche' : `${garage} coches`} por piloto, tres intentos al día y un tramo distinto en cada jornada, de medianoche a medianoche de Madrid (en Canarias, de 23:00 a 23:00). Una vez creada, las reglas no se cambian.</p>
+          <p className="mt-3 text-xs text-white/50">{tr`${garage === 1 ? tr`Un coche` : tr`${garage} coches`} por piloto, tres intentos al día y un tramo distinto en cada jornada, de medianoche a medianoche de Madrid (en Canarias, de 23:00 a 23:00). Una vez creada, las reglas no se cambian.`}</p>
         </Panel>
         {more && (
           <div className="grid items-start gap-4 md:grid-cols-2">
             <Panel>
-              <Choice label="Coches por piloto" value={garage} options={[1, 2, 3].map((n) => [n, String(n)] as [number, string])} onChange={setGarage} />
-              <p className="-mt-2 mb-3 text-xs text-white/50">Con dos o más, se puede correr con uno mientras el otro está en el taller. Hay {CARS.length} coches.</p>
-              <Choice label="Daños" value={damage} options={DAMAGE_OPTIONS} onChange={setDamage} />
-              <Choice label="Días de lluvia" value={wet} options={[[0, 'Ninguno'], [25, 'Uno de cada cuatro'], [50, 'La mitad']]} onChange={setWet} />
-              <Choice label="Tope de mejoras por coche" value={cap} options={[[0, 'Sin mejoras'], [6, '6 niveles'], [10, '10 niveles'], [16, '16 niveles']]} onChange={setCap} />
-              <p className="-mt-2 text-xs text-white/50">Se abre poco a poco: dos niveles al empezar y uno más cada dos jornadas, igual para todos. Los tramos se sortean entre {SPRINTS.length}, sin repetir.</p>
+              <Choice label={tr`Coches por piloto`} value={garage} options={[1, 2, 3].map((n) => [n, String(n)] as [number, string])} onChange={setGarage} />
+              <p className="-mt-2 mb-3 text-xs text-white/50">{tr`Con dos o más, se puede correr con uno mientras el otro está en el taller. Hay ${CARS.length} coches.`}</p>
+              <Choice label={tr`Daños`} value={damage} options={trOptions(DAMAGE_OPTIONS)} onChange={setDamage} />
+              <Choice label={tr`Días de lluvia`} value={wet} options={[[0, tr`Ninguno`], [25, tr`Uno de cada cuatro`], [50, tr`La mitad`]]} onChange={setWet} />
+              <Choice label={tr`Tope de mejoras por coche`} value={cap} options={[[0, tr`Sin mejoras`], [6, tr`6 niveles`], [10, tr`10 niveles`], [16, tr`16 niveles`]]} onChange={setCap} />
+              <p className="-mt-2 text-xs text-white/50">{tr`Se abre poco a poco: dos niveles al empezar y uno más cada dos jornadas, igual para todos. Los tramos se sortean entre ${SPRINTS.length}, sin repetir.`}</p>
             </Panel>
             <Panel>
-              <Field label="Créditos por puesto" required value={prizes} onChange={(e) => setPrizes(e.target.value)} hint="Del primero en adelante, cada día. Si hay empate total se suman los premios de los puestos empatados y se reparten a partes iguales." />
-              <Field label="Créditos por completar los tres intentos" type="number" min={0} max={100000} required value={bonus} onChange={(e) => setBonus(Number(e.target.value))} />
-              <Field label="Puntos por puesto" required value={points} onChange={(e) => setPoints(e.target.value)} hint="Para la clasificación general." />
+              <Field label={tr`Créditos por puesto`} required value={prizes} onChange={(e) => setPrizes(e.target.value)} hint={tr`Del primero en adelante, cada día. Si hay empate total se suman los premios de los puestos empatados y se reparten a partes iguales.`} />
+              <Field label={tr`Créditos por completar los tres intentos`} type="number" min={0} max={100000} required value={bonus} onChange={(e) => setBonus(Number(e.target.value))} />
+              <Field label={tr`Puntos por puesto`} required value={points} onChange={(e) => setPoints(e.target.value)} hint={tr`Para la clasificación general.`} />
               <fieldset className="grid grid-cols-2 gap-x-3">
-                <legend className="race-label mb-1 text-sm text-white/60">Minutos de taller</legend>
-                {REPAIRS.map(([k, text]) => <Field key={k} label={text} type="number" min={1} max={1440} required value={repair[k]} onChange={(e) => setRepair((r) => ({ ...r, [k]: Number(e.target.value) }))} />)}
+                <legend className="race-label mb-1 text-sm text-white/60">{tr`Minutos de taller`}</legend>
+                {REPAIRS.map(([k, text]) => <Field key={k} label={tr(text)} type="number" min={1} max={1440} required value={repair[k]} onChange={(e) => setRepair((r) => ({ ...r, [k]: Number(e.target.value) }))} />)}
               </fieldset>
             </Panel>
           </div>

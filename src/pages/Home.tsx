@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { go } from '../app/router';
 import { getCar } from '../data/cars';
-import { crewLook, homeCar, useSettings } from '../stores/settings';
+import { crewLook, DEFAULT_PLAYER, homeCar, useSettings } from '../stores/settings';
 import { useOnline } from '../systems/online/session';
 import { HomeCar } from './HomeCar';
+import { LanguageLink } from '../components/ui';
+import { tr } from '../i18n';
 
 const ITEMS = [
   { to: 'sala', title: 'Ligas', text: 'Crea la tuya e invita con un enlace' },
@@ -35,34 +37,35 @@ export default function Home() {
       <div className="safe pointer-events-none relative flex h-full flex-col overflow-y-auto">
         <div className="home-grid mx-auto w-full max-w-[1500px] flex-1 px-5 py-5 sm:px-10">
           <header className="slide-in">
-            <div className="race-label text-sm text-ambar">Islas Canarias · competición privada</div>
-            <h1 className="race-title home-title">Rally <span className="text-rojo">Canarias</span></h1>
+            <div className="race-label text-sm text-ambar">{tr`Islas Canarias · competición privada`}</div>
+            <h1 className="race-title home-title">{tr`Rally`}{' '}<span className="text-rojo">{tr`Canarias`}</span></h1>
             <div className="grow-in mt-2 h-1.5 w-40 bg-rojo" />
+            <LanguageLink />
           </header>
-          <nav className="stagger pointer-events-auto grid grid-cols-2 gap-2 landscape:grid-cols-1 landscape:gap-1.5" aria-label="Menú principal">
+          <nav className="stagger pointer-events-auto grid grid-cols-2 gap-2 landscape:grid-cols-1 landscape:gap-1.5" aria-label={tr`Menú principal`}>
             <button type="button" onClick={start} className="cut group col-span-full bg-rojo px-6 py-4 text-left transition duration-200 hover:brightness-110">
-              <span className="race-title block text-4xl sm:text-5xl">Correr <span className="inline-block opacity-60 transition-transform duration-200 group-hover:translate-x-2">›</span></span>
-              <span className="text-sm text-white/85">Trece rallies y 61 tramos en las siete islas</span>
+              <span className="race-title block text-4xl sm:text-5xl">{tr`Correr`}{' '}<span className="inline-block opacity-60 transition-transform duration-200 group-hover:translate-x-2">›</span></span>
+              <span className="text-sm text-white/85">{tr`Trece rallies y 61 tramos en las siete islas`}</span>
             </button>
             {ITEMS.map((item) => (
               <button key={item.to} type="button" onClick={() => go(item.to)} className="home-item group px-5 py-2.5 text-left">
-                <span className="race-title block text-2xl">{item.title}</span>
-                <span className="block text-xs text-white/65">{item.text}</span>
+                <span className="race-title block text-2xl">{tr(item.title)}</span>
+                <span className="block text-xs text-white/65">{tr(item.text)}</span>
               </button>
             ))}
             {owner && (
               <button type="button" onClick={() => go('admin')} className="home-item group col-span-full px-5 py-2.5 text-left">
-                <span className="race-title block text-2xl text-ambar">Administración</span>
-                <span className="block text-xs text-white/65">Quién está jugando, pilotos y salas</span>
+                <span className="race-title block text-2xl text-ambar">{tr`Administración`}</span>
+                <span className="block text-xs text-white/65">{tr`Quién está jugando, pilotos y salas`}</span>
               </button>
             )}
           </nav>
-          <button type="button" onClick={() => go('garaje')} className="home-card rise-in pointer-events-auto flex items-stretch text-left" aria-label={`${car.name}, abrir garaje`}>
+          <button type="button" onClick={() => go('garaje')} className="home-card rise-in pointer-events-auto flex items-stretch text-left" aria-label={tr`${car.name}, abrir garaje`}>
             <span className="race-title flex w-16 items-center justify-center bg-ambar text-4xl text-black">{look.number}</span>
             <span className="bg-carbon/80 px-4 py-2 backdrop-blur-sm">
-              <span className="race-label block text-xs text-ambar">{why === 'favorito' ? '★ Tu favorito' : 'Tu último coche'} · {car.category}</span>
+              <span className="race-label block text-xs text-ambar">{why === 'favorito' ? tr`★ Tu favorito` : tr`Tu último coche`} · {tr(car.category)}</span>
               <span className="race-title block text-2xl" data-testid="nombre-coche">{car.name}</span>
-              <span className="race-label block text-xs text-white/60">{player}{codriver && ` / ${codriver}`}</span>
+              <span className="race-label block text-xs text-white/60">{player === DEFAULT_PLAYER ? tr`Piloto` : player}{codriver && ` / ${codriver}`}</span>
             </span>
           </button>
         </div>

@@ -19,6 +19,7 @@ import { useOnline } from '../systems/online/session';
 import { useSync } from '../systems/online/sync';
 import { storage } from '../systems/persistence/storage';
 import { formatDelta, formatTime } from '../utils/math';
+import { tr } from '../i18n';
 
 /** Reloj: arco de vueltas, marcha en grande y velocidad. */
 function Gauge() {
@@ -87,8 +88,8 @@ function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }
             </div>
             {i === 0 && (
               <div className="hud-shadow race-label absolute mt-1 bg-black/50 px-1.5 py-0.5 whitespace-nowrap text-base leading-tight">
-                {note.text}
-                <span className="tabnum text-ambar"> · {distance > 4 ? `${Math.round(distance / 5) * 5} m` : 'ahora'}{note.warnings.map((w) => (/^\d+$/.test(w) ? ` · luego ${w} m` : ` · ${w}`)).join('')}</span>
+                {tr(note.text)}
+                <span className="tabnum text-ambar"> · {distance > 4 ? `${Math.round(distance / 5) * 5} m` : tr`ahora`}{note.warnings.map((w) => (/^\d+$/.test(w) ? tr` · luego ${w} m` : ` · ${tr(w)}`)).join('')}</span>
               </div>
             )}
           </div>
@@ -101,10 +102,10 @@ function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }
 /** Qué ha pasado con el tiempo en el servidor. */
 function Upload({ id, official }: { id: string; official: boolean }) {
   const outcome = useSync((s) => s.outcomes[id]);
-  if (!outcome) return <p className="text-sm text-ambar">{official ? 'Resultado oficial pendiente de envío' : 'Pendiente de compartir con la sala'}: se enviará en cuanto haya conexión.</p>;
-  if (outcome.error) return <p className="text-sm text-rojo">El servidor no lo ha aceptado. {outcome.error}</p>;
-  const text = outcome.status === 'valido' ? 'tiempo válido' : outcome.status === 'revision' ? 'lo revisará quien administra la sala' : outcome.status === 'abandono' ? 'abandono anotado, intento gastado' : 'no válido';
-  return <p className={`text-sm ${outcome.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>{official ? 'Resultado oficial recibido' : 'Compartido con la sala'}: {text}.</p>;
+  if (!outcome) return <p className="text-sm text-ambar">{tr`${official ? tr`Resultado oficial pendiente de envío` : tr`Pendiente de compartir con la sala`}: se enviará en cuanto haya conexión.`}</p>;
+  if (outcome.error) return <p className="text-sm text-rojo">{tr`El servidor no lo ha aceptado. ${outcome.error}`}</p>;
+  const text = outcome.status === 'valido' ? tr`tiempo válido` : outcome.status === 'revision' ? tr`lo revisará quien administra la sala` : outcome.status === 'abandono' ? tr`abandono anotado, intento gastado` : tr`no válido`;
+  return <p className={`text-sm ${outcome.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>{official ? tr`Resultado oficial recibido` : tr`Compartido con la sala`}: {text}.</p>;
 }
 
 function Results({ onRestart, onReplay, home }: { onRestart: () => void; onReplay: () => void; home?: string }) {
@@ -116,53 +117,53 @@ function Results({ onRestart, onReplay, home }: { onRestart: () => void; onRepla
   return (
     <div className="fade-in absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/45 p-3 md:justify-start md:pl-[6vw]">
       <div className="slide-in max-h-full w-full max-w-md overflow-y-auto border-t-4 border-rojo bg-panel/95 p-5">
-        <div className="race-label text-sm text-ambar">{record.retired ? 'Fuera de carrera' : 'Meta'} · {getStage(record.stageId).name}</div>
-        <div className={`race-title tabnum text-6xl ${record.retired ? 'text-rojo' : ''}`}>{record.retired ? 'Abandono' : formatTime(record.total)}</div>
-        {record.retired && <p className="race-label text-lg">{RETIRE_TEXTS[record.retired]}</p>}
+        <div className="race-label text-sm text-ambar">{record.retired ? tr`Fuera de carrera` : tr`Meta`} · {getStage(record.stageId).name}</div>
+        <div className={`race-title tabnum text-6xl ${record.retired ? 'text-rojo' : ''}`}>{record.retired ? tr`Abandono` : formatTime(record.total)}</div>
+        {record.retired && <p className="race-label text-lg">{tr(RETIRE_TEXTS[record.retired] ?? '')}</p>}
         {!record.retired && best !== null && (
           <div className={`race-label text-lg ${record.total < best ? 'text-emerald-400' : 'text-rojo'}`}>
-            {formatDelta(record.total - best)} frente a tu mejor{record.total < best ? ' · ¡récord personal!' : ''}
+            {tr`${formatDelta(record.total - best)} frente a tu mejor${record.total < best ? tr` · ¡récord personal!` : ''}`}
           </div>
         )}
         {won.map((a) => (
           <button key={a.id} type="button" onClick={() => go('logros')} className="rise-in mt-2 flex w-full items-center gap-3 bg-ambar px-3 py-2 text-left text-black">
             <span aria-hidden className="race-title text-3xl">★</span>
-            <span><span className="race-title block text-xl">Logro: {a.name}</span>{a.reward && <span className="race-label block text-sm">Desbloqueas: {a.reward.name}</span>}</span>
+            <span><span className="race-title block text-xl">{tr`Logro: ${tr(a.name)}`}</span>{a.reward && <span className="race-label block text-sm">{tr`Desbloqueas: ${tr(a.reward.name)}`}</span>}</span>
           </button>
         ))}
         <dl className="race-label my-3 space-y-1 text-base">
-          <div className="flex justify-between"><dt className="text-white/60">Conducción</dt><dd className="tabnum">{formatTime(record.driveTime)}</dd></div>
+          <div className="flex justify-between"><dt className="text-white/60">{tr`Conducción`}</dt><dd className="tabnum">{formatTime(record.driveTime)}</dd></div>
           {record.penalties.map((p, i) => (
-            <div key={i} className="flex justify-between text-rojo"><dt>{p.reason === 'recorte' ? 'Recorte' : 'Recuperación'} (km {(p.s / 1000).toFixed(1)})</dt><dd>+{p.seconds} s</dd></div>
+            <div key={i} className="flex justify-between text-rojo"><dt>{tr`${p.reason === 'recorte' ? tr`Recorte` : tr`Recuperación`} (km ${(p.s / 1000).toFixed(1)})`}</dt><dd>+{p.seconds} s</dd></div>
           ))}
           {(record.retired ? record.splits : record.splits.slice(0, -1)).map((t, i) => (
-            <div key={i} className="flex justify-between text-sm"><dt className="text-white/40">Parcial {i + 1}</dt><dd className="tabnum text-white/70">{formatTime(t)}</dd></div>
+            <div key={i} className="flex justify-between text-sm"><dt className="text-white/40">{tr`Parcial ${i + 1}`}</dt><dd className="tabnum text-white/70">{formatTime(t)}</dd></div>
           ))}
         </dl>
         {wear && PARTS.some((p) => wearStage(wear[p]) > 0) && (
           <div className="mb-3 border border-line p-3">
-            <div className="race-label mb-1.5 text-sm text-white/60">Daños del coche</div>
+            <div className="race-label mb-1.5 text-sm text-white/60">{tr`Daños del coche`}</div>
             <div className="flex items-center gap-3"><CarWear wear={wear} className="hidden h-40 shrink-0 min-[400px]:block" /><div className="min-w-0 flex-1"><WearList wear={wear} /></div></div>
           </div>
         )}
         {demo ? (
-          <p className="text-sm text-ambar">Demostración: este tiempo no se guarda.</p>
+          <p className="text-sm text-ambar">{tr`Demostración: este tiempo no se guarda.`}</p>
         ) : (
           <>
-            {position > 0 && <p className="race-title text-2xl">Puesto {position} de {ranking.length} en este dispositivo</p>}
+            {position > 0 && <p className="race-title text-2xl">{tr`Puesto ${position} de ${ranking.length} en este dispositivo`}</p>}
             {!record.retired && <p className={`text-sm ${record.status === 'valido' ? 'text-emerald-400' : 'text-ambar'}`}>
-              {record.status === 'valido' ? 'Resultado válido' : record.status === 'revision' ? 'Marcado para revisión' : 'Resultado no válido'}
-              {record.flags.length > 0 && `: ${record.flags.map((f) => FLAG_LABELS[f] ?? f).join(', ')}`}
+              {record.status === 'valido' ? tr`Resultado válido` : record.status === 'revision' ? tr`Marcado para revisión` : tr`Resultado no válido`}
+              {record.flags.length > 0 && `: ${record.flags.map((f) => tr(FLAG_LABELS[f] ?? f)).join(', ')}`}
             </p>}
-            <p className="text-xs text-white/50">{saved ? 'Guardado en este dispositivo.' : 'No se ha podido guardar: el almacenamiento del navegador está lleno o bloqueado.'}</p>
+            <p className="text-xs text-white/50">{saved ? tr`Guardado en este dispositivo.` : tr`No se ha podido guardar: el almacenamiento del navegador está lleno o bloqueado.`}</p>
           </>
         )}
         {!demo && record.online && (home || record.status !== 'no_valido') && <Upload id={record.id} official={!!home} />}
         <div className="mt-4 flex flex-wrap gap-2">
-          {home ? <Button onClick={() => go(home)}>{home.startsWith('liga') ? 'Volver a la liga' : 'Ver campeonato'}</Button> : <Button onClick={onRestart}>Repetir</Button>}
-          <Button tone="ghost" onClick={onReplay}>Ver repetición</Button>
-          <Button tone="ghost" onClick={() => go('clasificacion')}>Tiempos</Button>
-          <Button tone="ghost" onClick={() => go('inicio')}>Menú</Button>
+          {home ? <Button onClick={() => go(home)}>{home.startsWith('liga') ? tr`Volver a la liga` : tr`Ver campeonato`}</Button> : <Button onClick={onRestart}>{tr`Repetir`}</Button>}
+          <Button tone="ghost" onClick={onReplay}>{tr`Ver repetición`}</Button>
+          <Button tone="ghost" onClick={() => go('clasificacion')}>{tr`Tiempos`}</Button>
+          <Button tone="ghost" onClick={() => go('inicio')}>{tr`Menú`}</Button>
         </div>
       </div>
     </div>
@@ -179,8 +180,8 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
   });
   const home = official ? (official.league ? `liga/${official.league}` : `campeonato/${official.championshipId}`) : undefined;
   const blocked = wantsOfficial && !official;
-  const [error, setError] = useState(() => (blocked ? 'Este intento oficial ya tomó la salida o no es de tu cuenta, así que no se puede repetir. Si fue un corte, quien administra la sala puede devolvértelo.'
-    : hasWebGL() ? '' : 'Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.'));
+  const [error, setError] = useState(() => (blocked ? tr`Este intento oficial ya tomó la salida o no es de tu cuenta, así que no se puede repetir. Si fue un corte, quien administra la sala puede devolvértelo.`
+    : hasWebGL() ? '' : tr`Este navegador no tiene WebGL 2 activado, necesario para dibujar el juego en 3D.`));
   const hud = useHud();
   const settings = useSettings();
   const touch = settings.touch === 'si' || (settings.touch === 'auto' && window.matchMedia('(pointer: coarse)').matches);
@@ -191,7 +192,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
     game.current = g;
     g.start().catch((e: unknown) => {
       console.error(e);
-      setError('No se ha podido cargar el tramo. Vuelve al menú e inténtalo con calidad gráfica baja.');
+      setError(tr`No se ha podido cargar el tramo. Vuelve al menú e inténtalo con calidad gráfica baja.`);
     });
     return () => {
       g.dispose();
@@ -205,7 +206,7 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
     return (
       <div className="carbon-bg flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
         <p className="max-w-sm">{error}</p>
-        <Button onClick={() => go('inicio')}>Volver al menú</Button>
+        <Button onClick={() => go('inicio')}>{tr`Volver al menú`}</Button>
       </div>
     );
   }
@@ -216,14 +217,14 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
 
       {hud.phase === 'loading' && (
         <div className="carbon-bg absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
-          <div className="race-title text-4xl">Cargando tramo…</div>
-          <div className="race-label text-sm text-white/50">Relieve, carretera y edificios reales</div>
+          <div className="race-title text-4xl">{tr`Cargando tramo…`}</div>
+          <div className="race-label text-sm text-white/50">{tr`Relieve, carretera y edificios reales`}</div>
         </div>
       )}
 
       {hud.boarding && !hud.paused && (
         <button type="button" onClick={() => game.current?.endBoarding()} className="safe absolute inset-0 flex items-end justify-end p-4">
-          <span className="race-label bg-black/65 px-4 py-2.5 text-sm">Saltar ▸▸</span>
+          <span className="race-label bg-black/65 px-4 py-2.5 text-sm">{tr`Saltar ▸▸`}</span>
         </button>
       )}
 
@@ -235,10 +236,10 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
               {hud.penalty > 0 && <div className="race-title text-2xl text-rojo">+{hud.penalty} s</div>}
               {hud.rival && <div className="race-label max-w-40 truncate text-sm text-white/80">vs {hud.rival}</div>}
               {hud.delta !== null && <div className={`race-title text-2xl ${hud.delta <= 0 ? 'text-emerald-400' : 'text-rojo'}`}>{formatDelta(hud.delta)}</div>}
-              {official && <div className="race-label text-sm text-ambar">Oficial</div>}
-              {demo && <div className="race-label text-sm text-ambar">Demostración</div>}
+              {official && <div className="race-label text-sm text-ambar">{tr`Oficial`}</div>}
+              {demo && <div className="race-label text-sm text-ambar">{tr`Demostración`}</div>}
             </div>
-            <button type="button" onClick={() => game.current?.action('pause')} className="race-title pointer-events-auto bg-black/65 px-3 py-2 text-xl" aria-label="Pausa">❚❚</button>
+            <button type="button" onClick={() => game.current?.action('pause')} className="race-title pointer-events-auto bg-black/65 px-3 py-2 text-xl" aria-label={tr`Pausa`}>❚❚</button>
           </div>
 
           <div className="absolute top-8 bottom-[38%] left-4"><StageBar /></div>
@@ -248,9 +249,9 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
 
           {hud.missed && (
             <div role="alert" className="absolute top-[26%] w-full px-4 text-center">
-              <div className="race-title hud-shadow text-4xl text-rojo">Meta no válida</div>
-              <p className="hud-shadow mx-auto mb-3 max-w-md text-lg">Has pasado por fuera del arco y el tiempo sigue corriendo. Da la vuelta y crúzalo por debajo.</p>
-              <button type="button" onClick={() => game.current?.action('recover')} className="cut race-label pointer-events-auto bg-ambar px-4 py-2 text-black">Volver antes de la meta · +{PENALTY_RECOVER} s</button>
+              <div className="race-title hud-shadow text-4xl text-rojo">{tr`Meta no válida`}</div>
+              <p className="hud-shadow mx-auto mb-3 max-w-md text-lg">{tr`Has pasado por fuera del arco y el tiempo sigue corriendo. Da la vuelta y crúzalo por debajo.`}</p>
+              <button type="button" onClick={() => game.current?.action('recover')} className="cut race-label pointer-events-auto bg-ambar px-4 py-2 text-black">{tr`Volver antes de la meta · +${PENALTY_RECOVER} s`}</button>
             </div>
           )}
           {hud.message && !hud.missed && <div className="race-title hud-shadow absolute top-[30%] w-full text-center text-4xl text-ambar">{hud.message}</div>}
@@ -271,18 +272,18 @@ export default function Race({ stageId, demo, skip, official: wantsOfficial }: {
 
       {hud.paused && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 p-4">
-          <h2 className="race-title text-6xl">Pausa</h2>
-          {hud.contextLost && <p className="max-w-sm text-center text-ambar">El dispositivo ha interrumpido los gráficos. Espera unos segundos; si no vuelve, sal al menú.</p>}
-          <Button className="w-64" onClick={() => game.current?.setPaused(false)} disabled={hud.contextLost}>Continuar</Button>
-          {!official && <Button className="w-64" tone="ghost" onClick={restart}>Reiniciar tramo</Button>}
-          <Button className="w-64" tone="ghost" onClick={() => { game.current?.setPaused(false); game.current?.action('recover'); }} disabled={hud.phase !== 'running'}>Volver a la carretera</Button>
-          <Button className="w-64" tone="ghost" onClick={() => { if (!official || hud.phase !== 'running' || window.confirm('Abandonar gasta este intento oficial. ¿Seguro?')) go(home ?? 'inicio'); }}>Abandonar</Button>
-          <p className="text-xs text-white/50">Una carrera con pausas queda marcada para revisión.</p>
+          <h2 className="race-title text-6xl">{tr`Pausa`}</h2>
+          {hud.contextLost && <p className="max-w-sm text-center text-ambar">{tr`El dispositivo ha interrumpido los gráficos. Espera unos segundos; si no vuelve, sal al menú.`}</p>}
+          <Button className="w-64" onClick={() => game.current?.setPaused(false)} disabled={hud.contextLost}>{tr`Continuar`}</Button>
+          {!official && <Button className="w-64" tone="ghost" onClick={restart}>{tr`Reiniciar tramo`}</Button>}
+          <Button className="w-64" tone="ghost" onClick={() => { game.current?.setPaused(false); game.current?.action('recover'); }} disabled={hud.phase !== 'running'}>{tr`Volver a la carretera`}</Button>
+          <Button className="w-64" tone="ghost" onClick={() => { if (!official || hud.phase !== 'running' || window.confirm(tr`Abandonar gasta este intento oficial. ¿Seguro?`)) go(home ?? 'inicio'); }}>{tr`Abandonar`}</Button>
+          <p className="text-xs text-white/50">{tr`Una carrera con pausas queda marcada para revisión.`}</p>
         </div>
       )}
 
-      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? 'Abandono' : 'Meta'}{hud.retired && <div className="text-3xl text-white">{RETIRE_TEXTS[hud.retired]}</div>}</div>}
-      {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit="Volver a los resultados" />}
+      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? tr`Abandono` : tr`Meta`}{hud.retired && <div className="text-3xl text-white">{tr(RETIRE_TEXTS[hud.retired] ?? '')}</div>}</div>}
+      {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit={tr`Volver a los resultados`} />}
       {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} home={home} />}
     </div>
   );

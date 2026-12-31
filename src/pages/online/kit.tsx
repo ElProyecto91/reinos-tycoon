@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Button } from '../../components/ui';
 import { errorText } from '../../systems/online/errors';
+import { locale, tr } from '../../i18n';
 
 /** Carga datos y permite repetir la carga tras un cambio. */
 export function useLoad<T>(load: () => Promise<T>, key: string) {
@@ -59,7 +60,7 @@ export function Problem({ text, retry }: { text: string; retry?: () => void }) {
   if (!text) return null;
   return (
     <div role="alert" className="my-3 border-l-4 border-rojo bg-rojo/10 px-3 py-2 text-sm">
-      {text} {retry && <button type="button" className="underline" onClick={retry}>Reintentar</button>}
+      {text} {retry && <button type="button" className="underline" onClick={retry}>{tr`Reintentar`}</button>}
     </div>
   );
 }
@@ -81,7 +82,7 @@ export function Small({ children, danger, ...props }: { children: ReactNode; dan
 /** Se dice antes de crear la cuenta y en «Mi cuenta». */
 export const SEEN = 'Quien lleva el juego ve cuándo te conectas y qué tramo corres.';
 
-export const Loading = () => <p className="py-6 text-center text-white/50">Cargando…</p>;
+export const Loading = () => <p className="py-6 text-center text-white/50">{tr`Cargando…`}</p>;
 
 export const linkTo = (page: string, code: string) => `${location.origin}${location.pathname}#${page}/${code}`;
 
@@ -99,16 +100,16 @@ export function ShareLink({ page, code, text, message = 'Rally Canarias', once =
   };
   return (
     <div className="my-3 border border-ambar/60 bg-ambar/10 p-3">
-      <p className="mb-2 text-sm">{text} {once && <b>Cópialo ahora: no se puede volver a consultar.</b>}</p>
-      <input readOnly aria-label="Enlace" value={url} onFocus={(e) => e.target.select()} className="mb-2 w-full border border-line bg-carbon px-2 py-1.5 text-sm" />
+      <p className="mb-2 text-sm">{text} {once && <b>{tr`Cópialo ahora: no se puede volver a consultar.`}</b>}</p>
+      <input readOnly aria-label={tr`Enlace`} value={url} onFocus={(e) => e.target.select()} className="mb-2 w-full border border-line bg-carbon px-2 py-1.5 text-sm" />
       <div className="flex flex-wrap gap-2">
-        <a className="cut race-title bg-rojo px-7 py-2 text-xl hover:brightness-110" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${message}\n${url}`)}`}>WhatsApp</a>
-        <Button tone="ghost" className="!py-2" onClick={() => void copy()}>{copied ? 'Copiado' : 'Copiar enlace'}</Button>
-        {'share' in navigator && <Button tone="ghost" className="!py-2" onClick={() => void navigator.share({ title: 'Rally Canarias', text: message, url }).catch(() => {})}>Otra aplicación</Button>}
-        {onClose && <Button tone="ghost" className="!py-2" onClick={onClose}>Cerrar</Button>}
+        <a className="cut race-title bg-rojo px-7 py-2 text-xl hover:brightness-110" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${message}\n${url}`)}`}>{tr`WhatsApp`}</a>
+        <Button tone="ghost" className="!py-2" onClick={() => void copy()}>{copied ? tr`Copiado` : tr`Copiar enlace`}</Button>
+        {'share' in navigator && <Button tone="ghost" className="!py-2" onClick={() => void navigator.share({ title: 'Rally Canarias', text: message, url }).catch(() => {})}>{tr`Otra aplicación`}</Button>}
+        {onClose && <Button tone="ghost" className="!py-2" onClick={onClose}>{tr`Cerrar`}</Button>}
       </div>
     </div>
   );
 }
 
-export const day = (iso: string) => new Date(iso).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const day = (iso: string) => new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Choice, Panel } from '../../components/ui';
 import { formatTime } from '../../utils/math';
+import { tr } from '../../i18n';
 
 export interface SectorRun { user_id: string; name: string; splits: number[] }
 
@@ -26,20 +27,20 @@ export function Sectors({ runs, me }: { runs: SectorRun[]; me: string }) {
   const pick = (slot: 0 | 1, id: string) => setPicked(slot ? [a.user_id, id] : [id, b.user_id]);
   return (
     <Panel>
-      <h2 className="race-title mb-2 text-2xl">Sector a sector</h2>
+      <h2 className="race-title mb-2 text-2xl">{tr`Sector a sector`}</h2>
       <div className="mb-3 grid grid-cols-2 gap-2">
         {([a, b] as const).map((r, i) => (
           <label key={i} className="flex items-center gap-2">
             <span className="h-4 w-4 shrink-0 -skew-x-12" style={{ background: COLORS[i] }} />
-            <select aria-label={i ? 'Segundo piloto' : 'Primer piloto'} value={r.user_id} onChange={(e) => pick(i as 0 | 1, e.target.value)} className={select}>
+            <select aria-label={i ? tr`Segundo piloto` : tr`Primer piloto`} value={r.user_id} onChange={(e) => pick(i as 0 | 1, e.target.value)} className={select}>
               {runs.filter((x) => x.user_id !== (i ? a : b).user_id).map((x) => <option key={x.user_id} value={x.user_id}>{x.name}</option>)}
             </select>
           </label>
         ))}
       </div>
-      <Choice label="Diferencia" value={view} options={[['sector', 'En cada sector'], ['total', 'Acumulada']]} onChange={setView} />
+      <Choice label={tr`Diferencia`} value={view} options={[['sector', tr`En cada sector`], ['total', tr`Acumulada`]]} onChange={setView} />
       <table className="w-full">
-        <thead className="sr-only"><tr><th>Sector</th><th>{a.name}</th><th>Diferencia</th><th>{b.name}</th></tr></thead>
+        <thead className="sr-only"><tr><th>{tr`Sector`}</th><th>{a.name}</th><th>{tr`Diferencia`}</th><th>{b.name}</th></tr></thead>
         <tbody>
           {gaps.map((g, i) => (
             <tr key={i} className="race-label text-sm not-italic">
@@ -57,7 +58,7 @@ export function Sectors({ runs, me }: { runs: SectorRun[]; me: string }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-white/50">La barra cae del lado de quien fue más rápido. {view === 'sector' ? `${a.name} gana ${won} de ${n} sectores.` : ''} Sin penalizaciones.</p>
+      <p className="mt-2 text-xs text-white/50">{tr`La barra cae del lado de quien fue más rápido. ${view === 'sector' ? tr`${a.name} gana ${won} de ${n} sectores.` : ''} Sin penalizaciones.`}</p>
     </Panel>
   );
 }

@@ -66,12 +66,15 @@ En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coc
 
 **Salida.** La primera de cada sesión enseña a la tripulación entrar al coche, cerrar la puerta, ponerse casco y cinturón y repasar las notas. Se salta con cualquier tecla o toque y se quita en Ajustes.
 
+**Idioma.** Español o inglés, desde la portada, la invitación o Ajustes: textos, fechas, notas y voz del copiloto y avisos. El público y los carteles siguen en español, porque estamos en Canarias.
+
 ## Arquitectura
 
 ```
 src/
   app/ pages/ components/ stores/   Interfaz (React + Zustand + Tailwind)
   data/                             Coches y tramos (solo datos)
+  i18n/                             Traducción: tr`…` y el diccionario inglés
   game/
     engine/     bucle, reglas de carrera, simulación sin gráficos, calidad
     stages/     trazado, terreno, decorado y su dibujo
@@ -88,6 +91,7 @@ El motor no depende de React. `Simulation` corre sin gráficos, así que las pru
 - **Cronómetro:** cuenta pasos de física; no depende de los FPS y se detiene en pausa.
 - **Meta:** el tiempo solo se para al cruzar por debajo del arco. Por fuera sigue corriendo hasta que se da la vuelta o se vuelve a la pista con 10 s de penalización; los postes son sólidos.
 - **Logros:** 16, guardados en el dispositivo (`src/systems/progress/achievements.ts`). Siete desbloquean decoraciones o detalles del coche; ninguno da ventaja. Los campeonatos ganados los anota el servidor.
+- **Textos:** se escriben en español dentro de ``tr`…` ``; el propio texto es la clave en `src/i18n/en.ts`. `tests/i18n.test.ts` falla si falta o sobra una traducción, y `PARTE=idioma` de `tests/e2e/liga.mjs` recorre todas las pantallas en inglés. La voz del copiloto se graba con `tools/sonido/voz.py` («davefx», CC0, y «bryce», dominio público).
 - **Botones táctiles:** en Ajustes se cambian de tamaño y de lado, y se arrastran a donde llegue el pulgar, por separado en horizontal y en vertical.
 - **Público:** 26 personas distintas (7 en calidad baja y 18 en media) animadas en la tarjeta gráfica: siguen el coche con la mirada, parpadean, sonríen, gritan, aplauden, graban con el móvil u ondean la bandera. Entre ellas hay comisarios, prensa, foto, asistencia sanitaria y jefes de equipo con auriculares; algunos aficionados llevan mochila. Cada persona tiene su voz y sus frases. Gritan frases canarias según lo que pase y llaman al piloto por el nombre de «Ajustes». Hay 320 nombres grabados y cada jugador solo descarga el suyo; los demás los dice la voz del dispositivo. Para añadir uno: `python tools/sonido/publico.py VOCES nombres "Nombre"` y después `… indice`.
 - **Hora y tiempo:** día, amanecer, nublado, niebla (en bancos: no se ve más allá de unos 150 m), atardecer o noche con faros y ventanas encendidas, en seco o con lluvia. La hora solo cambia la luz: récords y agarre son los mismos.

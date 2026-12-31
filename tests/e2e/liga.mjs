@@ -1,16 +1,16 @@
 // Recorrido completo de una liga con el navegador, contra un servidor local con las migraciones reales.
 //   VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir /tmp/liga
-//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono, PARTE=admin y PARTE=avisos)
+//   DIST=/tmp/liga POSTGREST=/ruta/postgrest PARTE=carrera node tests/e2e/liga.mjs   (y otra vez con PARTE=enlace, PARTE=gestion, PARTE=abandono, PARTE=admin, PARTE=avisos y PARTE=idioma)
 // PostgREST se descarga de https://github.com/PostgREST/postgrest/releases (un solo archivo).
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { startBackend, uid } from './servidor-local.mjs';
 
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
 const PART = process.env.PARTE ?? 'gestion';
-const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361, avisos: 54371 }[PART];
+const port = { carrera: 54321, gestion: 54331, abandono: 54341, enlace: 54351, admin: 54361, avisos: 54371, idioma: 54381 }[PART];
 const db = await startBackend({ port, postgrest: process.env.POSTGREST });
 const server = spawn('python3', ['-I', '-m', 'http.server', String(port + 5), '-d', process.env.DIST], { stdio: 'ignore' });
 const base = `http://localhost:${port + 5}/`;
@@ -319,6 +319,85 @@ try {
     insert into public.app_admins values ('${uid(1)}');`);
   db.as(1, `select public.create_group('Los del Norte')`);
   db.sql(`insert into public.group_members (group_id, user_id, role) select id, u, 'jugador' from public.private_groups, unnest(array['${uid(2)}', '${uid(3)}']::uuid[]) u`);
+
+  if (PART === 'idioma') {
+    // Todas las pantallas en inglés: ni un texto en español ni nada que se salga, en móvil y en escritorio.
+    const today = db.sql(`select (app.clock() at time zone 'Europe/Madrid')::date`);
+    const league = db.as(1, `select public.create_league((select id from public.private_groups), 'Kings League', 7, '${today}', '{"garage":2,"retire":"critico"}')`);
+    for (const n of [1, 2, 3]) db.as(n, `select public.join_league('${league}', '{skoba-favia-r2,bmv-m3-e30}')`);
+    quick(1, 1, 'skoba-favia-r2', 51240, '{"motor":44,"suspension_del":81,"direccion":28}');
+    for (const ms of [52980, 53410]) quick(1, 1, 'skoba-favia-r2', ms);
+    for (const ms of [51890, 52110, 54020]) quick(3, 1, 'skoba-favia-r2', ms, '{"neumaticos":22}');
+    db.sql(`update public.league_attempts set status = 'revision', flags = '{pausas}' where total_ms = 54020`);
+    const champ = db.as(1, `insert into public.championships (group_id, name, points, damage) values ((select id from public.private_groups), 'Winter Cup', '{25,18,15}', 'reales') returning id`).split('\n')[0];
+    db.as(1, `insert into public.championship_stages (championship_id, position, stage_id, condition, hour, max_attempts, opens_at, closes_at) values ('${champ}', 1, 'la-salemera', 'mojado', 'noche', 3, now() - interval '1 hour', now() + interval '5 days'); select public.publish_championship('${champ}')`);
+    db.as(1, `insert into public.championship_entries (championship_id, car_id) values ('${champ}', 'skoba-favia-r2')`);
+    const stages = [...JSON.parse(readFileSync('src/data/stages/tramos.json')).map((s) => s.name), 'Gran Canaria', 'La Palma', 'La Gomera', 'El Hierro', 'La Palma Isla Bonita', 'La Laguna', 'Los del Norte', 'Islas Canarias', 'Tierras de El Hierro', 'Isla de Lanzarote', 'Norte de Tenerife', 'Villa de Adeje', 'Ciudad de La Laguna', 'Ciudad de Telde', 'Isla de El Hierro', 'Pájara', 'Cardón', 'Dácil', 'Parc fermé', 'Español'];
+    const names = [...stages, ...stages.flatMap((s) => s.split(' – '))].sort((x, y) => y.length - x.length);
+    const spanish = /[áéíóúñ]|\b(el|la|los|las|de|del|con|sin|por|para|que|una|un|tus?|en|ya|hay|está|es|y|se|no se|tramos?|coches?|jornadas?|ligas?)\b|[¿¡]/i;
+    const bad = [];
+    for (const [view, options] of [['movil', { ...devices['Pixel 7'], deviceScaleFactor: 1 }], ['escritorio', {}]]) {
+      const p = await visitor(options);
+      const check = async (label) => {
+        await p.waitForTimeout(900);
+        const { texts, wide } = await p.evaluate(() => {
+          const texts = [];
+          const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          while (walk.nextNode()) if (walk.currentNode.data.trim() && !walk.currentNode.parentElement.closest('[lang=es], script, style')) texts.push(walk.currentNode.data.trim());
+          for (const e of document.querySelectorAll('[aria-label], [title], [placeholder]')) for (const a of ['aria-label', 'title', 'placeholder']) if (e.getAttribute(a)) texts.push(e.getAttribute(a));
+          const over = [...document.querySelectorAll('button, h1, h2, a, label, p')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.overflow-x-auto'); });
+          return { texts, wide: document.documentElement.scrollWidth > innerWidth || over.map((e) => e.textContent.slice(0, 40)).join(' / ') };
+        });
+        for (const text of new Set(texts)) if (spanish.test(names.reduce((s, n) => s.replaceAll(n, '·'), text))) bad.push(`${view} ${label}: ${text.slice(0, 120)}`);
+        if (wide) bad.push(`${view} ${label}: se sale de la pantalla ${wide === true ? '' : wide}`);
+        await p.screenshot({ path: `${out}en-${view}-${label}.png`, fullPage: true });
+      };
+      await p.goto(base);
+      await button(p, 'English').click();
+      await button(p, /^Leagues/).waitFor();
+      await p.waitForTimeout(2500);
+      await check('portada');
+      for (const page of ['mapa', 'garaje', 'preparacion/valleseco-artenara', 'clasificacion', 'logros', 'ajustes', 'botones', 'sala']) { await reopen(p, page); await p.waitForTimeout(1200); await check(page.split('/')[0]); }
+      await p.goto(`${base}?i#entrar/${db.as(1, 'select public.entry_link()')}`);
+      await button(p, 'Sign in on this device').waitFor();
+      await check('entrar');
+      await button(p, 'Sign in on this device').click();
+      await button(p, 'Create league').waitFor();
+      for (const name of ['Leagues', 'Championships', 'Chat', 'Statistics', 'Drivers', 'My account']) { await button(p, name).click(); await check(`sala-${name}`); }
+      await reopen(p, `liga/${league}`);
+      await p.getByTestId('clasificacion-dia').waitFor();
+      for (const name of ['Today', 'Overall', 'Garage', 'Workshop', 'Prizes', 'Calendar']) { await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click(); await p.waitForTimeout(1500); await check(`liga-${name}`); }
+      await reopen(p, `campeonato/${champ}`);
+      await p.getByText('Winter Cup').waitFor();
+      await check('campeonato');
+      await reopen(p, 'nuevo-campeonato');
+      await button(p, 'Add').click();
+      await check('nuevo-campeonato');
+      await reopen(p, 'nueva-liga');
+      await button(p, 'Change more rules').click();
+      await check('nueva-liga');
+      const guest = db.as(1, `select public.create_invitation((select id from public.private_groups), 5, 24)`);
+      await reopen(p, `invitacion/${guest}`);
+      await button(p, /^Join as/).waitFor();
+      await check('invitacion');
+    }
+    if (bad.length) throw new Error(`FALLO en inglés:\n${bad.join('\n')}`);
+    ok(true, 'ninguna pantalla deja textos en español ni se sale por los lados');
+    const p = await visitor({ ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 });
+    await p.goto(base);
+    await button(p, 'English').click();
+    const { lengthM } = JSON.parse(readFileSync('src/data/stages/tramos.json')).find((s) => s.id === 'la-salemera');
+    await reopen(p, `carrera/la-salemera?skip=${lengthM - 330}`);
+    await p.waitForFunction(() => document.querySelector('[data-testid=copiloto]')?.textContent.length > 3, null, { timeout: 120000 });
+    await p.waitForTimeout(6000);
+    const note = await p.getByTestId('copiloto').textContent();
+    ok(/Left|Right|Hairpin|Crest|Finish/.test(note), `el copiloto canta en inglés: ${note}`);
+    await p.screenshot({ path: `${out}en-carrera.png`, timeout: 90000 });
+    await p.getByText('Driving', { exact: true }).waitFor({ timeout: 240000 });
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: `${out}en-resultado.png`, timeout: 90000 });
+    throw 'fin';
+  }
 
   const a = await person(1);
   await button(a, 'Crear liga').click();

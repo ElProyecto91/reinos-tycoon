@@ -6,6 +6,7 @@ import { storage, type Rival as RivalGhost } from '../../systems/persistence/sto
 import { getStage } from '../../data/stages';
 import { formatTime } from '../../utils/math';
 import { Problem, Small, useAction } from './kit';
+import { tr } from '../../i18n';
 
 /** Aviso de contra quién se está corriendo, con la opción de dejarlo. Si se da un tramo, solo sale en ese. */
 export function Rival({ stageId }: { stageId?: string }) {
@@ -14,8 +15,8 @@ export function Rival({ stageId }: { stageId?: string }) {
   if (!rival || (stageId && (rival.stageId !== stageId || rival.condition !== condition))) return null;
   return (
     <div className="flex items-center gap-3 border-l-4 border-ambar bg-ambar/10 px-3 py-2">
-      <p className="flex-1 text-sm">Corres contra el fantasma de <b>{rival.name}</b> · {formatTime(rival.ghost.total)}{!stageId && ` · ${getStage(rival.stageId).name}`}</p>
-      <Small onClick={() => { storage.setRival(null); setRival(null); }}>Quitar</Small>
+      <p className="flex-1 text-sm">{tr`Corres contra el fantasma de`}{' '}<b>{rival.name}</b> · {formatTime(rival.ghost.total)}{!stageId && ` · ${getStage(rival.stageId).name}`}</p>
+      <Small onClick={() => { storage.setRival(null); setRival(null); }}>{tr`Quitar`}</Small>
     </div>
   );
 }
@@ -31,8 +32,8 @@ export function GhostButtons({ attempt, mine }: { attempt: string; mine: boolean
   return (
     <>
       <div className="mt-1 flex flex-wrap gap-1.5">
-        <Small onClick={() => go(`repeticion/${attempt}`)}>Ver repetición</Small>
-        {!mine && <Small disabled={busy} onClick={race}>Retar</Small>}
+        <Small onClick={() => go(`repeticion/${attempt}`)}>{tr`Ver repetición`}</Small>
+        {!mine && <Small disabled={busy} onClick={race}>{tr`Retar`}</Small>}
       </div>
       <Problem text={error} />
     </>

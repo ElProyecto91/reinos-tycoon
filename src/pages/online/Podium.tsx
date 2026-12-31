@@ -11,6 +11,7 @@ import * as api from '../../systems/online/api';
 import { safeLook } from '../../systems/online/ghosts';
 import { useOnline } from '../../systems/online/session';
 import { Loading, Problem, useLoad } from './kit';
+import { ordinal, tr } from '../../i18n';
 
 interface Place { pos: number; name: string; points: number; car: string; look: ReturnType<typeof safeLook> }
 
@@ -131,30 +132,30 @@ function Stage({ places }: { places: Place[] }) {
       room.dispose();
     };
   }, [places]);
-  return <canvas ref={ref} className="h-[52vh] min-h-64 w-full" aria-label="Podio en 3D" />;
+  return <canvas ref={ref} className="h-[52vh] min-h-64 w-full" aria-label={tr`Podio en 3D`} />;
 }
 
 export default function Podium({ id }: { id: string }) {
   const { userId } = useOnline();
   const { data, error, reload } = useLoad(() => load(id), `${id}:${userId}`);
   return (
-    <Screen title={data?.name ?? 'Podio'} kicker="Podio" back={`campeonato/${id}`}>
+    <Screen title={data?.name ?? tr`Podio`} kicker={tr`Podio`} back={`campeonato/${id}`}>
       <Problem text={error} retry={reload} />
       {!data && !error && <Loading />}
-      {data && !data.places.length && <p className="py-8 text-center text-white/60">No terminó nadie.</p>}
+      {data && !data.places.length && <p className="py-8 text-center text-white/60">{tr`No terminó nadie.`}</p>}
       {data && data.places.length > 0 && (
         <>
           <Stage places={data.places} />
           <ol className="mt-3 grid gap-2 sm:grid-cols-3">
             {data.places.map((p) => (
               <li key={p.pos} className={`border-t-4 bg-panel/90 p-3 ${['border-ambar', 'border-white/60', 'border-[#b8703a]'][p.pos - 1]}`}>
-                <span className="race-title text-4xl">{p.pos}.º</span>
+                <span className="race-title text-4xl">{ordinal(p.pos)}</span>
                 <div className="race-title truncate text-2xl">{p.name}</div>
-                <div className="race-label text-sm text-white/60">{getCar(p.car).name} · {p.points} puntos</div>
+                <div className="race-label text-sm text-white/60">{tr`${getCar(p.car).name} · ${p.points} puntos`}</div>
               </li>
             ))}
           </ol>
-          <Button className="mt-4" tone="ghost" onClick={() => go(`campeonato/${id}`)}>Ver clasificación completa</Button>
+          <Button className="mt-4" tone="ghost" onClick={() => go(`campeonato/${id}`)}>{tr`Ver clasificación completa`}</Button>
         </>
       )}
     </Screen>

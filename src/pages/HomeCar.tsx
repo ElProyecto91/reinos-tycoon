@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getCar } from '../data/cars';
 import { createShowroom, parkedCar } from '../game/vehicles/showroom';
 import type { CarLook } from '../game/vehicles/carModel';
+import { tr } from '../i18n';
 
 /**
  * El coche del jugador sobre la carretera de la portada. La cámara es la misma con la que se fotografió el fondo
@@ -97,5 +98,5 @@ export function HomeCar({ carId, look }: { carId: string; look: CarLook }) {
     };
   }, [carId, look]);
 
-  return <canvas ref={ref} aria-label={`Vista 3D de ${getCar(carId).name}`} data-testid="coche-portada" data-coche={carId} className={`absolute inset-0 h-full w-full touch-pan-y transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`} />;
+  return <canvas ref={ref} aria-label={tr`Vista 3D de ${getCar(carId).name}`} data-testid="coche-portada" data-coche={carId} className={`absolute inset-0 h-full w-full touch-pan-y transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`} />;
 }

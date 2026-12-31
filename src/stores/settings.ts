@@ -6,6 +6,7 @@ import type { Condition, Tyre } from '../game/physics/surfaces';
 import type { TouchButton } from '../game/controls/input';
 import type { Hour } from '../game/world/hours';
 import type { CarLook } from '../game/vehicles/carModel';
+import type { Language } from '../i18n';
 import type { DamageLevel } from '../game/vehicles/damage';
 import { storage } from '../systems/persistence/storage';
 
@@ -18,6 +19,7 @@ export const assistFor = (level: AssistLevel, league?: string) => (league ? 0 : 
 export type TouchLayout = Partial<Record<TouchButton, [number, number]>>;
 
 export interface Settings {
+  language: Language;
   player: string;
   carId: string;
   /** El que recibe en la portada; sin favorito, el último elegido o corrido. */
@@ -78,6 +80,7 @@ export const DEFAULT_LOOKS: Record<string, CarLook> = {
 export const DEFAULT_PLAYER = 'Piloto';
 
 const DEFAULTS: Settings = {
+  language: 'es',
   player: DEFAULT_PLAYER,
   carId: CARS[0].id,
   favorite: null,

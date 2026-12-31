@@ -1,4 +1,6 @@
-const TEXTS: Record<string, string> = {
+import { tr } from '../../i18n';
+
+export const TEXTS: Record<string, string> = {
   sin_permiso: 'No tienes permiso para hacer esto.',
   dispositivo_no_valido: 'Este navegador no admite los avisos.',
   avisos_sin_instalar: 'El juego aún se está guardando en este dispositivo. Prueba dentro de un minuto.',
@@ -61,9 +63,9 @@ export const isFinalError = (e: unknown) => /^(P0001|42501|22|23)/.test((e as Ra
 
 export function errorText(e: unknown): string {
   const { message = '', code = '' } = (e ?? {}) as Raw;
-  if (TEXTS[message]) return TEXTS[message];
-  if (isNetworkError(e)) return 'No hay conexión con el servidor. Comprueba internet e inténtalo otra vez.';
-  if (code === '23514') return 'Hay algún dato fuera de los límites permitidos.';
-  if (code === 'over_request_rate_limit') return 'Demasiados intentos seguidos. Espera unos minutos.';
-  return 'El servidor no ha podido completar la operación. Inténtalo de nuevo en un momento.';
+  if (TEXTS[message]) return tr(TEXTS[message]);
+  if (isNetworkError(e)) return tr('No hay conexión con el servidor. Comprueba internet e inténtalo otra vez.');
+  if (code === '23514') return tr('Hay algún dato fuera de los límites permitidos.');
+  if (code === 'over_request_rate_limit') return tr('Demasiados intentos seguidos. Espera unos minutos.');
+  return tr('El servidor no ha podido completar la operación. Inténtalo de nuevo en un momento.');
 }

@@ -8,6 +8,7 @@ import { storage } from '../systems/persistence/storage';
 import { downloadedStages, downloadStages, offlineReady } from '../systems/offline';
 import { useSettings } from '../stores/settings';
 import { formatTime } from '../utils/math';
+import { decimal, tr } from '../i18n';
 
 const ROUTES = trazados as unknown as Record<string, [number, number][]>;
 
@@ -37,7 +38,7 @@ function IslandMap({ rally, selected, onSelect }: { rally: string; selected: str
   const end = point(ROUTES[selected].at(-1)!);
 
   return (
-    <svg viewBox={`${x} ${y} ${Math.min(size, 1000)} ${Math.min(size, height)}`} className="block aspect-square w-full bg-[#0c1c2b]" role="img" aria-label={`Mapa de los tramos en ${ISLAS[isla].name}`}>
+    <svg viewBox={`${x} ${y} ${Math.min(size, 1000)} ${Math.min(size, height)}`} className="block aspect-square w-full bg-[#0c1c2b]" role="img" aria-label={tr`Mapa de los tramos en ${ISLAS[isla].name}`}>
       <image href={stageUrl('islas', `${isla}.jpg`)} width="1000" height={height} preserveAspectRatio="none" />
       {stages.filter((s) => s.rally !== rally).map((s) => <path key={s.id} d={path(s.id)} fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth={1.4 * u} />)}
       {own.map((s) => (
@@ -75,17 +76,17 @@ export default function StageMap() {
   const pending = list.filter((s) => !offline.has(s.id));
   const download = async () => {
     try {
-      await downloadStages(pending, (done, total) => setProgress(`Descargando ${done} de ${total}`));
+      await downloadStages(pending, (done, total) => setProgress(tr`Descargando ${done} de ${total}`));
       setOffline(await downloadedStages(STAGES));
       setProgress(null);
     } catch {
-      setProgress('No se ha podido completar la descarga. Comprueba la conexión y vuelve a intentarlo.');
+      setProgress(tr`No se ha podido completar la descarga. Comprueba la conexión y vuelve a intentarlo.`);
     }
   };
 
   return (
-    <Screen title={rally.name} kicker={`${ISLAS[rally.isla].name} · ${rally.date}`}>
-      <nav aria-label="Rallies" className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-2">
+    <Screen title={rally.name} kicker={`${ISLAS[rally.isla].name} · ${tr(rally.date)}`}>
+      <nav aria-label={tr`Rallies`} className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-2">
         {RALLIES.map((r) => (
           <button key={r.id} type="button" aria-pressed={r.id === rally.id} onClick={() => select(STAGES.find((s) => s.rally === r.id)!.id)} className={`cut race-label shrink-0 px-4 py-2 text-left ${r.id === rally.id ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>
             {r.name}
@@ -98,11 +99,11 @@ export default function StageMap() {
           <Panel>
             <div className="race-label text-sm text-ambar">{stage.road}</div>
             <h2 className="race-title text-3xl">{stage.name}</h2>
-            <p className="race-label mt-1 text-lg">{(stage.lengthM / 1000).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km</p>
-            <p className="mt-2 text-sm text-white/75">{stage.description}</p>
-            <p className="race-label mt-3 text-lg">Récord: <span className="tabnum text-ambar">{best ? `${formatTime(best.total)} · ${best.player}` : 'sin marcar'}</span></p>
-            <Button className="mt-3 w-full" onClick={() => go(`preparacion/${stage.id}`)}>Preparar salida</Button>
-            <p className="mt-3 text-xs text-white/50">{CERTEZA[stage.certeza]}</p>
+            <p className="race-label mt-1 text-lg">{decimal(stage.lengthM / 1000, 2)} km</p>
+            <p className="mt-2 text-sm text-white/75">{tr(stage.description)}</p>
+            <p className="race-label mt-3 text-lg">{tr`Récord:`}{' '}<span className="tabnum text-ambar">{best ? `${formatTime(best.total)} · ${best.player}` : tr`sin marcar`}</span></p>
+            <Button className="mt-3 w-full" onClick={() => go(`preparacion/${stage.id}`)}>{tr`Preparar salida`}</Button>
+            <p className="mt-3 text-xs text-white/50">{tr(CERTEZA[stage.certeza])}</p>
           </Panel>
           <ol className="grid gap-1">
             {list.map((s, i) => (
@@ -110,20 +111,20 @@ export default function StageMap() {
                 <button type="button" aria-pressed={s.id === stage.id} onClick={() => select(s.id)} className={`race-label flex w-full items-baseline gap-3 px-3 py-2 text-left ${s.id === stage.id ? 'bg-white/14' : 'hover:bg-white/6'}`}>
                   <span className="w-6 text-rojo">{i + 1}</span>
                   <span className="flex-1">{s.name}</span>
-                  <span className="tabnum text-sm text-white/60">{(s.lengthM / 1000).toFixed(1).replace('.', ',')} km</span>
+                  <span className="tabnum text-sm text-white/60">{decimal(s.lengthM / 1000, 1)} km</span>
                 </button>
               </li>
             ))}
           </ol>
           {pending.length === 0 ? (
-            <p className="px-3 text-sm text-white/60">Este rally ya se puede correr sin conexión.</p>
+            <p className="px-3 text-sm text-white/60">{tr`Este rally ya se puede correr sin conexión.`}</p>
           ) : offlineReady() ? (
-            <Button tone="ghost" onClick={download} disabled={progress?.startsWith('Descargando')}>Guardar rally sin conexión</Button>
+            <Button tone="ghost" onClick={download} disabled={progress?.startsWith(tr`Descargando`)}>{tr`Guardar rally sin conexión`}</Button>
           ) : null}
           {progress && <p role="status" className="px-3 text-sm text-ambar">{progress}</p>}
         </div>
       </div>
-      <p className="mt-4 text-xs text-white/40">Imagen: contiene datos Copernicus Sentinel modificados (2026). Carreteras: © colaboradores de OpenStreetMap, Overture Maps Foundation.</p>
+      <p className="mt-4 text-xs text-white/40">{tr`Imagen: contiene datos Copernicus Sentinel modificados (2026). Carreteras: © colaboradores de OpenStreetMap, Overture Maps Foundation.`}</p>
     </Screen>
   );
 }

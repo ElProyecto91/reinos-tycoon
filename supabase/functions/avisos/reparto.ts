@@ -15,6 +15,7 @@ export async function publicKey(rpc: Rpc, url: string) {
 export const message = (n: Notice) => ({
   title: `${n.league}: habéis corrido todos`,
   body: `Jornada ${n.n} completa. Toca para ver la repetición con todos los coches a la vez.`,
+  en: { title: `${n.league}: everyone has raced`, body: `Day ${n.n} complete. Tap to watch the replay with every car at once.` },
   url: `#jornada/${n.day_id}`,
   tag: `jornada-${n.day_id}`,
 });

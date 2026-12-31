@@ -2,9 +2,14 @@
 self.addEventListener('push', (event) => {
   let m = {};
   try { m = event.data.json(); } catch { /* un aviso ilegible se enseña con el texto general */ }
-  event.waitUntil(self.registration.showNotification(m.title || 'Rally Canarias', {
-    body: m.body || 'Hay novedades en tu liga.', tag: m.tag, icon: 'icons/icon-192.png', badge: 'icons/aviso.png', lang: 'es', data: { url: m.url || '#campeonatos' },
-  }));
+  event.waitUntil((async () => {
+    // El juego deja aquí el idioma elegido (src/i18n).
+    const lang = await caches.match('idioma', { cacheName: 'idioma' }).then((r) => r?.text()).catch(() => null);
+    const text = lang === 'en' ? { title: m.title, body: 'There is news in your league.', ...m.en } : m;
+    await self.registration.showNotification(text.title || 'Rally Canarias', {
+      body: text.body || 'Hay novedades en tu liga.', tag: m.tag, icon: 'icons/icon-192.png', badge: 'icons/aviso.png', lang: lang === 'en' ? 'en' : 'es', data: { url: m.url || '#campeonatos' },
+    });
+  })());
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

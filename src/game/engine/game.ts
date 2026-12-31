@@ -19,6 +19,7 @@ import { InputManager, type Action } from '../controls/input';
 import { buildPaceNotes, Copilot } from '../copiloto/pacenotes';
 import { notePhrases } from '../copiloto/phrases';
 import { CopilotVoice } from '../copiloto/voice';
+import { tr } from '../../i18n';
 import { Director, REPLAY_CAMERAS, type ReplayCamera } from '../cameras/director';
 import { pack, unpack } from '../replay/pack';
 import { ReplayPath } from '../replay/path';
@@ -436,7 +437,7 @@ export class Game {
     else if (a === 'recover' && !this.paused) this.sim.recover();
     else if (a === 'camera') {
       this.chase.next();
-      this.say(`Cámara: ${CAMERA_NAMES[this.chase.mode]}`, 1.2);
+      this.say(tr`Cámara: ${tr(CAMERA_NAMES[this.chase.mode])}`, 1.2);
       useSettings.getState().set({ camera: this.chase.mode });
     }
   }
@@ -504,7 +505,7 @@ export class Game {
       if (e.type === 'go') {
         if (this.options.official) markOfficialStarted();
         this.audio.beep(true);
-        this.say('¡YA!', 1);
+        this.say(tr`¡YA!`, 1);
       } else if (e.type === 'impact') {
         this.audio.impact(e.strength);
         const { body } = this.sim.vehicle;
@@ -516,12 +517,12 @@ export class Game {
           this.dented = true;
         }
       } else if (e.type === 'damage') {
-        this.say(`${PART_NAMES[e.part]}: ${STAGE_NAMES[wearStage(this.sim.vehicle.damage.wear[e.part])]}`);
+        this.say(`${tr(PART_NAMES[e.part])}: ${tr(STAGE_NAMES[wearStage(this.sim.vehicle.damage.wear[e.part])])}`);
       } else if (e.type === 'penalty') {
-        this.say(e.reason === 'recuperacion' ? `Recuperado · +${e.seconds} s` : `Recorte · +${e.seconds} s`);
+        this.say(e.reason === 'recuperacion' ? tr`Recuperado · +${e.seconds} s` : tr`Recorte · +${e.seconds} s`);
         if (e.reason === 'recuperacion') this.chase.reset();
       } else if (e.type === 'split') {
-        this.say(`Parcial ${e.index + 1}`, 2);
+        this.say(tr`Parcial ${e.index + 1}`, 2);
       } else if (e.type === 'finish') this.finish();
       else if (e.type === 'retire') this.finish(e.cause);
     }

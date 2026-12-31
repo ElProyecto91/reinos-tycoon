@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStor
 import type { TouchButton } from '../game/controls/input';
 import { useSettings } from '../stores/settings';
 import { clamp } from '../utils/math';
+import { tr } from '../i18n';
 
 type Press = (b: TouchButton, pressed: boolean) => void;
 
@@ -103,21 +104,21 @@ export function TouchControls({ press, swap, scale: wanted, manual, edit = false
   const s = (v: number) => ({ zoom: v });
   const steering = (
     <div className="flex items-end gap-3" style={s(scale)}>
-      <Pad b="left" press={press} label="Izquierda" className="h-24 w-24 rounded-2xl"><Arrow /></Pad>
-      <Pad b="right" press={press} label="Derecha" className="h-24 w-24 rounded-2xl"><Arrow flip /></Pad>
+      <Pad b="left" press={press} label={tr`Izquierda`} className="h-24 w-24 rounded-2xl"><Arrow /></Pad>
+      <Pad b="right" press={press} label={tr`Derecha`} className="h-24 w-24 rounded-2xl"><Arrow flip /></Pad>
     </div>
   );
   const pedals = (
     <div className="flex items-end gap-2.5" style={s(scale)}>
       {manual && (
         <div className="flex flex-col gap-2">
-          <Pad b="shiftUp" press={press} label="Subir marcha" className="h-13 w-13 rounded-full text-2xl">+</Pad>
-          <Pad b="shiftDown" press={press} label="Bajar marcha" className="h-13 w-13 rounded-full text-2xl">−</Pad>
+          <Pad b="shiftUp" press={press} label={tr`Subir marcha`} className="h-13 w-13 rounded-full text-2xl">+</Pad>
+          <Pad b="shiftDown" press={press} label={tr`Bajar marcha`} className="h-13 w-13 rounded-full text-2xl">−</Pad>
         </div>
       )}
-      <Pad b="handbrake" press={press} label="Freno de mano" className="h-20 w-18 rounded-2xl"><Lever /></Pad>
-      <Pad b="brake" press={press} label="Freno" className="h-22 w-24 rounded-2xl"><Pedal /></Pad>
-      <Pad b="throttle" press={press} label="Acelerador" className="h-32 w-20 rounded-2xl"><Pedal long /></Pad>
+      <Pad b="handbrake" press={press} label={tr`Freno de mano`} className="h-20 w-18 rounded-2xl"><Lever /></Pad>
+      <Pad b="brake" press={press} label={tr`Freno`} className="h-22 w-24 rounded-2xl"><Pedal /></Pad>
+      <Pad b="throttle" press={press} label={tr`Acelerador`} className="h-32 w-20 rounded-2xl"><Pedal long /></Pad>
     </div>
   );
   return (

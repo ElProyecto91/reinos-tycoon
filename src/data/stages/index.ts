@@ -1,3 +1,4 @@
+import { decimal } from '../../i18n';
 import type { StageDef } from '../../game/stages/types';
 import sprints from './sprints.json';
 import tramos from './tramos.json';
@@ -23,7 +24,7 @@ interface Sprint { id: string; base: string; from: number; lengthM: number; refS
 /** Tramos cortos de las ligas (45-60 s), recortados de los anteriores por scripts/sprints.mjs. */
 export const SPRINTS: (StageDef & { refS: number })[] = (sprints as Sprint[]).map((p) => {
   const base = STAGES.find((s) => s.id === p.base)!;
-  return { ...base, id: p.id, name: `${base.name} · km ${(p.from / 1000).toFixed(1).replace('.', ',')}`, base: p.base, from: p.from, lengthM: p.lengthM, refS: p.refS };
+  return { ...base, id: p.id, get name() { return `${base.name} · km ${decimal(p.from / 1000, 1)}`; }, base: p.base, from: p.from, lengthM: p.lengthM, refS: p.refS };
 });
 
 export const CERTEZA: Record<StageDef['certeza'], string> = {

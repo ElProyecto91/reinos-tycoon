@@ -1,3 +1,4 @@
+import { currentLanguage } from '../../i18n';
 import type { CopilotClips } from '../copiloto/voice';
 
 /** Sonido del juego: grabaciones reales (motor, derrape, grava, cambio y copiloto) mezcladas con Web Audio. */
@@ -204,7 +205,8 @@ export class AudioEngine {
   }
 
   private async loadVoice() {
-    const [index, buffer] = await Promise.all([get('copiloto.json').then((r) => r.json() as Promise<CopilotClips>), this.decode('copiloto')]);
+    const file = currentLanguage() === 'en' ? 'copiloto-en' : 'copiloto';
+    const [index, buffer] = await Promise.all([get(`${file}.json`).then((r) => r.json() as Promise<CopilotClips>), this.decode(file)]);
     this.voiceClips = { index, buffer };
   }
 

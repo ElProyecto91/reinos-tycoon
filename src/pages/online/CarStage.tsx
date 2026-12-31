@@ -6,6 +6,7 @@ import { showWear, type CarLook, type CarMesh } from '../../game/vehicles/carMod
 import { PART_NAMES, PARTS, wearStage, type Part, type Wear } from '../../game/vehicles/damage';
 import { createShowroom, parkedCar } from '../../game/vehicles/showroom';
 import { workshopSet } from '../../game/vehicles/workshopSet';
+import { tr, trOptions } from '../../i18n';
 
 export type View = 'giro' | 'frente' | 'trasera' | 'lateral' | 'interior';
 export const VIEWS: [View, string][] = [['giro', 'Exterior'], ['frente', 'Delante'], ['trasera', 'Detrás'], ['lateral', 'Lateral'], ['interior', 'Interior']];
@@ -136,16 +137,16 @@ export function CarStage({ spec, look, wear, working = null, onPart }: { spec: C
   return (
     <div>
       <div className="relative overflow-hidden bg-[#0c0e11]">
-        <canvas ref={canvas} data-testid="coche-liga" data-vista={view} className={`h-72 w-full touch-pan-y transition-opacity duration-500 sm:h-[26rem] ${ready ? 'opacity-100' : 'opacity-0'}`} aria-label={`Vista 3D de ${spec.name}. Arrastra para girarlo.`} />
+        <canvas ref={canvas} data-testid="coche-liga" data-vista={view} className={`h-72 w-full touch-pan-y transition-opacity duration-500 sm:h-[26rem] ${ready ? 'opacity-100' : 'opacity-0'}`} aria-label={tr`Vista 3D de ${spec.name}. Arrastra para girarlo.`} />
         {PARTS.map((p) => (wearStage(wear[p]) > 0 || working?.includes(p)) && (
-          <button key={p} ref={(b) => { marks.current[p] = b; }} type="button" onClick={() => onPart?.(p)} title={PART_NAMES[p]} aria-label={`${PART_NAMES[p]}: ${Math.round(wear[p] * 100)} % de daño`}
+          <button key={p} ref={(b) => { marks.current[p] = b; }} type="button" onClick={() => onPart?.(p)} title={tr(PART_NAMES[p])} aria-label={tr`${tr(PART_NAMES[p])}: ${Math.round(wear[p] * 100)} % de daño`}
             className={`race-label tabnum absolute top-0 left-0 flex h-8 min-w-8 items-center justify-center rounded-full border-2 bg-black/75 px-1 text-xs not-italic ${working?.includes(p) ? 'animate-pulse' : ''}`} style={{ borderColor: wearColor(wear[p]), color: wearColor(wear[p]) }}>
             {Math.round(wear[p] * 100)}
           </button>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Vista">
-        {VIEWS.map(([v, text]) => <button key={v} type="button" aria-pressed={v === view} onClick={() => show(v)} className={`cut race-label px-3 py-1.5 text-sm ${v === view ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{text}</button>)}
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={tr`Vista`}>
+        {trOptions(VIEWS).map(([v, text]) => <button key={v} type="button" aria-pressed={v === view} onClick={() => show(v)} className={`cut race-label px-3 py-1.5 text-sm ${v === view ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>{text}</button>)}
       </div>
     </div>
   );

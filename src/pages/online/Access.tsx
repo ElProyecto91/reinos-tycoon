@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { go } from '../../app/router';
-import { Button, Panel, Screen } from '../../components/ui';
+import { Button, LanguageLink, Panel, Screen } from '../../components/ui';
 import { DEFAULT_PLAYER, useSettings } from '../../stores/settings';
 import { claimEntry, preview, redeem, signUp } from '../../systems/online/api';
 import { leagues } from '../../systems/online/league';
 import { enter, refreshIdentity, useOnline } from '../../systems/online/session';
 import { Field, Loading, Problem, SEEN, useAction, useLoad } from './kit';
+import { tr } from '../../i18n';
 
 const send = (fn: () => void) => (e: FormEvent) => {
   e.preventDefault();
@@ -35,9 +36,9 @@ function PasteLink() {
   };
   return (
     <form onSubmit={send(open)}>
-      <Field label="Pega aquí el enlace" required value={text} onChange={(e) => setText(e.target.value)} />
-      <Problem text={bad ? 'Eso no parece un enlace de Rally Canarias.' : ''} />
-      <Button type="submit" tone="ghost" className="!py-2">Abrir</Button>
+      <Field label={tr`Pega aquí el enlace`} required value={text} onChange={(e) => setText(e.target.value)} />
+      <Problem text={bad ? tr`Eso no parece un enlace de Rally Canarias.` : ''} />
+      <Button type="submit" tone="ghost" className="!py-2">{tr`Abrir`}</Button>
     </form>
   );
 }
@@ -45,16 +46,16 @@ function PasteLink() {
 /** Pantalla sin sesión: crear una liga o entrar con un enlace. */
 export function Door() {
   return (
-    <Screen title="Ligas" kicker="Con tu gente">
+    <Screen title={tr`Ligas`} kicker={tr`Con tu gente`}>
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
-          <h2 className="race-title mb-1 text-3xl">Crea la tuya</h2>
-          <p className="mb-4 text-white/75">Un tramo corto distinto cada día y tres intentos por piloto. Pones un nombre, eliges los días y mandas el enlace. Sin correo ni contraseña.</p>
-          <Button onClick={() => go('nueva-liga')}>Crear liga</Button>
+          <h2 className="race-title mb-1 text-3xl">{tr`Crea la tuya`}</h2>
+          <p className="mb-4 text-white/75">{tr`Un tramo corto distinto cada día y tres intentos por piloto. Pones un nombre, eliges los días y mandas el enlace. Sin correo ni contraseña.`}</p>
+          <Button onClick={() => go('nueva-liga')}>{tr`Crear liga`}</Button>
         </Panel>
         <Panel>
-          <h2 className="race-title mb-1 text-3xl">¿Te han invitado?</h2>
-          <p className="mb-3 text-white/75">Abre el enlace en este dispositivo. Si ya corrías en otro, crea allí tu enlace personal, en «Mi cuenta», y ábrelo aquí.</p>
+          <h2 className="race-title mb-1 text-3xl">{tr`¿Te han invitado?`}</h2>
+          <p className="mb-3 text-white/75">{tr`Abre el enlace en este dispositivo. Si ya corrías en otro, crea allí tu enlace personal, en «Mi cuenta», y ábrelo aquí.`}</p>
           <PasteLink />
         </Panel>
       </div>
@@ -82,25 +83,26 @@ export function Invitation({ code }: { code: string }) {
     }).then((ok) => ok && go(to));
   };
 
-  const title = data?.name ?? 'Invitación';
+  const title = data?.name ?? tr`Invitación`;
   return (
-    <Screen title={title} kicker={data?.host ? `${data.host} te invita` : 'Rally Canarias'}>
+    <Screen title={title} kicker={data?.host ? tr`${data.host} te invita` : 'Rally Canarias'}>
       <Panel className="max-w-lg">
+        <LanguageLink />
         {!data && !closed && <Loading />}
         {data?.name && (
-          <p className="mb-4 text-white/75">{data.league ? `Liga de ${data.days} días: un tramo corto cada día, tres intentos y gana el mejor tiempo.` : 'Sala privada con campeonatos y ligas.'} {data.players === 1 ? 'Ya hay una persona dentro.' : `Ya hay ${data.players} personas dentro.`}</p>
+          <p className="mb-4 text-white/75">{data.league ? tr`Liga de ${data.days} días: un tramo corto cada día, tres intentos y gana el mejor tiempo.` : tr`Sala privada con campeonatos y ligas.`} {data.players === 1 ? tr`Ya hay una persona dentro.` : tr`Ya hay ${data.players} personas dentro.`}</p>
         )}
         {inside ? (
           <>
             {/* Quien ya está dentro puede volver con un enlace agotado. */}
             <Problem text={error || (data ? '' : closed)} />
-            {(data || closed) && <Button onClick={join} disabled={busy}>{busy ? 'Entrando…' : `Entrar como ${me}`}</Button>}
+            {(data || closed) && <Button onClick={join} disabled={busy}>{busy ? tr`Entrando…` : tr`Entrar como ${me}`}</Button>}
           </>
         ) : data ? (
           <form onSubmit={send(join)}>
-            <Field label="Tu nombre de piloto" required maxLength={20} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} hint={`Es lo único que hace falta. Lo verá el resto. ${SEEN}`} />
+            <Field label={tr`Tu nombre de piloto`} required maxLength={20} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} hint={tr`Es lo único que hace falta. Lo verá el resto. ${tr(SEEN)}`} />
             <Problem text={error} />
-            <Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Entrando…' : 'Entrar'}</Button>
+            <Button type="submit" disabled={busy || !name.trim()}>{busy ? tr`Entrando…` : tr`Entrar`}</Button>
           </form>
         ) : <Problem text={closed} retry={reload} />}
       </Panel>
@@ -113,12 +115,12 @@ export function Enter({ code }: { code: string }) {
   const { status, name } = useOnline();
   const { busy, error, run } = useAction();
   return (
-    <Screen title="Entrar aquí" kicker="Enlace personal">
+    <Screen title={tr`Entrar aquí`} kicker={tr`Enlace personal`}>
       <Panel className="max-w-lg">
-        <p className="mb-3 text-white/75">Este dispositivo quedará con tu cuenta: tus ligas, tu garaje y tus créditos. El enlace vale una sola vez; el otro dispositivo sigue como estaba.</p>
-        {status === 'dentro' && <p className="mb-3 text-ambar">Ahora mismo aquí está <b>{name}</b>. Al seguir, dejará de estarlo.</p>}
+        <p className="mb-3 text-white/75">{tr`Este dispositivo quedará con tu cuenta: tus ligas, tu garaje y tus créditos. El enlace vale una sola vez; el otro dispositivo sigue como estaba.`}</p>
+        {status === 'dentro' && <p className="mb-3 text-ambar">{tr`Ahora mismo aquí está`}{' '}<b>{name}</b>{tr`. Al seguir, dejará de estarlo.`}</p>}
         <Problem text={error} />
-        <Button disabled={busy} onClick={() => void run(async () => enter(await claimEntry(code))).then((ok) => ok && go('sala'))}>{busy ? 'Entrando…' : 'Entrar en este dispositivo'}</Button>
+        <Button disabled={busy} onClick={() => void run(async () => enter(await claimEntry(code))).then((ok) => ok && go('sala'))}>{busy ? tr`Entrando…` : tr`Entrar en este dispositivo`}</Button>
       </Panel>
     </Screen>
   );

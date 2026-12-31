@@ -8,6 +8,7 @@ import TouchEditor from '../pages/TouchEditor';
 import StageMap from '../pages/StageMap';
 import { lazyPage } from './lazyPage';
 import { go, useRoute } from './router';
+import { tr } from '../i18n';
 
 // El motor 3D y las físicas se descargan solo al entrar en garaje o carrera.
 const Garage = lazyPage(() => import('../pages/Garage'));
@@ -26,8 +27,8 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="carbon-bg flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-        <p>Algo ha fallado. Tus tiempos guardados no se han perdido.</p>
-        <button type="button" className="cut race-title bg-rojo px-6 py-3 text-xl" onClick={() => { go('inicio'); location.reload(); }}>Recargar</button>
+        <p>{tr`Algo ha fallado. Tus tiempos guardados no se han perdido.`}</p>
+        <button type="button" className="cut race-title bg-rojo px-6 py-3 text-xl" onClick={() => { go('inicio'); location.reload(); }}>{tr`Recargar`}</button>
       </div>
     );
   }
@@ -53,7 +54,7 @@ export default function App() {
     <Boundary>
       {/* Barrido rojo al cambiar de pantalla: la clave nueva reinicia la animación. */}
       <div aria-hidden key={`${page}/${arg}`} className="pointer-events-none fixed inset-0 z-50 overflow-hidden"><div className="wipe absolute inset-y-0 -left-[60%] w-[55%] bg-rojo" /></div>
-      <Suspense fallback={<div className="race-title carbon-bg flex h-full items-center justify-center text-3xl">Cargando…</div>}>{view}</Suspense>
+      <Suspense fallback={<div className="race-title carbon-bg flex h-full items-center justify-center text-3xl">{tr`Cargando…`}</div>}>{view}</Suspense>
     </Boundary>
   );
 }

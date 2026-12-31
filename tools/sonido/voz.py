@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Graba las frases del copiloto con la voz libre «davefx» (CC0) de Piper en public/sonidos/copiloto.*
+"""Graba las frases del copiloto con voces libres de Piper: «davefx» (CC0) en español y «bryce» (dominio público) en inglés.
 
-Uso: python3 tools/sonido/voz.py es_ES-davefx-medium.onnx < frases.json
-     (frases.json: la lista PHRASES de src/game/copiloto/phrases.ts)
+Uso: python3 tools/sonido/voz.py es_ES-davefx-medium.onnx copiloto < frases.json
+     python3 tools/sonido/voz.py en_US-bryce-medium.onnx copiloto-en < frases.json
+     (frases.json: cada frase de PHRASES, en src/game/copiloto/phrases.ts, con lo que se lee: {"Izquierda 3": "Left 3"})
 Necesita piper-tts, numpy, scipy y ffmpeg.
 """
 import json, re, subprocess, sys
@@ -13,12 +14,25 @@ from piper_tts import PiperVoice, SynthesisConfig
 
 OUT = Path(__file__).resolve().parents[2] / 'public' / 'sonidos'
 GAP = 0.15
-NUM = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis']
 voice = PiperVoice.load(sys.argv[1])
+name = sys.argv[2]
+english = name.endswith('-en')
+NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six'] if english else ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis']
 rate = voice.config.sample_rate
 
 
+def distance(n):
+    """Como lo cantan en inglés: 120 «one twenty», 1500 «fifteen hundred»."""
+    if n % 1000 == 0:
+        return f'{n // 1000} thousand'
+    if n % 100 == 0:
+        return f'{n // 100} hundred'
+    return f'{n // 100} {n % 100}' if n > 100 else str(n)
+
+
 def spoken(text):
+    if english and text.isdigit():
+        return distance(int(text)) + '.'
     text = re.sub(r'\b([1-6])\b', lambda m: NUM[int(m[1])], text)
     return text + (',' if re.search(r'[a-z] (y|larga|\w+)$', text) and not text.startswith('no ') else '.')
 
@@ -39,11 +53,11 @@ def speak(text):
 
 
 clips, parts, at = {}, [], 0
-for phrase in json.load(sys.stdin):
-    x = speak(phrase)
+for phrase, text in json.load(sys.stdin).items():
+    x = speak(text)
     clips[phrase] = [round(at / rate, 4), round(len(x) / rate, 4)]
     parts += [x, np.zeros(int(GAP * rate))]
     at += len(x) + int(GAP * rate)
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-b:a', '56k', str(OUT / 'copiloto.mp3')], input=np.concatenate(parts).astype(np.float32).tobytes(), check=True)
-json.dump(clips, open(OUT / 'copiloto.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-b:a', '56k', str(OUT / f'{name}.mp3')], input=np.concatenate(parts).astype(np.float32).tobytes(), check=True)
+json.dump(clips, open(OUT / f'{name}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(clips), 'frases', round(at / rate), 's')

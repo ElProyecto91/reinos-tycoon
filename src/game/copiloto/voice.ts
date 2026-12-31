@@ -1,3 +1,4 @@
+import { currentLanguage, locale, tr } from '../../i18n';
 import type { AudioEngine } from '../audio/audioEngine';
 
 /** Cada frase grabada: segundo donde empieza y duración dentro de `copiloto.mp3`. */
@@ -20,9 +21,9 @@ export class CopilotVoice {
     const voices = synth.getVoices();
     // Preferimos voces locales: funcionan sin conexión.
     this.voice =
-      voices.find((v) => v.lang === 'es-ES' && v.localService) ??
-      voices.find((v) => v.lang.startsWith('es') && v.localService) ??
-      voices.find((v) => v.lang.startsWith('es')) ??
+      voices.find((v) => v.lang === locale() && v.localService) ??
+      voices.find((v) => v.lang.startsWith(currentLanguage()) && v.localService) ??
+      voices.find((v) => v.lang.startsWith(currentLanguage())) ??
       null;
   }
 
@@ -31,8 +32,8 @@ export class CopilotVoice {
     const synth = this.synth;
     if (!synth) return;
     if (!this.voice) this.pick(synth);
-    const u = new SpeechSynthesisUtterance(phrases.join(', '));
-    u.lang = this.voice?.lang ?? 'es-ES';
+    const u = new SpeechSynthesisUtterance(phrases.map(tr).join(', '));
+    u.lang = this.voice?.lang ?? locale();
     if (this.voice) u.voice = this.voice;
     u.rate = 1.35;
     u.volume = this.volume;

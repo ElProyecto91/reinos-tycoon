@@ -9,6 +9,7 @@ import { storage, type AttemptRecord } from '../systems/persistence/storage';
 import { activeGroup, useOnline } from '../systems/online/session';
 import { downloadCsv } from '../utils/csv';
 import { formatTime } from '../utils/math';
+import { locale, tr } from '../i18n';
 
 const GroupRecords = lazy(() => import('./GroupRecords').then((m) => ({ default: m.GroupRecords })));
 
@@ -21,12 +22,12 @@ function Row({ a, pos }: { a: AttemptRecord; pos: number | string }) {
       <td className="race-title py-2 pr-2 text-xl text-rojo">{pos}</td>
       <td className="pr-2">
         <div className="race-label">{a.player}</div>
-        <div className="text-xs text-white/50">{getCar(a.carId).name} · {a.condition} · intento {a.attempt} · {new Date(a.date).toLocaleDateString('es-ES')}</div>
+        <div className="text-xs text-white/50">{tr`${getCar(a.carId).name} · ${tr(a.condition)} · intento ${a.attempt} · ${new Date(a.date).toLocaleDateString(locale())}`}</div>
       </td>
       <td className="text-right">
         <div className="race-title tabnum text-xl">{formatTime(a.total)}</div>
-        <div className={`text-xs ${color}`} title={a.flags.map((f) => FLAG_LABELS[f] ?? f).join(', ')}>
-          {label}{a.penalties.length > 0 && ` · +${a.penalties.reduce((s, p) => s + p.seconds, 0)} s`}
+        <div className={`text-xs ${color}`} title={a.flags.map((f) => tr(FLAG_LABELS[f] ?? f)).join(', ')}>
+          {tr(label)}{a.penalties.length > 0 && ` · +${a.penalties.reduce((s, p) => s + p.seconds, 0)} s`}
         </div>
       </td>
     </tr>
@@ -45,10 +46,10 @@ export default function Records() {
   };
 
   return (
-    <Screen title="Tiempos" kicker={tab === 'sala' && group ? group.name : 'Guardados en este dispositivo'}>
+    <Screen title={tr`Tiempos`} kicker={tab === 'sala' && group ? group.name : tr`Guardados en este dispositivo`}>
       <Panel>
-        <Choice label="Vista" value={tab} options={[...(group ? [['sala', 'Sala'] as ['sala', string]] : []), ['ranking', 'Este dispositivo'], ['historial', 'Historial']]} onChange={setTab} />
-        <label className="race-label mb-1 block text-sm text-white/60" htmlFor="tramo">Tramo</label>
+        <Choice label={tr`Vista`} value={tab} options={[...(group ? [['sala', tr`Sala`] as ['sala', string]] : []), ['ranking', tr`Este dispositivo`], ['historial', tr`Historial`]]} onChange={setTab} />
+        <label className="race-label mb-1 block text-sm text-white/60" htmlFor="tramo">{tr`Tramo`}</label>
         <select id="tramo" value={stageId} onChange={(e) => setStage(e.target.value)} className="race-label mb-3 w-full border border-line bg-panel px-3 py-2 text-lg">
           {RALLIES.map((r) => (
             <optgroup key={r.id} label={r.name}>
@@ -56,17 +57,17 @@ export default function Records() {
             </optgroup>
           ))}
         </select>
-        {tab !== 'historial' && <Choice label="Carretera" value={condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={setCondition} />}
+        {tab !== 'historial' && <Choice label={tr`Carretera`} value={condition} options={[['seco', tr`Seco`], ['mojado', tr`Mojado`]]} onChange={setCondition} />}
         {tab === 'sala' && group ? (
           <Suspense fallback={null}><GroupRecords groupId={group.id} stageId={stageId} condition={condition} /></Suspense>
         ) : rows.length === 0 ? (
-          <p className="py-6 text-center text-white/50">Aún no hay tiempos aquí. Termina un tramo para estrenar la tabla.</p>
+          <p className="py-6 text-center text-white/50">{tr`Aún no hay tiempos aquí. Termina un tramo para estrenar la tabla.`}</p>
         ) : (
           <table className="w-full">
             <tbody>{rows.slice(0, 50).map((a, i) => <Row key={a.id} a={a} pos={tab === 'ranking' ? i + 1 : '·'} />)}</tbody>
           </table>
         )}
-        <Button tone="ghost" className="mt-4" onClick={exportCsv} disabled={storage.attempts().length === 0}>Exportar CSV</Button>
+        <Button tone="ghost" className="mt-4" onClick={exportCsv} disabled={storage.attempts().length === 0}>{tr`Exportar CSV`}</Button>
       </Panel>
     </Screen>
   );
