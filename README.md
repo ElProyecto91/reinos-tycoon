@@ -66,7 +66,7 @@ En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coc
 
 **Salida.** La primera de cada sesión enseña a la tripulación entrar al coche, cerrar la puerta, ponerse casco y cinturón y repasar las notas. Se salta con cualquier tecla o toque y se quita en Ajustes.
 
-**Idioma.** Español o inglés, desde la portada, la invitación o Ajustes: textos, fechas, notas y voz del copiloto y avisos. El público y los carteles siguen en español, porque estamos en Canarias.
+**Idioma.** Español. En Ajustes se puede pasar a inglés: textos, fechas, notas y voz del copiloto y avisos. El público y los carteles siguen en español, porque estamos en Canarias.
 
 ## Arquitectura
 

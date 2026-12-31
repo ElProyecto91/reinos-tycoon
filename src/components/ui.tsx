@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { go } from '../app/router';
 import { tr } from '../i18n';
-import { useSettings } from '../stores/settings';
 
 export function Button({ tone = 'solid', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'solid' | 'ghost' }) {
   const tones = tone === 'solid' ? 'bg-rojo text-white hover:brightness-110' : 'bg-white/8 text-white hover:bg-white/15';
@@ -54,11 +53,4 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return <Choice label={label} value={value ? 1 : 0} options={[[1, tr`Sí`], [0, tr`No`]]} onChange={(v) => onChange(v === 1)} />;
-}
-
-/** Para quien no lee el idioma actual: se ofrece el otro, escrito en ese otro. */
-export function LanguageLink() {
-  const { language, set } = useSettings();
-  const [next, text] = language === 'es' ? (['en', 'English'] as const) : (['es', 'Español'] as const);
-  return <button type="button" lang={next} className="race-label pointer-events-auto mt-2 mb-1 border border-white/25 bg-black/40 px-3 py-1 text-sm text-white/80 hover:text-white" onClick={() => set({ language: next })}>{text}</button>;
 }

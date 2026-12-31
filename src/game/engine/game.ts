@@ -169,7 +169,7 @@ export class Game {
     const max = this.renderer.pixelRatio;
     this.governor = new Governor(max, Math.min(max, this.quality.minPixelRatio));
     this.carSpec = upgraded(getCar(s.carId), official?.upgrades);
-    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : assistFor(s.assist, official?.league), damage: DAMAGE[s.damage], wear: this.startWear(), retire: this.options.official?.retire });
+    this.sim = new Simulation({ data: this.data, car: this.carSpec, condition: s.condition, tyre: s.tyre, automatic: this.options.demo ? true : s.automatic, assist: this.options.demo ? undefined : assistFor(s.assist, !!official), damage: DAMAGE[s.damage], wear: this.startWear(), retire: this.options.official?.retire });
     const rival = replay || this.options.demo ? null : storage.rival(def.id, s.condition);
     const ghost = rival?.ghost ?? (s.ghost && !replay && !this.options.demo ? storage.ghost(def.id, s.condition) : null);
     const run = ghost && (await unpack(ghost.replay).catch(() => ''));
@@ -550,7 +550,7 @@ export class Game {
       this.audio.beep(true);
       this.voice.say(['Meta']);
     }
-    const aids = assistFor(s.assist, official?.league);
+    const aids = assistFor(s.assist, !!official);
     const won = demo || retired || check.status === 'no_valido' ? [] : noteRun({
       stageId, carId: this.carSpec.id, wet: s.condition === 'mojado', hour: s.hour, penalties: r.penalties.length, automatic: s.automatic, unaided: aids === 0,
       improved: outcome.best !== null && r.total < outcome.best, unscathed: !!this.sim.config.damage && Object.values(this.sim.vehicle.damage.wear).every((w) => w < 0.01),

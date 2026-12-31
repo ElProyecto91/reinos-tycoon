@@ -44,8 +44,8 @@ describe('cámaras', () => {
   });
 });
 
-it('en las ligas nadie lleva ayudas, diga lo que diga su ajuste', () => {
-  for (const level of ['altas', 'medias', 'ninguna'] as const) expect(assistFor(level, 'liga')).toBe(0);
+it('en ligas y campeonatos nadie lleva ayudas, diga lo que diga su ajuste', () => {
+  for (const level of ['altas', 'medias', 'ninguna'] as const) expect(assistFor(level, true)).toBe(0);
   expect(assistFor('altas')).toBe(1);
   expect(assistFor('medias')).toBeGreaterThan(0);
 });

@@ -4,7 +4,6 @@ import { getCar } from '../data/cars';
 import { crewLook, DEFAULT_PLAYER, homeCar, useSettings } from '../stores/settings';
 import { useOnline } from '../systems/online/session';
 import { HomeCar } from './HomeCar';
-import { LanguageLink } from '../components/ui';
 import { tr } from '../i18n';
 
 const ITEMS = [
@@ -40,7 +39,6 @@ export default function Home() {
             <div className="race-label text-sm text-ambar">{tr`Islas Canarias · competición privada`}</div>
             <h1 className="race-title home-title">{tr`Rally`}{' '}<span className="text-rojo">{tr`Canarias`}</span></h1>
             <div className="grow-in mt-2 h-1.5 w-40 bg-rojo" />
-            <LanguageLink />
           </header>
           <nav className="stagger pointer-events-auto grid grid-cols-2 gap-2 landscape:grid-cols-1 landscape:gap-1.5" aria-label={tr`Menú principal`}>
             <button type="button" onClick={start} className="cut group col-span-full bg-rojo px-6 py-4 text-left transition duration-200 hover:brightness-110">

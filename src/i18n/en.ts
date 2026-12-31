@@ -54,7 +54,7 @@ const TEXTS: Record<string, string> = {
   'Con neumático de asfalto en mojado el coche apenas agarra. Pon lluvia o mixto.': 'Dry tyres barely grip in the wet. Fit wet or mixed ones.',
   'En seco el neumático de lluvia pierde agarre. Mejor asfalto.': 'Wet tyres lose grip in the dry. Dry ones are better.',
   'Ayudas a la conducción': 'Driving aids', Altas: 'High', Medias: 'Medium', Ninguna: 'None', Cambio: 'Gearbox', Automático: 'Automatic', Manual: 'Manual',
-  'En las ligas todos corren sin ayudas: ni control de tracción, ni antibloqueo, ni estabilidad.': 'In leagues everyone drives without aids: no traction control, no anti-lock brakes, no stability control.',
+  'En ligas y campeonatos todos corren sin ayudas: ni control de tracción, ni antibloqueo, ni estabilidad.': 'In leagues and championships everyone drives without aids: no traction control, no anti-lock brakes, no stability control.',
 
   // Carrera
   ahora: 'now', ' · luego {0} m': ' · then {0} m', '¡YA!': 'GO!', 'Cámara: {0}': 'Camera: {0}', 'Recuperado · +{0} s': 'Recovered · +{0} s', 'Recorte · +{0} s': 'Corner cut · +{0} s',

@@ -251,7 +251,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
                     <div className="flex flex-wrap gap-1.5">{state.cars.map((c) => <button key={c.car_id} type="button" disabled={!!c.repair_until} aria-pressed={c.car_id === carId} onClick={() => setPick(c.car_id)} className={`race-label w-40 border-b-4 px-2 pt-1 pb-2 text-left leading-tight disabled:opacity-45 ${c.car_id === carId ? 'border-ambar bg-white/14' : 'border-transparent bg-white/6 hover:bg-white/10'}`}><CarPhoto id={c.car_id} className="w-full" />{getCar(c.car_id).name}{c.repair_until && tr` · taller`}</button>)}</div>
                   </fieldset>
                 )}
-                {!waiting && <DrivingOptions condition={today.condition} league />}
+                {!waiting && <DrivingOptions condition={today.condition} official />}
                 {car && !entry.used && !unfit && league.config.damage !== 'no' && Object.values(car.wear).some((v) => v > 10) && <p className="mb-2 text-sm text-ambar">{tr`Este coche sale tocado.`}{' '}<button type="button" className="underline" onClick={openWorkshop}>{tr`Ir al taller`}</button></p>}
                 {unfit && <p className="mb-2 text-sm text-rojo">{tr`Con ese daño este coche no puede tomar la salida.`}{' '}<button type="button" className="underline" onClick={openWorkshop}>{tr`Ir al taller`}</button></p>}
                 <Problem text={act.error} />

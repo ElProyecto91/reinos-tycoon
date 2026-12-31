@@ -352,8 +352,10 @@ try {
         if (wide) bad.push(`${view} ${label}: se sale de la pantalla ${wide === true ? '' : wide}`);
         await p.screenshot({ path: `${out}en-${view}-${label}.png`, fullPage: true });
       };
-      await p.goto(base);
+      await p.goto(`${base}#ajustes`);
       await button(p, 'English').click();
+      await p.getByRole('heading', { name: 'Settings' }).waitFor();
+      await reopen(p, '');
       await button(p, /^Leagues/).waitFor();
       await p.waitForTimeout(2500);
       await check('portada');
@@ -369,6 +371,8 @@ try {
       for (const name of ['Today', 'Overall', 'Garage', 'Workshop', 'Prizes', 'Calendar']) { await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click(); await p.waitForTimeout(1500); await check(`liga-${name}`); }
       await reopen(p, `campeonato/${champ}`);
       await p.getByText('Winter Cup').waitFor();
+      await p.getByText('without aids').waitFor();
+      if (await p.getByText('Driving aids').count()) bad.push(`${view}: el campeonato deja elegir ayudas`);
       await check('campeonato');
       await reopen(p, 'nuevo-campeonato');
       await button(p, 'Add').click();
@@ -384,8 +388,9 @@ try {
     if (bad.length) throw new Error(`FALLO en inglés:\n${bad.join('\n')}`);
     ok(true, 'ninguna pantalla deja textos en español ni se sale por los lados');
     const p = await visitor({ ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 });
-    await p.goto(base);
+    await p.goto(`${base}#ajustes`);
     await button(p, 'English').click();
+    await p.getByRole('heading', { name: 'Settings' }).waitFor();
     const { lengthM } = JSON.parse(readFileSync('src/data/stages/tramos.json')).find((s) => s.id === 'la-salemera');
     await reopen(p, `carrera/la-salemera?skip=${lengthM - 330}`);
     await p.waitForFunction(() => document.querySelector('[data-testid=copiloto]')?.textContent.length > 3, null, { timeout: 120000 });

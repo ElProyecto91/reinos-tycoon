@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { go } from '../../app/router';
-import { Button, LanguageLink, Panel, Screen } from '../../components/ui';
+import { Button, Panel, Screen } from '../../components/ui';
 import { DEFAULT_PLAYER, useSettings } from '../../stores/settings';
 import { claimEntry, preview, redeem, signUp } from '../../systems/online/api';
 import { leagues } from '../../systems/online/league';
@@ -87,7 +87,6 @@ export function Invitation({ code }: { code: string }) {
   return (
     <Screen title={title} kicker={data?.host ? tr`${data.host} te invita` : 'Rally Canarias'}>
       <Panel className="max-w-lg">
-        <LanguageLink />
         {!data && !closed && <Loading />}
         {data?.name && (
           <p className="mb-4 text-white/75">{data.league ? tr`Liga de ${data.days} días: un tramo corto cada día, tres intentos y gana el mejor tiempo.` : tr`Sala privada con campeonatos y ligas.`} {data.players === 1 ? tr`Ya hay una persona dentro.` : tr`Ya hay ${data.players} personas dentro.`}</p>
