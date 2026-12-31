@@ -1,12 +1,31 @@
 import { defineConfig } from 'vitest/config';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { BUNDLED_STAGE, STAGE_CACHE } from './src/data/stages/cache';
 
+/**
+ * El motor de físicas trae su WebAssembly escrito como texto dentro del JavaScript (4,1 MB que hay que leer y
+ * descodificar en cada arranque). Al compilar se usa el mismo binario como archivo aparte: 3 MB que el navegador
+ * compila mientras llegan. Son idénticos byte a byte, así que las físicas no cambian.
+ */
+const physicsBinary = (): Plugin => ({
+  name: 'fisicas-binario',
+  apply: 'build',
+  transform(code, id) {
+    if (!id.endsWith('/rapier3d-compat/dist/rapier.mjs')) return null;
+    let found = 0;
+    const out = code.replace(/\w+\.toByteArray\("[A-Za-z0-9+/=]+"\)\.buffer/, () => (found++, 'fetch(__binario)'));
+    if (!found) this.error('rapier3d-compat ha cambiado: revisa el complemento fisicas-binario');
+    return { code: `import __binario from '${id.replace('rapier.mjs', 'rapier_wasm3d_bg.wasm')}?url';\n${out}`, map: null };
+  },
+});
+
 export default defineConfig({
   base: './',
   plugins: [
+    physicsBinary(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -31,7 +50,7 @@ export default defineConfig({
       },
       workbox: {
         // El juego y un tramo se precachean; los demás se guardan al correrlos o al pedirlo.
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp,mp3}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp,mp3,wasm}'],
         globIgnores: ['sonidos/nombres/**', '*/hd/**', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria|tenerife-lejos)*'],
         // ignoreVary: las texturas se piden con otra cabecera Origin que la descarga y no casarían.
         // Cada piloto solo descarga su nombre, y queda guardado para correr sin conexión.
