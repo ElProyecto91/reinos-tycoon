@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { rng } from '../../utils/math';
+import { rng, valueNoise } from '../../utils/math';
 import type { GridRect, StageFiles } from '../stages/types';
 import type { Condition } from '../physics/surfaces';
 import type { Hour } from './hours';
 import { islandLook } from './island';
 
-export type SkyImage = 'cielo_seco' | 'cielo_cumulos' | 'cielo_alisios' | 'cielo_calima' | 'cielo_mojado' | 'cielo_tarde' | 'cielo_noche';
+export type SkyImage = 'cielo_seco' | 'cielo_cumulos' | 'cielo_alisios' | 'cielo_calima' | 'cielo_mojado' | 'cielo_tarde' | 'cielo_amanecer' | 'cielo_noche';
 
 export interface Atmosphere {
   sunDir: THREE.Vector3;
@@ -18,14 +18,23 @@ export interface Atmosphere {
   fogColor: THREE.Color;
   fogDensity: number;
   exposure: number;
+  /** Bruma que tapa el cielo (0 a 1) y que va y viene a lo largo del tramo. */
+  mist: number;
   /** Fotografía del cielo, dónde está en ella el astro (fracción horizontal) y cuánto se aclara o tiñe. */
   sky: { image: SkyImage; sunU: number; gain: number; tint: THREE.Color };
   cloud: THREE.Color;
   night: boolean;
 }
 
+/** Densidad de la niebla en un punto del tramo: bancos de unos cientos de metros, nunca clara del todo ni ciega. */
+export const fogAt = (atm: Atmosphere, s: number) => atm.fogDensity * (atm.mist ? 1 + 0.35 * valueNoise(s / 260, 4.5, 91) : 1);
+
 /** Luz de cada hora con el cielo despejado (seco) o cerrado por los alisios (mojado). */
 export function atmosphere(condition: Condition, hour: Hour = 'dia', isla = 'gran-canaria'): Atmosphere {
+  return { mist: 0, ...light(condition, hour, isla) };
+}
+
+function light(condition: Condition, hour: Hour, isla: string): Omit<Atmosphere, 'mist'> & { mist?: number } {
   const look = islandLook(isla);
   const wet = condition === 'mojado';
   const c = (hex: string) => new THREE.Color(hex);
@@ -37,6 +46,23 @@ export function atmosphere(condition: Condition, hour: Hour = 'dia', isla = 'gra
     return wet
       ? { sunDir, sunColor: c('#e0b9a0'), sunIntensity: 0.4, skyIntensity: 0.9, ambient: 0.5, ambientColor: c('#b7b3c6'), fogColor: c('#5f5c69'), fogDensity: 0.0011, exposure: 1.2, sky: { ...cloudy, gain: 0.42, tint: c('#e8d6e6') }, cloud: c('#77737f'), night: false }
       : { sunDir, sunColor: c('#ff9d52'), sunIntensity: 4.6, skyIntensity: 0.75, ambient: 0.5, ambientColor: c('#c3bdcb'), fogColor: c('#a08a92'), fogDensity: 0.00026, exposure: 1.3, sky: { image: 'cielo_tarde', sunU: 0.62, gain: 0.95, tint: c('#ffffff') }, cloud: c('#e2b9ad'), night: false };
+  }
+  if (hour === 'amanecer') {
+    // Recién salido del mar, al este: luz rosada y rasante con el aire aún húmedo.
+    const sunDir = dir(0.93, 0.21, 0.3);
+    return wet
+      ? { sunDir, sunColor: c('#d9c3c4'), sunIntensity: 0.4, skyIntensity: 0.95, ambient: 0.6, ambientColor: c('#aeb8cf'), fogColor: c('#6b7180'), fogDensity: 0.0014, exposure: 1.2, sky: { ...cloudy, gain: 0.5, tint: c('#dfe2f2') }, cloud: c('#8a8d9b'), night: false }
+      : { sunDir, sunColor: c('#ffb37c'), sunIntensity: 3.9, skyIntensity: 0.85, ambient: 0.55, ambientColor: c('#b4bfda'), fogColor: c('#a9a3ae'), fogDensity: 0.00042, exposure: 1.28, sky: { image: 'cielo_amanecer', sunU: 0.61, gain: 0.95, tint: c('#ffffff') }, cloud: c('#e6cfcb'), night: false };
+  }
+  if (hour === 'nublado') {
+    // Panza de burro: luz sin sombras marcadas y colores apagados.
+    const sunDir = dir(0.5, 0.75, 0.42);
+    const dark = wet ? 0.86 : 1;
+    return { sunDir, sunColor: c('#dfe1e2'), sunIntensity: 0.75 * dark, skyIntensity: 1.2 * dark, ambient: 1.15 * dark, ambientColor: c('#c7cfd8'), fogColor: c(wet ? '#7f878e' : '#969ea5'), fogDensity: wet ? 0.0013 : 0.00055, exposure: 1.16, sky: { ...cloudy, gain: 0.84 * dark, tint: c('#ffffff') }, cloud: c('#b4bbc2'), night: false };
+  }
+  if (hour === 'niebla') {
+    const sunDir = dir(0.6, 0.7, 0.4);
+    return { sunDir, sunColor: c('#e3e4e2'), sunIntensity: 0.3, skyIntensity: 1.15, ambient: 1.35, ambientColor: c('#cbd1d4'), fogColor: c(wet ? '#8b9396' : '#a3aaac'), fogDensity: wet ? 0.0155 : 0.014, mist: 0.96, exposure: 1.12, sky: { ...cloudy, gain: 0.85, tint: c('#ffffff') }, cloud: c('#a9b0b3'), night: false };
   }
   if (hour === 'noche') {
     const sunDir = dir(0.5, 0.62, 0.6);
@@ -64,11 +90,12 @@ function skyDome(atm: Atmosphere, image: THREE.Texture): THREE.Mesh {
       image: { value: image },
       yaw: { value: atm.sky.sunU - Math.atan2(atm.sunDir.z, atm.sunDir.x) / (Math.PI * 2) },
       horizon: { value: atm.fogColor },
+      mist: { value: atm.mist },
       gain: { value: atm.sky.tint.clone().multiplyScalar(atm.sky.gain) },
     },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D image; uniform float yaw; uniform vec3 horizon, gain; varying vec3 vDir;
+      uniform sampler2D image; uniform float yaw, mist; uniform vec3 horizon, gain; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
         // La imagen cubre 1088 de las 2048 filas del panorama completo.
@@ -78,10 +105,11 @@ function skyDome(atm: Atmosphere, image: THREE.Texture): THREE.Mesh {
         // Recupera parte del rango que comprime la fotografía en las zonas brillantes.
         float l = dot(col, vec3(0.3, 0.59, 0.11));
         col *= gain * (1.0 + 1.6 * l * l);
-        col = mix(horizon, col, smoothstep(-0.03, 0.11, d.y));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        // La bruma va al final, como en el resto de materiales: antes del tono, el horizonte no casaba con el mar.
+        gl_FragColor.rgb = mix(linearToOutputTexel(vec4(horizon, 1.0)).rgb, gl_FragColor.rgb, smoothstep(-0.03, 0.11, d.y) * (1.0 - mist));
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), material);
@@ -119,6 +147,7 @@ export interface Backdrop {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   update(view: THREE.PerspectiveCamera): void;
+  setFog(density: number): void;
   dispose(): void;
 }
 
@@ -218,7 +247,7 @@ export function buildBackdrop(
   );
   scene.add(sea);
 
-  if (meta.lejos && far.lejos && !wet) {
+  if (meta.lejos && far.lejos && !wet && !atm.mist) {
     // La isla vecina está a ~100 km: se atenúa a mano para que siga siendo visible sobre la calima.
     const mat = keep(new THREE.MeshLambertMaterial({ color: '#5b5a55', fog: false }));
     mat.color.lerp(atm.fogColor, 0.55);
@@ -283,6 +312,9 @@ export function buildBackdrop(
       camera.quaternion.copy(view.quaternion);
       sky.position.copy(camera.position);
       sea.position.set(camera.position.x, 0, camera.position.z);
+    },
+    setFog(density) {
+      (scene.fog as THREE.FogExp2).density = density;
     },
     dispose() {
       disposables.forEach((d) => d.dispose());

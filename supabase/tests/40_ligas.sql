@@ -278,3 +278,13 @@ select test.ok(test.saldo(502) = 500 + 500, 'y ese día no hay premio');
 select test.login(503);
 select test.denied(format('select public.league_retire(%L, null, %L)', test.get('ultimo'), 'motor'), 'sin_permiso', 'nadie hace abandonar a otro');
 reset role;
+
+---------------------------------------------------------------- cielos
+set role authenticated;
+select test.login(501);
+select test.at('2027-04-04 10:00:00+02');
+select public.create_league(test.get('g5')::uuid, 'Cielos ' || n, 30, '2027-04-05') from generate_series(1, 20) n \g /dev/null
+reset role;
+select test.ok(count(distinct hour) = 6, 'las ligas sortean las seis luces') from public.league_days d join public.leagues l on l.id = d.league_id where l.name like 'Cielos %';
+select test.ok(avg((hour = 'niebla')::int) between 0.03 and 0.18 and avg((hour = 'dia')::int) between 0.3 and 0.5, 'la niebla es la excepción y el día lo habitual') from public.league_days d join public.leagues l on l.id = d.league_id where l.name like 'Cielos %';
+select test.ok(count(distinct hour) >= 3, 'la primera jornada no sale siempre con la misma luz') from public.league_days d join public.leagues l on l.id = d.league_id where l.name like 'Cielos %' and d.n = 1;

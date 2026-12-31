@@ -10,7 +10,7 @@ from PIL import Image, ImageFilter
 
 Image.MAX_IMAGE_PIXELS = None
 OUT = Path(__file__).resolve().parents[2] / 'public' / 'materiales'
-for scan, name in (('kloofendal_48d_partly_cloudy', 'cielo_cumulos'), ('aristea_wreck', 'cielo_alisios'), ('kloofendal_43d_clear', 'cielo_calima')):
+for scan, name in (('kloofendal_48d_partly_cloudy', 'cielo_cumulos'), ('aristea_wreck', 'cielo_alisios'), ('kloofendal_43d_clear', 'cielo_calima'), ('kloppenheim_06', 'cielo_amanecer')):
     im = Image.open(Path(sys.argv[1]) / f'{scan}_puresky.jpg').convert('RGB').resize((4096, 2048), Image.LANCZOS)
     g = np.asarray(im.resize((1024, 512)).convert('L').filter(ImageFilter.GaussianBlur(4))).astype(float)[:256]
     y, x = np.unravel_index(g.argmax(), g.shape)

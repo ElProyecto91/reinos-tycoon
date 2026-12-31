@@ -30,7 +30,7 @@ export default function Prep({ stageId }: { stageId: string }) {
         </Panel>
         <Panel>
           <Choice label="Estado de la carretera" value={s.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => s.set({ condition, tyre: condition === 'mojado' ? 'lluvia' : 'asfalto' })} />
-          <Choice label="Hora" value={s.hour} options={HOURS} onChange={(hour) => s.set({ hour })} />
+          <Choice label="Luz y cielo" value={s.hour} options={HOURS} onChange={(hour) => s.set({ hour })} />
           <Choice label="Daños mecánicos" value={s.damage} options={DAMAGE_OPTIONS} onChange={(damage) => s.set({ damage })} />
           <DrivingOptions condition={s.condition} />
         </Panel>

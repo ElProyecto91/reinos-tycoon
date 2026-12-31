@@ -80,7 +80,7 @@ export default function NewChampionship() {
                   <Small danger onClick={() => setList((l) => l.filter((_, n) => n !== i))}>Quitar</Small>
                 </div>
                 <Choice label="Carretera" value={d.condition} options={[['seco', 'Seco'], ['mojado', 'Mojado']]} onChange={(condition) => edit(i, { condition })} />
-                <Choice label="Hora" value={d.hour} options={HOURS} onChange={(hour) => edit(i, { hour })} />
+                <Choice label="Luz y cielo" value={d.hour} options={HOURS} onChange={(hour) => edit(i, { hour })} />
                 <Choice label="Intentos por piloto" value={d.attempts} options={[[1, '1'], [2, '2'], [3, '3'], [5, '5']]} onChange={(attempts) => edit(i, { attempts })} />
               </li>
             ))}
