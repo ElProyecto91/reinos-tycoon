@@ -1,16 +1,17 @@
-import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { Component, Suspense, type ReactNode } from 'react';
 import { STAGES } from '../data/stages';
 import Home from '../pages/Home';
 import Records from '../pages/Records';
 import SettingsPage from '../pages/SettingsPage';
 import StageMap from '../pages/StageMap';
+import { lazyPage } from './lazyPage';
 import { go, useRoute } from './router';
 
 // El motor 3D y las físicas se descargan solo al entrar en garaje o carrera.
-const Garage = lazy(() => import('../pages/Garage'));
-const Race = lazy(() => import('../pages/Race'));
-const Prep = lazy(() => import('../pages/Prep'));
-const OnlinePages = lazy(() => import('../pages/online'));
+const Garage = lazyPage(() => import('../pages/Garage'));
+const Race = lazyPage(() => import('../pages/Race'));
+const Prep = lazyPage(() => import('../pages/Prep'));
+const OnlinePages = lazyPage(() => import('../pages/online'));
 const ONLINE = ['sala', 'invitacion', 'recuperar', 'campeonato', 'nuevo-campeonato'];
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
