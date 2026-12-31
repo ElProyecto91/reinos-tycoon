@@ -1,19 +1,48 @@
 import * as THREE from 'three';
 
-export type CameraMode = 'cerca' | 'media' | 'lejos' | 'capo';
-export const CAMERA_MODES: CameraMode[] = ['cerca', 'media', 'lejos', 'capo'];
+type Follow = 'cerca' | 'media' | 'lejos';
+type Mounted = 'capo' | 'interior' | 'parachoques' | 'lateral';
+export type CameraMode = Follow | Mounted;
+export const CAMERA_MODES: CameraMode[] = ['cerca', 'media', 'lejos', 'capo', 'interior', 'parachoques', 'lateral'];
+export const CAMERA_NAMES: Record<CameraMode, string> = {
+  cerca: 'Cercana', media: 'Media', lejos: 'Lejana', capo: 'Capó', interior: 'Interior', parachoques: 'Parachoques', lateral: 'Rueda',
+};
 
-const PRESET: Record<CameraMode, { back: number; up: number; look: number; fov: number }> = {
+const PRESET: Record<Follow, { back: number; up: number; look: number; fov: number }> = {
   cerca: { back: 4.9, up: 1.55, look: 4.5, fov: 60 },
   media: { back: 6.2, up: 2.0, look: 5, fov: 59 },
   lejos: { back: 8.8, up: 3.2, look: 6, fov: 56 },
-  capo: { back: -0.5, up: 0.68, look: 14, fov: 72 },
 };
+
+/** Puntos de anclaje de las cámaras del coche, en sus ejes (origen en el centro de gravedad). */
+export interface Mounts {
+  eye: THREE.Vector3;
+  hood: THREE.Vector3;
+  bumper: THREE.Vector3;
+  side: THREE.Vector3;
+}
+/** Anclaje, inclinación hacia abajo (rad), giro hacia la curva y campo de visión. */
+const MOUNT: Record<Mounted, { at: keyof Mounts; pitch: number; turn: number; fov: number }> = {
+  capo: { at: 'hood', pitch: 0.05, turn: 0.1, fov: 70 },
+  interior: { at: 'eye', pitch: 0.1, turn: 0.35, fov: 68 },
+  parachoques: { at: 'bumper', pitch: -0.01, turn: 0, fov: 74 },
+  lateral: { at: 'side', pitch: 0.03, turn: 0, fov: 66 },
+};
+const isMounted = (m: CameraMode): m is Mounted => m in MOUNT;
+/** Distancia mínima visible: dentro del coche hay cosas a un palmo. */
+const NEAR = 0.4;
+const NEAR_INSIDE = 0.1;
+const FLIP = new THREE.Quaternion(0, 1, 0, 0); // la cámara mira hacia −z y el coche avanza hacia +z
 
 export class ChaseCamera {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.4, 16000);
   mode: CameraMode = 'media';
   shake = true;
+  mounts: Mounts | null = null;
+  /** Giro de las ruedas delanteras: por dentro, la vista se adelanta a la curva. */
+  steer = 0;
+  private readonly tilt = new THREE.Quaternion();
+  private lookIn = 0;
   private heading = new THREE.Vector3(0, 0, 1);
   private readonly pos = new THREE.Vector3();
   private fresh = true;
@@ -25,41 +54,79 @@ export class ChaseCamera {
     this.trauma = 0;
   }
 
+  /** Cambia de cámara: entre las de persecución se desliza; al subirse al coche o bajarse, corta. */
+  next() {
+    const from = this.mode;
+    this.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(from) + 1) % CAMERA_MODES.length];
+    if (isMounted(from) || isMounted(this.mode)) this.reset();
+  }
+
+  /** ¿Se ve desde el puesto de conducción? */
+  get inside() {
+    return this.mode === 'interior';
+  }
+
   bump(strength: number) {
     this.trauma = Math.min(1, this.trauma + strength);
   }
 
   update(dt: number, target: THREE.Vector3, quat: THREE.Quaternion, speed: number, velocity: THREE.Vector3, groundY: (x: number, z: number) => number) {
-    const p = PRESET[this.mode];
+    const near = this.inside ? NEAR_INSIDE : NEAR;
+    if (this.camera.near !== near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+    this.t += dt;
+    this.trauma = Math.max(0, this.trauma - dt * 2.5);
+    if (isMounted(this.mode) && this.mounts) return this.ride(dt, MOUNT[this.mode], target, quat, speed);
+    const p = PRESET[isMounted(this.mode) ? 'media' : this.mode];
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
     // Mira hacia donde va el coche, no solo hacia donde apunta: los derrapes se ven.
     const dir = fwd.clone().setY(0).normalize();
     if (speed > 6) dir.lerp(velocity.clone().setY(0).normalize(), 0.35).normalize();
-    if (this.fresh || this.mode === 'capo') this.heading.copy(dir);
+    if (this.fresh) this.heading.copy(dir);
     else this.heading.lerp(dir, 1 - Math.exp(-dt * 6)).normalize();
 
     const want = target.clone().addScaledVector(this.heading, -p.back);
-    const tall = this.camera.aspect < 1 && this.mode !== 'capo';
+    const tall = this.camera.aspect < 1;
     want.y += tall ? p.up * 1.35 : p.up;
-    if (this.mode !== 'capo') want.y = Math.max(want.y, groundY(want.x, want.z) + 0.8);
-    if (this.fresh || this.mode === 'capo') this.pos.copy(want);
+    want.y = Math.max(want.y, groundY(want.x, want.z) + 0.8);
+    if (this.fresh) this.pos.copy(want);
     else this.pos.lerp(want, 1 - Math.exp(-dt * 11));
-    this.fresh = false;
-
-    this.t += dt;
-    this.trauma = Math.max(0, this.trauma - dt * 2.5);
     const amp = this.shake ? this.trauma * 0.22 + Math.min(speed, 50) * 0.00025 : 0;
     this.camera.position.copy(this.pos);
     this.camera.position.x += Math.sin(this.t * 47) * amp;
     this.camera.position.y += Math.sin(this.t * 61) * amp;
     const look = target.clone().addScaledVector(this.heading, p.look);
-    look.y += this.mode === 'capo' ? 0.35 : tall ? -0.6 : 0.75;
+    look.y += tall ? -0.6 : 0.75;
     this.camera.lookAt(look);
-    const fov = p.fov + Math.min(speed, 55) * 0.2;
-    if (Math.abs(this.camera.fov - fov) > 0.05) {
-      this.camera.fov = fov;
-      this.camera.updateProjectionMatrix();
-    }
+    this.zoomTo(p.fov + Math.min(speed, 55) * 0.2, dt);
+    this.fresh = false;
+  }
+
+  /** Cámara atornillada al coche: conserva dos tercios de su cabeceo y balanceo, para sentir el asfalto sin marear. */
+  private ride(dt: number, m: (typeof MOUNT)[Mounted], target: THREE.Vector3, quat: THREE.Quaternion, speed: number) {
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
+    const level = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(fwd.x, fwd.z));
+    const lean = level.clone().invert().multiply(quat);
+    // El balanceo rápido se filtra; la pendiente, que cambia despacio, se sigue entera.
+    if (this.fresh) this.tilt.copy(lean);
+    else this.tilt.slerp(lean, 1 - Math.exp(-dt * 9));
+    this.lookIn += (this.steer * m.turn - this.lookIn) * (this.fresh ? 1 : 1 - Math.exp(-dt * 5));
+    this.fresh = false;
+    this.camera.position.copy(this.mounts![m.at]).applyQuaternion(quat).add(target);
+    const buzz = this.shake ? this.trauma * 0.012 + Math.min(speed, 50) * 0.00003 : 0;
+    this.camera.position.y += Math.sin(this.t * 61) * buzz;
+    const aim = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.pitch, this.lookIn, 0, 'YXZ'));
+    this.camera.quaternion.copy(level).multiply(this.tilt).multiply(aim).multiply(FLIP);
+    this.zoomTo(m.fov + Math.min(speed, 55) * 0.1, dt, true);
+  }
+
+  private zoomTo(fov: number, dt: number, now = this.fresh) {
+    const next = now ? fov : this.camera.fov + (fov - this.camera.fov) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(this.camera.fov - next) < 0.02) return;
+    this.camera.fov = next;
+    this.camera.updateProjectionMatrix();
   }
 
   resize(aspect: number) {

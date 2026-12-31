@@ -52,6 +52,10 @@ En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coc
 
 **Daños mecánicos** (no, leves o reales). Los golpes gastan motor, dirección, suspensión y cambio, y cada parte empeora la conducción. En los campeonatos los fija quien lo crea, pasan de un tramo al siguiente y se reparan en el parque de asistencia, con 20 minutos por tramo.
 
+**Cámaras.** Cercana, media, lejana, capó, interior, parachoques y rueda. Desde dentro, las pantallas del salpicadero marcan la marcha, la velocidad y los kilómetros reales.
+
+**Portada.** Enseña el coche marcado como favorito en el garaje o, si no hay, el último elegido o usado en un campeonato.
+
 **Repetición.** Al acabar, «Ver repetición» reproduce la carrera con cámaras de televisión, helicóptero o coche. En una sala se guarda la mejor de cada piloto en cada prueba, que sirve para verla o para correr contra su fantasma.
 
 ## Arquitectura
@@ -77,7 +81,8 @@ El motor no depende de React. `Simulation` corre sin gráficos, así que las pru
 - **Público:** 14 personas animadas en la tarjeta gráfica, que siguen el coche con la mirada, y cada una con su voz. Gritan frases canarias según lo que pase y llaman al piloto por el nombre de «Ajustes». Hay 320 nombres grabados y cada jugador solo descarga el suyo; los demás los dice la voz del dispositivo. Para añadir uno: `python tools/sonido/publico.py VOCES nombres "Nombre"` y después `… indice`.
 - **Hora y tiempo:** día, atardecer o noche con faros y ventanas encendidas, en seco o con lluvia. La hora solo cambia la luz: récords y agarre son los mismos.
 - **Gráficos:** materiales PBR escaneados, cielo fotográfico, sombras, reflejos y etalonaje propio. El decorado va instanciado y se oculta por sectores.
-- **Blender, solo al preparar los recursos (`tools/blender/`, con el módulo `bpy`):** `arboles.py` fotografía plantas escaneadas desde ocho ángulos con su relieve y `laminas.py` las reduce; `riscos.py` simplifica rocas escaneadas; `canarias.py` modela palmera y cardones; `fachadas.py`, las fachadas; `habitaculo.py`, el interior de los coches; `sombras.py`, la sombra propia de cada carrocería (parte de `coches.ts`); `gente.py`, el público (Microsoft Rocketbox) y sus gestos. El juego nunca ejecuta Blender: solo carga el resultado.
+- **Blender, solo al preparar los recursos (`tools/blender/`, con el módulo `bpy`):** `arboles.py` fotografía plantas escaneadas desde ocho ángulos con su relieve y `laminas.py` las reduce; `riscos.py` simplifica rocas escaneadas; `canarias.py` modela palmera y cardones; `fachadas.py`, las fachadas; `habitaculo.py`, el interior de los coches y su tripulación (cuerpo de Microsoft Rocketbox, vestido por código); `sombras.py`, la sombra propia de cada carrocería (parte de `coches.ts`); `gente.py`, el público (Microsoft Rocketbox) y sus gestos. El juego nunca ejecuta Blender: solo carga el resultado.
+- **Plan visual y cómo revisar recursos:** [docs/produccion-visual.md](docs/produccion-visual.md).
 - **Coches:** carrocerías propias modeladas por código a partir de las medidas de los coches reales (`src/game/vehicles/body/`), con el nombre alterado y sin logotipos.
 
 ### Tramos

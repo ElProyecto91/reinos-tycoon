@@ -1,9 +1,10 @@
+import { useMemo } from 'react';
 import { go } from '../app/router';
 import { getCar } from '../data/cars';
-import { useSettings } from '../stores/settings';
+import { crewLook, homeCar, useSettings } from '../stores/settings';
+import { HomeCar } from './HomeCar';
 
 const ITEMS = [
-  { to: 'mapa', title: 'Correr', text: 'Diez rallies y treinta tramos sobre carreteras reales', main: true },
   { to: 'sala', title: 'Campeonatos', text: 'Compite con tu sala privada' },
   { to: 'garaje', title: 'Garaje', text: 'Coche, colores y tripulación' },
   { to: 'clasificacion', title: 'Tiempos', text: 'Récords e historial' },
@@ -11,37 +12,51 @@ const ITEMS = [
 ];
 
 export default function Home() {
-  const { player, carId } = useSettings();
+  const s = useSettings();
+  const { carId, why } = homeCar(s);
+  const car = getCar(carId);
+  const { player, codriver, suit, helmet, looks } = s;
+  const look = useMemo(() => crewLook({ ...useSettings.getState(), player, codriver, suit, helmet, looks }, carId), [player, codriver, suit, helmet, looks, carId]);
+  const start = () => {
+    // Se sale con el coche que se está viendo.
+    if (s.carId !== carId) s.set({ carId });
+    go('mapa');
+  };
   return (
-    <div className="carbon-bg safe relative flex h-full flex-col overflow-y-auto">
-      <div
-        aria-hidden
-        className="drift pointer-events-none fixed inset-0 bg-cover bg-center"
-        style={{ backgroundImage: `url(${import.meta.env.BASE_URL}portada.webp)` }}
-      />
-      <div aria-hidden className="pointer-events-none fixed inset-0" style={{ backgroundImage: 'linear-gradient(90deg, rgb(8 10 13 / 0.88) 0%, rgb(8 10 13 / 0.45) 55%, rgb(8 10 13 / 0.12) 100%), linear-gradient(0deg, rgb(8 10 13 / 0.85) 0%, transparent 45%)' }} />
-      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 px-5 py-6">
-        <div className="slide-in">
-          <div className="race-label text-sm text-ambar">Islas Canarias · competición privada</div>
-          <h1 className="race-title text-6xl sm:text-8xl">
-            Rally <span className="text-rojo">Canarias</span>
-          </h1>
-          <div className="grow-in mt-2 h-1.5 w-40 bg-rojo" />
-        </div>
-        <nav className="stagger grid gap-3 sm:grid-cols-4">
-          {ITEMS.map((item) => (
-            <button
-              key={item.to}
-              type="button"
-              onClick={() => go(item.to)}
-              className={`cut group px-6 py-5 text-left transition duration-200 hover:-translate-y-0.5 hover:brightness-125 ${item.main ? 'bg-rojo sm:col-span-4 sm:py-8' : 'bg-panel/85 backdrop-blur-sm'}`}
-            >
-              <span className={`race-title block ${item.main ? 'text-5xl' : 'text-3xl'}`}>{item.title} <span className="inline-block opacity-50 transition-transform duration-200 group-hover:translate-x-2">›</span></span>
-              <span className="text-sm text-white/75">{item.text}</span>
+    <div className="relative h-full overflow-hidden bg-carbon">
+      <div className="home-stage">
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}portada.webp)` }} />
+        <HomeCar carId={carId} look={look} />
+      </div>
+      <div aria-hidden className="home-shade pointer-events-none fixed inset-0" />
+      <div className="safe pointer-events-none relative flex h-full flex-col overflow-y-auto">
+        <div className="home-grid mx-auto w-full max-w-[1500px] flex-1 px-5 py-5 sm:px-10">
+          <header className="slide-in">
+            <div className="race-label text-sm text-ambar">Islas Canarias · competición privada</div>
+            <h1 className="race-title home-title">Rally <span className="text-rojo">Canarias</span></h1>
+            <div className="grow-in mt-2 h-1.5 w-40 bg-rojo" />
+          </header>
+          <nav className="stagger pointer-events-auto grid grid-cols-2 gap-2 landscape:grid-cols-1 landscape:gap-1.5" aria-label="Menú principal">
+            <button type="button" onClick={start} className="cut group col-span-full bg-rojo px-6 py-4 text-left transition duration-200 hover:brightness-110">
+              <span className="race-title block text-4xl sm:text-5xl">Correr <span className="inline-block opacity-60 transition-transform duration-200 group-hover:translate-x-2">›</span></span>
+              <span className="text-sm text-white/85">Diez rallies y treinta tramos sobre carreteras reales</span>
             </button>
-          ))}
-        </nav>
-        <p className="race-label text-sm text-white/50">{player} · {getCar(carId).name}</p>
+            {ITEMS.map((item) => (
+              <button key={item.to} type="button" onClick={() => go(item.to)} className="home-item group px-5 py-2.5 text-left">
+                <span className="race-title block text-2xl">{item.title}</span>
+                <span className="block text-xs text-white/65">{item.text}</span>
+              </button>
+            ))}
+          </nav>
+          <button type="button" onClick={() => go('garaje')} className="home-card rise-in pointer-events-auto flex items-stretch text-left" aria-label={`${car.name}, abrir garaje`}>
+            <span className="race-title flex w-16 items-center justify-center bg-ambar text-4xl text-black">{look.number}</span>
+            <span className="bg-carbon/80 px-4 py-2 backdrop-blur-sm">
+              <span className="race-label block text-xs text-ambar">{why === 'favorito' ? '★ Tu favorito' : 'Tu último coche'} · {car.category}</span>
+              <span className="race-title block text-2xl" data-testid="nombre-coche">{car.name}</span>
+              <span className="race-label block text-xs text-white/60">{player}{codriver && ` / ${codriver}`}</span>
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -81,6 +81,9 @@ export default function Garage() {
   return (
     <Screen title="Garaje" kicker="Selección de vehículo">
       <Choice label="Coche" value={s.carId} options={CARS.map((c) => [c.id, c.name])} onChange={(carId) => s.set({ carId })} />
+      <button type="button" aria-pressed={s.favorite === spec.id} onClick={() => s.set({ favorite: s.favorite === spec.id ? null : spec.id })} className={`cut race-label mb-4 px-4 py-2 text-base transition ${s.favorite === spec.id ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>
+        {s.favorite === spec.id ? '★ Es tu favorito: sale en la portada' : '☆ Marcar como favorito'}
+      </button>
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
           <Preview spec={spec} look={shown} />

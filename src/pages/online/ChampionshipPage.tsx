@@ -136,6 +136,7 @@ function StagePanel({ data, stage, reload }: { data: api.ChampionshipData; stage
         stageId: stage.stage_id, carId: entry.car_id, condition: stage.condition, tyre, started: false, hour: as.hour, damage: as.damage, wear: as.wear_start,
       });
       if (!kept) throw { message: 'estado_no_valido' };
+      useSettings.getState().set({ lastCar: entry.car_id });
     }).then((ok) => (ok ? race() : reload()));
   };
 

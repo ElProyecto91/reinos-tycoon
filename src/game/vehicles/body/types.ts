@@ -63,6 +63,7 @@ export function pane(l: Loft, frontBase: number, frontTop: number, rearTop: numb
 
 /** Óptica circular: cuba cromada, lente y halo. */
 export function lens(sh: Sheet, x: number, y: number, r: number, on = true, ry = r) {
+  sh.lamps.push({ x, y, r: Math.min(r, ry), on });
   sh.fill('front', circle(x, y, r, ry), { c: '#6d757c', r: 0.16, m: 0.95, cc: 1, h: 0.4 });
   sh.fill('front', circle(x, y, r * 0.72, ry * 0.72), { c: on ? '#fff7e6' : '#9aa4ad', r: 0.05, m: 0.4, cc: 1, h: 0.62, ...(on ? { e: '#fff1d2' } : {}) });
   sh.stroke('front', circle(x, y, r, ry), r * 0.12, { c: '#1a1c1f', r: 0.2, m: 0.6, h: 0.5 });

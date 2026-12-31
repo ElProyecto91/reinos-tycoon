@@ -15,6 +15,9 @@ export const ASSIST: Record<AssistLevel, number> = { altas: 1, medias: 0.6, ning
 export interface Settings {
   player: string;
   carId: string;
+  /** El que recibe en la portada; sin favorito, el último elegido o corrido. */
+  favorite: string | null;
+  lastCar: string | null;
   stageId: string;
   looks: Record<string, CarLook>;
   /** Copiloto, mono y casco: los mismos en todos los coches. */
@@ -57,6 +60,8 @@ export const DEFAULT_LOOKS: Record<string, CarLook> = {
 const DEFAULTS: Settings = {
   player: 'Piloto',
   carId: CARS[0].id,
+  favorite: null,
+  lastCar: null,
   stageId: 'valleseco-artenara',
   looks: DEFAULT_LOOKS,
   codriver: '',
@@ -94,12 +99,19 @@ export const useSettings = create<Store>((set, get) => ({
   ...saved,
   looks: { ...DEFAULT_LOOKS, ...saved.looks },
   set(patch) {
-    set(patch);
+    set(patch.carId ? { lastCar: patch.carId, ...patch } : patch);
     const state = get();
     const data = Object.fromEntries(Object.entries(state).filter(([, v]) => typeof v !== 'function'));
     storage.save('settings', data);
   },
 }));
+
+/** Coche de la portada: el favorito y, si no hay, el último elegido en el garaje o corrido en un campeonato. */
+export function homeCar(s: Pick<Settings, 'carId' | 'favorite' | 'lastCar'>): { carId: string; why: 'favorito' | 'ultimo' } {
+  const known = (id: string | null): id is string => CARS.some((c) => c.id === id);
+  if (known(s.favorite)) return { carId: s.favorite, why: 'favorito' };
+  return { carId: known(s.lastCar) ? s.lastCar : s.carId, why: 'ultimo' };
+}
 
 /** Aspecto completo de un coche: su pintura y la tripulación que lo lleva. */
 export const crewLook = (s: Settings, carId: string): CarLook => ({

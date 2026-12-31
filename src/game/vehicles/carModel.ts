@@ -1,11 +1,15 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarSpec } from '../../data/cars';
+import type { Mounts } from '../cameras/chaseCamera';
 import { dent } from './body/dent';
 import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
-import { Sheet } from './body/sheet';
+import { Sheet, type Lamp } from './body/sheet';
 import { paintBody, type BodyDef, type Look } from './body/types';
+import { loadCrew, type Crew } from './interior';
 import { WHEEL_RADIUS } from './vehicleSim';
+import { createWheels } from './wheel';
 
 export type CarLook = Look;
 
@@ -14,6 +18,11 @@ export interface CarMesh {
   /** Orden: delantera izq, delantera der, trasera izq, trasera der. */
   wheels: THREE.Group[];
   setBrake(on: boolean): void;
+  /** Tripulación, en cuanto se ha descargado. */
+  readonly crew?: Crew;
+  readonly mounts: Mounts;
+  /** Suciedad acumulada (0 = recién lavado, 1 = fin de rally) y su color. */
+  setDirt(amount: number, color?: THREE.Color): void;
   /** Hunde la chapa en un punto (ejes del coche, origen en el centro de gravedad). */
   dent(x: number, z: number, dx: number, dz: number, depth: number): void;
   dispose(): void;
@@ -32,66 +41,62 @@ function airfoil(chord: number, span: number, camber: number): THREE.BufferGeome
     .translate(0, 0, -0.5).scale(chord, -chord, span).rotateY(Math.PI / 2);
 }
 
-/** Dibujo de la llanta visto de frente (radio exterior 1). */
-function rimShape(kind: BodyDef['spokes']): THREE.Shape {
-  const s = new THREE.Shape().absarc(0, 0, 1, 0, Math.PI * 2, false);
-  const n = kind === 'cinco' ? 5 : kind === 'diez' ? 10 : 16;
-  const arm = kind === 'cinco' ? 0.27 : kind === 'diez' ? 0.13 : 0.075;
-  for (let i = 0; i < n; i++) {
-    const a = ((i + 0.5) / n) * Math.PI * 2;
-    const half = Math.PI / n;
-    const at = (r: number, k: number) => {
-      const w = half - Math.asin(Math.min(0.95, (arm * (1.15 - 0.3 * r)) / 2 / r));
-      return new THREE.Vector2(Math.cos(a + k * w) * r, Math.sin(a + k * w) * r);
-    };
-    const hole = new THREE.Path();
-    const r0 = Math.min(0.62, Math.max(0.27, (arm * 1.25 * n) / (Math.PI * 2)));
-    const pts = [at(r0, -0.9), at(0.55, -1), at(0.89, -1), at(0.905, -0.5), at(0.91, 0), at(0.905, 0.5), at(0.89, 1), at(0.55, 1), at(r0, 0.9)];
-    hole.setFromPoints(pts.filter((p, k) => !(r0 >= 0.55 && (k === 1 || k === 7)) && Number.isFinite(p.x)));
-    hole.closePath();
-    s.holes.push(hole);
+/** Ópticas con volumen: aro cromado y lente abombada, apoyados en la chapa allí donde las pinta cada modelo. */
+function lampGeometry(skin: THREE.Mesh, lamps: Lamp[]) {
+  const ray = new THREE.Raycaster();
+  skin.updateMatrixWorld(true);
+  const back = new THREE.Matrix4().copy(skin.matrixWorld).invert();
+  const origin = new THREE.Vector3().setFromMatrixPosition(skin.matrixWorld);
+  const out: THREE.BufferGeometry[] = [];
+  const tint = (g: THREE.BufferGeometry, r: number, gr: number, b: number) => {
+    const n = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [r, gr, b][i % 3]), 3));
+    return g;
+  };
+  for (const { x, y, r, on } of lamps) {
+    ray.set(new THREE.Vector3(origin.x + x, origin.y + y, origin.z + 4), new THREE.Vector3(0, 0, -1));
+    const hit = ray.intersectObject(skin, false)[0];
+    if (!hit) continue;
+    const at = hit.point.clone().applyMatrix4(back);
+    // El faro mira más hacia delante que la chapa que lo rodea.
+    const n = hit.face!.normal.clone().setZ(Math.abs(hit.face!.normal.z)).lerp(new THREE.Vector3(0, 0, 1), 0.55).normalize();
+    const m = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n), new THREE.Vector3(1, 1, 1));
+    const dome = new THREE.SphereGeometry(r * 0.8, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.5);
+    const ring = new THREE.TorusGeometry(r * 0.9, r * 0.13, 7, 22);
+    for (const g of [on ? tint(dome, 0.82, 0.86, 0.9) : tint(dome, 0.3, 0.33, 0.36), tint(ring, 0.55, 0.58, 0.62)]) out.push(g.applyMatrix4(m));
   }
-  return s;
+  const g = mergeGeometries(out) ?? new THREE.BufferGeometry();
+  out.forEach((q) => q.dispose());
+  return g;
 }
 
 /** El cristal se reconoce en el atlas por su mezcla única de brillo y metal (GLASS en body/types.ts). */
+const DIRT = `
+  uniform float dirt; uniform vec3 dirtColor; uniform vec4 dirtAt;
+  float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float cloud(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+      mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+  // Polvo y barro: los bajos, lo que escupe cada rueda hacia atrás, la zaga entera y salpicaduras sueltas.
+  float grime(vec3 p) {
+    if (dirt < 0.004) return 0.0;
+    float n = cloud(p * vec3(5.0, 7.0, 4.0)) * 0.6 + cloud(p * 19.0) * 0.4;
+    float low = smoothstep(0.85, 0.12, p.y);
+    float front = p.z - dirtAt.x + 0.46, back = p.z + dirtAt.x + 0.42;
+    float spray = (exp(-front * front * 6.0) + exp(-back * back * 7.0)) * smoothstep(1.0, 0.25, p.y);
+    float tail = smoothstep(dirtAt.y + 0.5, dirtAt.y, p.z) * smoothstep(1.5, 0.35, p.y);
+    float film = (low * 0.6 + spray * 0.85 + tail * 0.8 + 0.1) * (0.25 + 1.3 * n);
+    float drops = step(0.985 - 0.1 * spray - 0.03 * low, hash3(floor(p * vec3(95.0, 85.0, 85.0)))) * (low + spray + tail);
+    return clamp(dirt * film * 1.25 + drops * smoothstep(0.05, 0.7, dirt) * 0.8, 0.0, 0.94);
+  }`;
+
 const IS_GLASS = `
   bool isGlass(vec4 s){ return s.g < 0.12 && abs(s.b - 0.65) < 0.1 && s.r > 0.9; }`;
 
-interface Interior {
-  p: number[];
-  n: number[];
-  c: number[];
-  i: number[];
-}
-
-let interior: Promise<Interior> | undefined;
-const loadInterior = () => (interior ??= fetch(`${import.meta.env.BASE_URL}coches/interior.json`).then((r) => {
-  if (!r.ok) throw new Error(`interior.json: ${r.status}`);
-  return r.json() as Promise<Interior>;
-}).catch((e: unknown) => {
-  interior = undefined; // se vuelve a intentar con el siguiente coche
-  throw e;
-}));
-
-/** Mono y casco del color elegido, conservando las sombras pintadas en Blender. */
-function dress(d: Interior, look: CarLook): number[] {
-  if (!look.suit && !look.helmet) return d.c;
-  const out = d.c.slice();
-  const suit = look.suit && new THREE.Color(look.suit);
-  const helmet = look.helmet && new THREE.Color(look.helmet);
-  for (let i = 0; i < out.length; i += 3) {
-    const [r, g, b] = [out[i], out[i + 1], out[i + 2]];
-    const light = (r + g + b) / 3;
-    // El mono es lo único azulado del modelo; el casco, lo claro por encima de los hombros.
-    const paint = b > r * 1.9 && b > 0.03 ? suit && { c: suit, k: b / 0.07 } : light > 0.1 && d.p[i + 1] > 0.95 ? helmet && { c: helmet, k: light / 0.6 } : null;
-    if (paint) [out[i], out[i + 1], out[i + 2]] = [paint.c.r, paint.c.g, paint.c.b].map((v) => v * Math.min(1.1, paint.k));
-  }
-  return out;
-}
-
 /** Lo que se ve por los cristales: tripulación y baquets modelados en Blender, y la jaula, a medida de cada techo. */
-function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T) {
+function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T, ready: (c: Crew) => void) {
   const header = def.screen[1];
   const z0 = header - 0.62; // arco principal, tras los asientos
   const top = (z: number) => new THREE.Vector3(l.rail(z) - 0.075, l.railY(z) - 0.075, z);
@@ -113,19 +118,19 @@ function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone:
   tube(top(header - 0.02), flip(top(header - 0.02)));
   const steel = track(new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.45, metalness: 0.1 }));
   for (const g of cage) shell.add(new THREE.Mesh(g, steel));
+  // Mamparo entre el salpicadero y el vano motor.
+  const wall = l.top(def.screen[0]) - 0.03;
+  const bulkhead = new THREE.Mesh(track(new THREE.BoxGeometry(l.half(def.screen[0]) * 1.86, wall - 0.25, 0.02).translate(0, (wall + 0.25) / 2, def.screen[0] - 0.03)), track(new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.95 })));
+  shell.add(bulkhead);
 
-  loadInterior().then((d) => {
-    if (gone()) return;
-    const g = track(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(dress(d, look), 3));
-    g.setIndex(d.i);
-    const crew = new THREE.Mesh(g, track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
+  loadCrew(look, gone).then((c) => {
+    if (!c) return;
+    track(c);
     // El modelo es para un techo a 1,43 m y 0,60 m de media anchura.
-    crew.scale.set(l.rail(header - 0.3) / 0.6, (l.top(header - 0.35) - 0.02) / 1.41, 1);
-    crew.position.z = header - 0.2;
-    shell.add(crew);
+    c.mesh.scale.set(l.rail(header - 0.3) / 0.6, (l.top(header - 0.35) - 0.02) / 1.41, 1);
+    c.mesh.position.z = header - 0.2;
+    shell.add(c.mesh);
+    ready(c);
   }, () => undefined);
 }
 
@@ -153,13 +158,17 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
   const brake = { value: 0 };
+  const grime = { dirt: { value: 0 }, dirtColor: { value: new THREE.Color('#8a7458') }, dirtAt: { value: new THREE.Vector4(def.shape.wheelbase / 2, l.z0, def.screen[0], def.screen[1]) } };
   const paint = std(ghost ? look.body : '#ffffff', { roughness: 0.32, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
   paint.shadowSide = THREE.BackSide; // con las dos caras, la chapa se haría sombra a sí misma
   let glass: THREE.MeshPhysicalMaterial | undefined;
   let disposed = false;
+  let lamps: Lamp[] = [];
+  let crew: Crew | undefined;
   if (!ghost) {
     const atlas = new Sheet(detail);
     paintBody(def, { sh: atlas, l, look }, WHEEL_RADIUS);
+    lamps = atlas.lamps;
     const [map, surface, relief, glow] = atlas.textures().map(track);
     Object.assign(paint, {
       map, alphaTest: 0.5, roughnessMap: surface, metalnessMap: surface, clearcoatMap: surface, roughness: 1, metalness: 1,
@@ -174,35 +183,54 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     }, () => undefined);
     glass = std('#0b1013', { map, roughnessMap: surface, metalnessMap: surface, metalness: 0, roughness: 0.04, clearcoat: 0, transparent: true, opacity: 0.4, depthWrite: false, envMapIntensity: 1.5 });
     glass.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, grime);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>${IS_GLASS}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vPlace;${IS_GLASS}${DIRT}`)
         .replace('#include <map_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'if (!isGlass(texture2D(roughnessMap, vRoughnessMapUv))) discard;\nfloat roughnessFactor = roughness;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')
         // De refilón el cristal refleja más de lo que deja ver.
         .replace('#include <opaque_fragment>', `diffuseColor.a = mix(diffuseColor.a, 1.0, pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0));
           diffuseColor.a = max(diffuseColor.a, min(1.0, dot(totalSpecular, vec3(0.4))));
+          // Polvo en los cristales; en el parabrisas, los limpias dejan sus dos arcos limpios.
+          float veil = clamp(dirt * (0.18 + 0.5 * cloud(vPlace * 9.0)) + grime(vPlace) * 0.35, 0.0, 0.8);
+          if (vPlace.z > dirtAt.w - 0.05) {
+            vec2 fan = vec2(vPlace.x, (vPlace.z - dirtAt.z) * 1.15);
+            float arc = min(abs(length(fan - vec2(0.42, 0.06)) - 0.33), abs(length(fan - vec2(-0.18, 0.06)) - 0.33));
+            veil *= smoothstep(0.2, 0.235, arc) * 0.9 + 0.1;
+          }
+          outgoingLight = mix(outgoingLight * diffuseColor.a, dirtColor * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * 40.0, veil) / max(0.001, mix(diffuseColor.a, 1.0, veil));
+          diffuseColor.a = mix(diffuseColor.a, 1.0, veil);
           #include <opaque_fragment>`);
     };
     paint.onBeforeCompile = (shader) => {
       shader.uniforms.brakeOn = brake;
+      Object.assign(shader.uniforms, grime);
       shader.uniforms.shadeMap = shade;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float scar; varying float vScar; varying vec3 vPlace;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScar = scar; vPlace = position;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform sampler2D shadeMap; varying float vScar; varying vec3 vPlace;${IS_GLASS}
+        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform sampler2D shadeMap; varying float vScar; varying vec3 vPlace;${IS_GLASS}${DIRT}
           float grain(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <map_fragment>', `if (isGlass(texture2D(roughnessMap, vRoughnessMapUv))) discard;
           #include <map_fragment>
           float shade = texture2D(shadeMap, vMapUv).r;
+          // La pintura fotografiada es más honda que la de una paleta: gana saturación en las sombras.
+          diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.22));
           diffuseColor.rgb *= mix(1.0, shade, 0.75);
           // Golpes: arañazos en imprimación y chapa ennegrecida donde más se ha hundido.
           float bare = smoothstep(0.02, 0.12, vScar);
           float scratch = step(1.0 - bare * 0.75, grain(vPlace * vec3(46.0, 210.0, 46.0)) * 0.6 + grain(vPlace * vec3(9.0, 60.0, 9.0)) * 0.4 + bare * 0.1);
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - bare * 0.35), vec3(0.2, 0.2, 0.21), scratch * step(0.001, bare));
+          float mud = grime(vPlace);
+          diffuseColor.rgb = mix(diffuseColor.rgb, dirtColor * (0.75 + 0.5 * cloud(vPlace * 31.0)), mud);
           // Por dentro, la chapa va pintada de gris oscuro.
           if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.022);`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+          material.clearcoat *= 1.0 - min(1.0, mud * 1.6);
+          material.roughness = mix(material.roughness, 0.95, min(1.0, mud * 1.4));`)
         .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nspecularShade = smoothstep(0.1, 0.75, shade) * (gl_FrontFacing ? 1.0 : 0.0);')
         .replace('void main() {', 'float specularShade = 1.0;\nvoid main() {')
         .replace('#include <opaque_fragment>', 'outgoingLight -= (totalSpecular + clearcoatSpecularDirect + clearcoatSpecularIndirect) * (1.0 - specularShade) * 0.8;\noutgoingLight = max(outgoingLight, vec3(0.0));\n#include <opaque_fragment>')
@@ -223,7 +251,15 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     const panes = new THREE.Mesh(skin.geometry, glass);
     panes.renderOrder = 2;
     shell.add(panes);
-    furnish(shell, def, l, look, () => disposed, track);
+    furnish(shell, def, l, look, () => disposed, track, (c) => { crew = c; });
+  }
+  if (lamps.length) {
+    const optic = std('#d8dde2', { roughness: 0.06, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.02, vertexColors: true, emissive: '#fff1d2', emissiveIntensity: 0.75 });
+    // Solo brilla la lente encendida, no el aro ni los antiniebla apagados.
+    optic.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= smoothstep(0.7, 0.8, vColor.r) * pow(saturate(dot(normal, vec3(0.0, 0.0, 1.0))), 2.0);');
+    };
+    add(lampGeometry(skin, lamps), optic);
   }
   const flares = flareGeometry(l, WHEEL_RADIUS);
   const sheet = [skin];
@@ -364,56 +400,8 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     shadow.castShadow = shadow.receiveShadow = false;
   }
 
-  // Ruedas: neumático con hombro y flanco, llanta calada, disco ventilado y pinza.
-  const R = WHEEL_RADIUS;
-  const RIM = 0.228;
-  const tyreProfile: [number, number][] = [[RIM - 0.006, -0.1], [RIM + 0.006, -0.113], [RIM + 0.035, -0.119], [R - 0.028, -0.117], [R - 0.008, -0.106], [R - 0.001, -0.09], [R, -0.05], [R, -0.046], [R - 0.007, -0.044], [R - 0.007, -0.036], [R, -0.034], [R, 0.034], [R - 0.007, 0.036], [R - 0.007, 0.044], [R, 0.046], [R, 0.05], [R - 0.001, 0.09], [R - 0.008, 0.106], [R - 0.028, 0.117], [RIM + 0.035, 0.119], [RIM + 0.006, 0.113], [RIM - 0.006, 0.1]];
-  const tyre = track(new THREE.LatheGeometry(tyreProfile.map(([r, y]) => new THREE.Vector2(r, y)), 44).rotateZ(-Math.PI / 2));
-  const barrelGeo = track(new THREE.CylinderGeometry(RIM - 0.004, RIM - 0.02, 0.2, 36, 1, true).rotateZ(Math.PI / 2));
-  const deep = def.spokes === 'bbs' ? 0.022 : 0.034;
-  const face = track(new THREE.ExtrudeGeometry(rimShape(def.spokes), { depth: 1, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.18, bevelSegments: 2, curveSegments: 40 })
-    .scale(RIM - 0.004, RIM - 0.004, deep).rotateY(Math.PI / 2));
-  // Los radios se hunden hacia el buje.
-  {
-    const p = face.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const r = Math.hypot(p.getY(i), p.getZ(i)) / RIM;
-      p.setX(i, p.getX(i) - 0.03 * (1 - Math.min(1, r / 0.92)) ** 1.4);
-    }
-    face.computeVertexNormals();
-  }
-  const cap = track(new THREE.CylinderGeometry(0.03, 0.034, 0.02, 16).rotateZ(Math.PI / 2));
-  const nut = track(new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6).rotateZ(Math.PI / 2));
-  const disc = track(new THREE.CylinderGeometry(0.175, 0.175, 0.026, 36).rotateZ(Math.PI / 2));
-  const hat = track(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 20).rotateZ(Math.PI / 2));
-  const rubber = std('#121314', { roughness: 0.88, metalness: 0 });
-  const rimMat = std(look.rims, { roughness: 0.3, metalness: 0.55, clearcoat: 0.7, clearcoatRoughness: 0.12 });
-  const discMat = std('#8a837d', { roughness: 0.35, metalness: 0.95 });
-  const barrelMat = std('#1b1d20', { roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
-  const wheels: THREE.Group[] = [];
-  for (let i = 0; i < 4; i++) {
-    const wheel = new THREE.Group();
-    wheel.rotation.order = 'YXZ';
-    const out = i % 2 ? -1 : 1; // izquierda = +X
-    const hub = new THREE.Group();
-    hub.rotation.y = out > 0 ? 0 : Math.PI;
-    wheel.add(hub);
-    const part = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
-      const mesh = new THREE.Mesh(g, m);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = !ghost;
-      hub.add(mesh);
-    };
-    part(tyre, rubber);
-    part(barrelGeo, barrelMat);
-    part(face, rimMat, 0.076);
-    part(disc, discMat, 0.012);
-    part(hat, barrelMat, 0.02);
-    part(cap, carbon, 0.088);
-    for (let k = 0; k < 5; k++) part(nut, steel, 0.09, Math.cos(k * 1.2566) * 0.047, Math.sin(k * 1.2566) * 0.047);
-    wheels.push(wheel);
-    group.add(wheel);
-  }
+  const { wheels, rubber, rim } = createWheels(def.spokes, look.rims, ghost, std, track);
+  group.add(...wheels);
 
   let hits = 0;
   const strike: CarMesh['dent'] = (x, z, dx, dz, depth) => {
@@ -425,7 +413,29 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     for (const m of sheet) dent(m.geometry, m.position, at, new THREE.Vector3(dx, 0, dz), depth, hits * 1.9);
   };
 
-  return { group, wheels, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
+  const tread = new THREE.Color();
+  const setDirt: CarMesh['setDirt'] = (amount, color) => {
+    grime.dirt.value = amount;
+    if (color) grime.dirtColor.value.copy(color);
+    // La goma y la llanta se tiñen enteras: giran demasiado deprisa para ver manchas.
+    rubber.color.copy(tread.set('#ffffff').lerp(tint.copy(grime.dirtColor.value).multiplyScalar(4.5), Math.min(0.75, amount * 0.9)));
+    rim.color.copy(tread.set(look.rims).lerp(grime.dirtColor.value, Math.min(0.6, amount * 0.7)));
+    rim.roughness = 0.28 + amount * 0.5;
+    rim.clearcoat = 0.8 * (1 - amount);
+  };
+  const tint = new THREE.Color();
+
+  // Ojos del piloto (el habitáculo se ajusta a cada techo), base del parabrisas, morro y aleta delantera izquierda.
+  const roof = (l.top(header - 0.35) - 0.02) / 1.41;
+  const mounts: Mounts = {
+    eye: new THREE.Vector3((0.36 * l.rail(header - 0.3)) / 0.6, 1.135 * roof, header - 0.2 - 0.16),
+    hood: new THREE.Vector3(0, l.top(cowl + 0.1) + 0.2, cowl + 0.1),
+    bumper: new THREE.Vector3(0, 0.55, l.z1 + 0.12),
+    side: new THREE.Vector3(l.half(-wb + 0.5) + 0.5, 0.62, -wb + 0.55),
+  };
+  for (const v of Object.values(mounts) as THREE.Vector3[]) v.add(shell.position);
+
+  return { group, wheels, mounts, setDirt, get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
     disposed = true;
     disposables.forEach((d) => d.dispose());
   } };

@@ -85,7 +85,7 @@ function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }
               {note.grade > 0 && <span className="race-title absolute right-1 bottom-0.5 text-2xl not-italic" style={{ color }}>{note.grade}</span>}
             </div>
             {i === 0 && (
-              <div className="hud-shadow race-label absolute mt-1 whitespace-nowrap text-base leading-tight">
+              <div className="hud-shadow race-label absolute mt-1 bg-black/50 px-1.5 py-0.5 whitespace-nowrap text-base leading-tight">
                 {note.text}
                 <span className="tabnum text-ambar"> · {distance > 4 ? `${Math.round(distance / 5) * 5} m` : 'ahora'}{note.warnings.map((w) => (/^\d+$/.test(w) ? ` · luego ${w} m` : ` · ${w}`)).join('')}</span>
               </div>

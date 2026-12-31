@@ -11,7 +11,7 @@ import { useOnline } from '../../systems/online/session';
 import { syncPending } from '../../systems/online/sync';
 import { AudioEngine } from '../audio/audioEngine';
 import { CrowdVoices } from '../audio/crowdVoices';
-import { ChaseCamera, CAMERA_MODES } from '../cameras/chaseCamera';
+import { ChaseCamera, CAMERA_NAMES } from '../cameras/chaseCamera';
 import { InputManager, type Action } from '../controls/input';
 import { buildPaceNotes, Copilot } from '../copiloto/pacenotes';
 import { notePhrases } from '../copiloto/phrases';
@@ -113,6 +113,9 @@ export class Game {
   private resizeObserver?: ResizeObserver;
   /** Cambiar el tamaño borra el lienzo: solo se hace justo antes de dibujar (si no, un fotograma sale en negro). */
   private stale = false;
+  private readonly crewPose = { steer: 0, nod: 0 };
+  /** Suciedad que lleva encima el coche (0-1). */
+  private grime = 0.04;
   /** Alcance del decorado que se ve; sigue poco a poco al que pide el ajuste automático. */
   private reach = 1;
   private governor!: Governor;
@@ -274,6 +277,7 @@ export class Game {
     const detail = this.quality.name === 'bajo' ? 0.5 : 1;
     this.car = createCarMesh(this.carSpec, this.look(), false, detail);
     this.scene.add(this.car.group);
+    this.chase.mounts = this.car.mounts;
     this.dented = false;
   }
 
@@ -325,6 +329,7 @@ export class Game {
     for (let i = 0; i < 120 * 400 && this.sim.session.s < goal && this.sim.session.phase !== 'finished'; i++) {
       this.sim.step(autopilot(this.sim));
     }
+    this.grime += meters / 16000;
     while (this.copilot.update(this.sim.session.s, this.sim.vehicle.speed)) {
       // descarta las notas ya superadas
     }
@@ -349,8 +354,8 @@ export class Game {
     else if (a === 'restart') this.restart();
     else if (a === 'recover' && !this.paused) this.sim.recover();
     else if (a === 'camera') {
-      this.chase.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(this.chase.mode) + 1) % CAMERA_MODES.length];
-      this.chase.reset();
+      this.chase.next();
+      this.say(`Cámara: ${CAMERA_NAMES[this.chase.mode]}`, 1.2);
       useSettings.getState().set({ camera: this.chase.mode });
     }
   }
@@ -394,6 +399,7 @@ export class Game {
     this.accumulator = 0;
     this.replayTime = 0;
     this.effects.reset();
+    this.grime = 0.04;
     if (this.dented) {
       // Chapa nueva: se descarta el coche abollado.
       this.scene.remove(this.car.group);
@@ -572,6 +578,7 @@ export class Game {
       mesh.rotation.set(w.spin % (Math.PI * 2), w.steerAngle, 0);
     });
     this.car.setBrake(input.brake > 0);
+    this.animateCrew(dt, input);
 
     if (this.ghost) {
       const g = this.ghost.mesh;
@@ -622,6 +629,40 @@ export class Game {
       this.hudTimer = 0;
       this.publishHud(now);
     }
+  }
+
+  /** Manos al volante, cabezas que miran a la curva y acusan los pedales, copiloto que lee y levanta la vista. */
+  private animateCrew(dt: number, input: { throttle: number; brake: number }) {
+    const v = this.sim.vehicle;
+    const steer = (v.wheels[0].steerAngle + v.wheels[1].steerAngle) / 2;
+    const c = this.crewPose;
+    const ease = (rate: number) => 1 - Math.exp(-dt * rate);
+    c.steer += (steer - c.steer) * ease(14);
+    c.nod += ((input.brake > 0.1 ? 0.13 : 0) - (input.throttle > 0.5 && v.speed < 25 ? 0.06 : 0) - c.nod) * ease(5);
+    // Cada pocos segundos levanta la vista del libro para situarse.
+    const glance = THREE.MathUtils.smoothstep(Math.sin(this.clock * 0.9) + Math.sin(this.clock * 0.37 + 1), 0.7, 1.3);
+    const running = this.replay || this.sim.session.phase === 'running';
+    this.car.crew?.pose(
+      THREE.MathUtils.clamp(c.steer * 4.2, -1.35, 1.35),
+      THREE.MathUtils.clamp(c.steer * 1.3, -0.55, 0.55) + Math.sin(this.clock * 0.6) * 0.03,
+      c.nod + Math.sin(this.clock * 23) * Math.min(0.012, v.speed * 0.0003),
+      (running ? 0.36 * (1 - glance) : 0.1) + c.nod * 0.8,
+    );
+    const inside = this.chase.inside && this.onBoard;
+    this.car.crew?.hideDriver(inside);
+    if (inside) this.car.crew?.dash(v.gear, Math.abs(v.speed) * 3.6, v.rpm / this.carSpec.redline, Math.max(0, this.sim.session.s - this.data.track.startS));
+    this.chase.steer = c.steer;
+    // Polvo que se pega: poco a poco por el asfalto, deprisa por la cuneta, y más con la carretera mojada.
+    const dusty = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
+    const wet = this.settings.condition === 'mojado' ? 1.6 : 1;
+    if (running) this.grime = Math.min(1, this.grime + Math.abs(v.speed) * dt * wet * (1 / 16000 + dusty / 700));
+    this.car.setDirt(this.grime);
+  }
+
+  /** ¿Manda la cámara del propio coche, y no la de televisión, la de salida o la de meta? */
+  private get onBoard() {
+    if (this.replay) return this.replay.camera === 'coche';
+    return !this.arrival && (this.sim.session.phase !== 'countdown' || this.introduced);
   }
 
   /** Bullicio del público según la gente que haya cerca (0-1). */

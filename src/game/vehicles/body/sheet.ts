@@ -83,7 +83,11 @@ export const circle = (x: number, y: number, r: number, ry = r, rot = 0): Path2D
   return p;
 };
 
+/** Óptica redonda del frontal, para darle volumen después. */
+export interface Lamp { x: number; y: number; r: number; on: boolean }
+
 export class Sheet {
+  readonly lamps: Lamp[] = [];
   /** Color+recorte, material (barniz/rugosidad/metal), relieve y luz. */
   private readonly ctx: CanvasRenderingContext2D[];
   private readonly factor: number[];

@@ -48,7 +48,7 @@ function numberTexture(n: number) {
 function Stage({ places }: { places: Place[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const room = createShowroom(ref.current!, 6.5, 2048);
+    const room = createShowroom(ref.current!, 6.5, { shadowMap: 2048 });
     if (!room) return;
     const { scene, camera } = room;
     const trash: { dispose(): void }[] = [];

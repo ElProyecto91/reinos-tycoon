@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CarSpec } from '../../data/cars';
+import type { Hour } from '../world/hours';
 import { applyLook } from '../world/look';
 import { atmosphere, environmentMap } from '../world/sky';
 import { createCarMesh, type CarLook, type CarMesh } from './carModel';
@@ -22,11 +23,13 @@ export interface Showroom {
   onFrame: (dt: number) => void;
   /** Se llama al cambiar el tamaño, con la proporción de la imagen. */
   onResize: (aspect: number) => void;
+  /** Lleva la luz y su sombra a donde está el coche. */
+  aim(at: THREE.Vector3): void;
   dispose(): void;
 }
 
 /** Plató con la luz y el cielo de las carreras. Null si el navegador no puede dibujar en 3D. */
-export function createShowroom(canvas: HTMLCanvasElement, radius: number, shadowMap = 1024): Showroom | null {
+export function createShowroom(canvas: HTMLCanvasElement, radius: number, { shadowMap = 1024, hour = 'dia', sun }: { shadowMap?: number; hour?: Hour; sun?: THREE.Vector3 } = {}): Showroom | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -40,20 +43,21 @@ export function createShowroom(canvas: HTMLCanvasElement, radius: number, shadow
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
-  const atm = atmosphere('seco');
+  const atm = atmosphere('seco', hour);
   renderer.toneMappingExposure = atm.exposure * 1.05;
   const key = new THREE.DirectionalLight(atm.sunColor, atm.sunIntensity * 0.85);
-  key.position.set(4, 6, 5).multiplyScalar(radius / 3);
+  const from = sun ? sun.clone().setLength(radius * 3) : new THREE.Vector3(4, 6, 5).multiplyScalar(radius / 3);
+  key.position.copy(from);
   key.castShadow = true;
   key.shadow.mapSize.set(shadowMap, shadowMap);
   key.shadow.radius = 5;
   key.shadow.normalBias = 0.02;
   Object.assign(key.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, far: radius * 8 });
-  scene.add(key);
+  scene.add(key, key.target);
   // Refleja el mismo cielo fotografiado que se ve en carrera.
   let env: THREE.Texture | null = null;
   let gone = false;
-  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}materiales/cielo_seco.webp`, (image) => {
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}materiales/${atm.sky.image}.webp`, (image) => {
     image.colorSpace = THREE.SRGBColorSpace;
     image.wrapS = THREE.RepeatWrapping;
     if (!gone) {
@@ -64,7 +68,10 @@ export function createShowroom(canvas: HTMLCanvasElement, radius: number, shadow
     image.dispose();
   });
 
-  const room: Showroom = { scene, camera, onFrame: () => {}, onResize: () => {}, dispose: () => {
+  const room: Showroom = { scene, camera, onFrame: () => {}, onResize: () => {}, aim: (at) => {
+    key.target.position.copy(at);
+    key.position.copy(at).add(from);
+  }, dispose: () => {
     cancelAnimationFrame(raf);
     gone = true;
     env?.dispose();
