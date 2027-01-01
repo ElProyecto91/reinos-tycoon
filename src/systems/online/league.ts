@@ -13,7 +13,7 @@ export interface LeagueConfig {
   /** Solo en las ligas creadas desde que existen estas reglas. */
   rest?: number; goals?: number; vote?: 'todos' | 'mayoria';
 }
-export interface League { id: string; group_id: string; name: string; status: 'activa' | 'finalizada' | 'cancelada'; starts_on: string; config: LeagueConfig }
+export interface League { id: string; group_id: string; name: string; status: 'activa' | 'finalizada' | 'cancelada'; starts_on: string; config: LeagueConfig; /** Solo viene en el estado de la liga. */ created_by?: string }
 export interface LeagueDay {
   id: string; n: number; on_date: string; sprint_id: string; condition: Condition; hour: Hour;
   status: 'pendiente' | 'abierta' | 'cerrada'; starts_at: string; closes_at: string; opened_at: string | null; closed_at: string | null; closed_by: 'votacion' | 'horario' | null;
@@ -66,6 +66,8 @@ export async function inviteLink(group: string, fresh = false): Promise<string> 
 
 export const joinLeague = (league: string, cars: string[]) => rpc('join_league', { p_league: league, p_cars: cars });
 export const cancelLeague = (league: string) => rpc('cancel_league', { p_league: league });
+/** La borra entera, con los tiempos de todos. Solo quien la creó. */
+export const deleteLeague = (league: string) => rpc('delete_league', { p_league: league });
 export const setActive = (league: string, user: string, active: boolean) => rpc('league_set_active', { p_league: league, p_user: user, p_active: active });
 export const leagueState = (league: string) => rpc<LeagueState>('league_state', { p_league: league });
 /** Tiempos en revisión que aún se pueden resolver. Con un servidor sin esta función, ninguno. */

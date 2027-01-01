@@ -789,7 +789,8 @@ export class Game {
       // Cuánto se ha movido la rueda que más ha trabajado desde el fotograma anterior.
       const travel = frozen ? 0 : Math.max(...v.wheels.map((w, i) => (w.contact ? Math.abs(w.compression - (this.springs[i] ?? w.compression)) : 0))) / Math.max(0.008, dt);
       this.springs = v.wheels.map((w) => w.compression);
-      this.audio.update({ brake: frozen ? 0 : input.brake, travel, wear: v.damage.wear, heat: v.damage.heat, rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: frozen ? 0 : v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
+      const seat = this.chase.mode === 'interior' ? 'dentro' : this.chase.mode === 'capo' || this.chase.mode === 'parachoques' ? 'morro' : 'fuera';
+      this.audio.update({ brake: frozen ? 0 : input.brake, travel, wear: v.damage.wear, heat: v.damage.heat, rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: frozen ? 0 : v.skid, gear: v.gear, seat, crowd, gravel, wet: this.settings.condition === 'mojado' });
     }
 
     this.hudTimer += dt;

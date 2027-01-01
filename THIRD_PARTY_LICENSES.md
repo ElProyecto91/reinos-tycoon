@@ -33,12 +33,16 @@ Público y comisarios: Microsoft Rocketbox Avatar Library (https://github.com/mi
 
 ## Sonido y voz
 
-Grabaciones de Freesound (https://freesound.org), todas CC0 1.0, cortadas y convertidas en bucles con `tools/sonido/motor.py` → `public/sonidos/`:
+Grabaciones de Freesound (https://freesound.org), todas CC0 1.0, cortadas y preparadas con `tools/sonido/motor.py` → `public/sonidos/`:
 
 | Id | Autor | Uso |
 |---|---|---|
-| 141459 | escortmarius | Motor atmosférico y ralentí (Ford Escort Mk3) |
-| 141240 | lovretta | Motor turbo a fondo y retención (Renault 19) |
+| 814880 | monte32 | Escape a fondo, turbo y atmosférico (salidas de la Noosa Hill Climb) |
+| 669622 | TheLittleCrow | Bloque de los coches turbo (Mini Cooper S, micrófono de contacto) |
+| 141240 | lovretta | Bloque de los atmosféricos y retención (Renault 19) |
+| 273334 | ulose2piranha | Ralentí de los coches turbo (Subaru Impreza WRX) |
+| 141459 | escortmarius | Ralentí de los atmosféricos (Ford Escort Mk3) |
+| 675723 | craigsmith | Petardazos de escape |
 | 71739 | audible-edge | Derrape sobre asfalto |
 | 521272 | leo153 | Rodar sobre grava |
 | 697837 | conicity | Golpe del cambio (Lotus Elise) |

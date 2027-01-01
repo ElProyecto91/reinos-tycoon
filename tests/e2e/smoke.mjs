@@ -109,7 +109,7 @@ await (async () => {
     // La primera salida de la sesión enseña a la tripulación subiendo; se puede saltar y no se repite.
     const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('console', (m) => (m.type() === 'error' || /Sonido no disponible|hilo principal/.test(m.text())) && errors.push(m.text()));
     await page.goto(base);
     await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true })));
     await page.goto(base + '?s=1#carrera/valleseco-artenara');
@@ -192,7 +192,7 @@ await (async () => {
     const ctx = await browser.newContext({ ...devices[dev] });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('console', (m) => (m.type() === 'error' || /Sonido no disponible|hilo principal/.test(m.text())) && errors.push(m.text()));
     await page.goto(base);
     await page.screenshot({ path: out + name + '-inicio.png' });
     await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', boarding: false })));

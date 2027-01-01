@@ -482,7 +482,12 @@ export default function LeaguePage({ id }: { id: string }) {
       {tab === 'taller' && car && <Workshop key={carId} state={state} carId={carId} reload={reload} now={now} locked={locked} />}
       {tab === 'premios' && <Prizes state={state} />}
       {tab === 'calendario' && <Calendar key={goto} state={state} reload={reload} start={goto || undefined} />}
-      {state.admin && league.status === 'activa' && tab === 'calendario' && <Button tone="ghost" className="mt-6 !py-2" disabled={act.busy} onClick={() => { if (window.confirm(tr`La liga se dará por cancelada y no se podrá deshacer. ¿Seguro?`)) void act.run(async () => { await api.cancelLeague(id); reload(); }); }}>{tr`Cancelar la liga`}</Button>}
+      {(tab === 'calendario' || (tab === 'hoy' && league.status !== 'activa')) && (
+        <div className="mt-6 flex flex-wrap gap-2">
+          {state.admin && league.status === 'activa' && <Button tone="ghost" className="!py-2" disabled={act.busy} onClick={() => { if (window.confirm(tr`La liga se dará por cancelada y no se podrá deshacer. ¿Seguro?`)) void act.run(async () => { await api.cancelLeague(id); reload(); }); }}>{tr`Cancelar la liga`}</Button>}
+          {league.created_by === userId && <Button tone="ghost" className="!py-2 !text-rojo" disabled={act.busy} onClick={() => { if (window.confirm(tr`Vas a eliminar «${league.name}» para todos: se borran los tiempos, las repeticiones, los coches y los créditos de cada piloto. No se puede deshacer. ¿Eliminarla?`)) void act.run(async () => { await api.deleteLeague(id); go('sala'); }); }}>{tr`Eliminar la liga`}</Button>}
+        </div>
+      )}
     </Screen>
   );
 }

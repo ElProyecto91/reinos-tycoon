@@ -1,6 +1,8 @@
 import { currentLanguage } from '../../i18n';
 import type { CopilotClips } from '../copiloto/voice';
 import type { Wear } from '../vehicles/damage';
+import { Motor, VOICES, type Takes, type Voices } from './motor';
+import workletUrl from './motor.worklet.ts?worker&url';
 
 /** Sonido del juego: grabaciones reales (motor, derrape, grava, cambio y copiloto) mezcladas con Web Audio. */
 export interface AudioState {
@@ -11,6 +13,7 @@ export interface AudioState {
   speed: number;
   skid: number;
   gear: number;
+  seat: Seat;
   crowd: number;
   /** Ruedas fuera del asfalto (0-1). */
   gravel: number;
@@ -37,38 +40,38 @@ interface Point {
 }
 
 export interface EngineSpec {
+  id: string;
   turbo: boolean;
   redline: number;
 }
+
+/** Desde dónde se escucha: detrás del coche, sobre el morro o en el asiento. */
+export type Seat = 'fuera' | 'morro' | 'dentro';
 
 interface Clip {
   file: string;
   /** Segundos que dura el bucle, sin el margen que lleva a cada lado. */
   length: number;
 }
-interface EngineClip extends Clip {
-  rpm: number;
-}
 interface Bank {
   pad: number;
-  atmosferico: EngineClip[];
-  turbo: EngineClip[];
-  retencion: EngineClip[];
-  ralenti: EngineClip[];
+  motor: Record<'escape_turbo' | 'escape_atmosferico' | 'bloque_turbo' | 'bloque_atmosferico' | 'retencion' | 'ralenti_turbo' | 'ralenti_atmosferico', Takes>;
+  petardos: Clip[];
   derrape: Clip;
   grava: Clip;
   cambio: Clip;
   publico: Clip;
 }
 interface Layer {
-  rpm: number;
   source: AudioBufferSourceNode;
   gain: GainNode;
 }
 
 const FOLDER = `${import.meta.env.BASE_URL}sonidos/`;
 /** Cuánto baja todo lo demás mientras habla el copiloto. */
-const DUCK = 0.38;
+const DUCK = 0.3;
+/** Nivel del dron: un murmullo de fondo, siempre por debajo del motor. */
+const DRONE = 0.012;
 
 const get = async (file: string) => {
   const r = await fetch(FOLDER + file);
@@ -76,19 +79,22 @@ const get = async (file: string) => {
   return r;
 };
 
-/** Reparto entre los dos bucles vecinos al régimen actual; la suma de energías es siempre 1. */
-export function blend(marks: number[], rpm: number): number[] {
-  const out = marks.map(() => 0);
-  let i = 0;
-  while (i < marks.length - 1 && rpm > marks[i + 1]) i++;
-  if (rpm <= marks[0] || i === marks.length - 1) {
-    out[rpm <= marks[0] ? 0 : i] = 1;
-    return out;
-  }
-  const k = (rpm - marks[i]) / (marks[i + 1] - marks[i]);
-  out[i] = Math.cos((k * Math.PI) / 2);
-  out[i + 1] = Math.sin((k * Math.PI) / 2);
-  return out;
+/** Qué grabaciones usa cada coche. */
+export const voicesOf = (bank: Bank['motor'], turbo: boolean): Voices => ({
+  escape: turbo ? bank.escape_turbo : bank.escape_atmosferico,
+  bloque: turbo ? bank.bloque_turbo : bank.bloque_atmosferico,
+  retencion: bank.retencion,
+  ralenti: turbo ? bank.ralenti_turbo : bank.ralenti_atmosferico,
+});
+
+/**
+ * Tamaño aparente del motor: mueve las resonancias sin tocar el régimen. Los que giran menos suenan
+ * más gordos y cada modelo tiene su matiz, así que dos coches con la misma grabación no suenan igual.
+ */
+export function engineSize({ id, redline }: EngineSpec): number {
+  let hash = 0;
+  for (const c of id) hash = (hash * 31 + c.charCodeAt(0)) % 997;
+  return Math.min(1.08, Math.max(0.9, 7400 / redline)) * (0.96 + (hash / 997) * 0.08);
 }
 
 export class AudioEngine {
@@ -102,9 +108,13 @@ export class AudioEngine {
   private talking: { source: AudioBufferSourceNode; gain: GainNode; end: number }[] = [];
 
   private engineGain!: GainNode;
+  /** Motor: entradas de régimen y carga del sintetizador, y lo que suena cada mitad según dónde se escuche. */
+  private motor: { rpm: (v: number, t: number) => void; gas: (v: number, t: number) => void } | null = null;
   private tone!: BiquadFilterNode;
-  private pull: Layer[] = [];
-  private coast: Layer[] = [];
+  private block!: GainNode;
+  private cabin!: BiquadFilterNode;
+  private bangs: AudioBuffer[] = [];
+  private blipUntil = 0;
   private shift: AudioBuffer | null = null;
   private skid: Layer | null = null;
   private gravel: Layer | null = null;
@@ -131,12 +141,11 @@ export class AudioEngine {
   private cutUntil = 0;
   private boost = 0;
   private load = 0;
-  private wobble = 0;
   private lastThrottle = 0;
   private lastTime = 0;
 
   /** Coche que suena; hay que fijarlo antes de `start`. */
-  car: EngineSpec = { turbo: false, redline: 7000 };
+  car: EngineSpec = { id: '', turbo: false, redline: 7000 };
 
   /** Debe llamarse desde un gesto del usuario. */
   start() {
@@ -184,8 +193,15 @@ export class AudioEngine {
 
     this.engineGain = ctx.createGain();
     this.engineGain.gain.value = 0;
-    this.tone = this.filter('lowpass', 3000, 0.5);
-    this.tone.connect(this.engineGain).connect(this.world);
+    // Escape y bloque llegan por separado; juntos pasan por la chapa si se escucha desde el asiento.
+    this.tone = this.filter('lowpass', 3000, 0.4);
+    this.block = ctx.createGain();
+    this.cabin = this.filter('lowpass', 20000, 0.4);
+    const weight = this.filter('peaking', 130, 0.9);
+    weight.gain.value = 3;
+    this.tone.connect(weight);
+    this.block.connect(weight);
+    weight.connect(this.cabin).connect(this.engineGain).connect(this.world);
 
     const hiss = (type: BiquadFilterType, freq: number, q: number) => {
       const src = ctx.createBufferSource();
@@ -221,7 +237,7 @@ export class AudioEngine {
     this.drone.connect(this.world);
     const hum = this.filter('lowpass', 900, 0.6);
     const level = ctx.createGain();
-    level.gain.value = 0.045;
+    level.gain.value = DRONE;
     hum.connect(level).connect(this.drone);
     for (const f of [109, 113.5]) {
       const blade = ctx.createOscillator();
@@ -268,14 +284,19 @@ export class AudioEngine {
 
   private async loadSounds(ctx: BaseAudioContext) {
     const bank = (await (await get('motor.json')).json()) as Bank;
-    const pull = [...bank.ralenti, ...(this.car.turbo ? bank.turbo : bank.atmosferico)];
-    const coast = [...bank.ralenti, ...bank.retencion.filter((c) => c.rpm > 2000)];
-    const all: Clip[] = [...pull, ...coast, bank.derrape, bank.grava, bank.publico, bank.cambio];
-    const buffers = await Promise.all(all.map((c) => this.sound(ctx, c.file)));
+    const voices = voicesOf(bank.motor, this.car.turbo);
+    const loops: Clip[] = [bank.derrape, bank.grava, bank.publico];
+    const [engine, [skid, gravel, crowd], shift, ...bangs] = await Promise.all([
+      Promise.all(VOICES.map((v) => this.sound(ctx, voices[v].file))),
+      Promise.all(loops.map((c) => this.sound(ctx, c.file))),
+      this.sound(ctx, bank.cambio.file),
+      ...bank.petardos.map((c) => this.sound(ctx, c.file)),
+    ]);
     if (this.ctx !== ctx) return;
-    // Todos arrancan a la vez y contienen vueltas completas de motor: se mantienen en fase al mezclarlos.
-    const at = ctx.currentTime + 0.05;
-    const layer = (clip: Clip & { rpm?: number }, buffer: AudioBuffer, out: AudioNode): Layer => {
+    const rate = ctx.sampleRate / 44100;
+    const layers = Object.fromEntries(VOICES.map((v, i) => [v, { data: engine[i].getChannelData(0), takes: voices[v].takes.map((t) => t.map((m) => m * rate)) }])) as ConstructorParameters<typeof Motor>[0];
+    await this.startMotor(ctx, layers);
+    const layer = (clip: Clip, buffer: AudioBuffer, out: AudioNode): Layer => {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
@@ -284,15 +305,37 @@ export class AudioEngine {
       const gain = ctx.createGain();
       gain.gain.value = 0;
       source.connect(gain).connect(out);
-      source.start(at, bank.pad);
-      return { rpm: clip.rpm ?? 0, source, gain };
+      source.start(0, bank.pad);
+      return { source, gain };
     };
-    this.pull = pull.map((c, i) => layer(c, buffers[i], this.tone));
-    this.coast = coast.map((c, i) => layer(c, buffers[pull.length + i], this.tone));
-    this.skid = layer(bank.derrape, buffers[all.length - 4], this.world);
-    this.gravel = layer(bank.grava, buffers[all.length - 3], this.world);
-    this.crowd = layer(bank.publico, buffers[all.length - 2], this.crowdBus);
-    this.shift = buffers[all.length - 1];
+    this.skid = layer(bank.derrape, skid, this.world);
+    this.gravel = layer(bank.grava, gravel, this.world);
+    this.crowd = layer(bank.publico, crowd, this.crowdBus);
+    this.shift = shift;
+    this.bangs = bangs;
+  }
+
+  /** Pone en marcha el sintetizador del motor en el hilo de audio, o en el principal si el navegador no deja. */
+  private async startMotor(ctx: BaseAudioContext, layers: ConstructorParameters<typeof Motor>[0]) {
+    const spec = { redline: this.car.redline, size: engineSize(this.car) };
+    const split = ctx.createChannelSplitter(2);
+    split.connect(this.tone, 0);
+    split.connect(this.block, 1);
+    try {
+      await ctx.audioWorklet.addModule(workletUrl);
+      const node = new AudioWorkletNode(ctx, 'motor', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { layers, spec } });
+      node.connect(split);
+      const param = (name: string) => (v: number, t: number) => void node.parameters.get(name)!.setTargetAtTime(v, t, 0.008);
+      this.motor = { rpm: param('rpm'), gas: param('gas') };
+    } catch (e) {
+      console.warn('Motor en el hilo principal', e);
+      const motor = new Motor(layers, ctx.sampleRate, spec);
+      const node = ctx.createScriptProcessor(1024, 1, 2);
+      const now = { rpm: 1000, gas: 0 };
+      node.onaudioprocess = ({ outputBuffer: o }) => motor.fill(o.getChannelData(0), o.getChannelData(1), now.rpm, now.gas);
+      node.connect(split);
+      this.motor = { rpm: (v) => void (now.rpm = v), gas: (v) => void (now.gas = v) };
+    }
   }
 
   setVolume(volume: number, voice = this.voiceVolume) {
@@ -309,44 +352,42 @@ export class AudioEngine {
     const dt = Math.min(0.1, Math.max(0, t - this.lastTime));
     this.lastTime = t;
 
-    // Un motor real nunca gira clavado: pequeñas variaciones lentas de régimen.
-    this.wobble += (Math.random() - 0.5) * 0.006 - this.wobble * Math.min(1, dt * 6);
-    const revs = Math.max(900, s.rpm * this.car.redline) * (1 + this.wobble);
     this.load += (s.throttle - this.load) * Math.min(1, dt * 16);
-    const mix = (layers: Layer[], level: number) => {
-      const share = blend(layers.map((l) => l.rpm), revs);
-      layers.forEach((l, i) => {
-        l.source.playbackRate.setTargetAtTime(revs / l.rpm, t, 0.02);
-        l.gain.gain.setTargetAtTime(share[i] * level, t, 0.025);
-      });
-    };
-    mix(this.pull, Math.sin((this.load * Math.PI) / 2));
-    mix(this.coast, Math.cos((this.load * Math.PI) / 2) * 0.7);
-    this.tone.frequency.setTargetAtTime(1500 + s.rpm * 3500 + this.load * 6000, t, 0.04);
+    // Desde fuera manda el escape; sobre el morro, el motor; en el asiento, los dos a través de la chapa.
+    this.tone.frequency.setTargetAtTime(s.seat === 'fuera' ? 2600 + s.rpm * 4000 + this.load * 8000 : 1800 + s.rpm * 2200 + this.load * 3500, t, 0.04);
+    this.block.gain.setTargetAtTime({ fuera: 0.45, morro: 1, dentro: 0.85 }[s.seat], t, 0.08);
+    this.cabin.frequency.setTargetAtTime(s.seat === 'dentro' ? 2600 + this.load * 1400 : 18000, t, 0.08);
 
     // Turbo: soplido que se carga con gas y vueltas, y se descarga al soltar.
     if (this.car.turbo) {
       const target = s.throttle * Math.max(0, s.rpm - 0.3) * 1.45;
       this.boost += (target - this.boost) * Math.min(1, dt * (target > this.boost ? 2.5 : 8));
       this.spool.band.frequency.setTargetAtTime(2600 + this.boost * 4200, t, 0.06);
-      this.spool.gain.gain.setTargetAtTime(this.boost ** 2 * 0.16, t, 0.05);
+      this.spool.gain.gain.setTargetAtTime(this.boost ** 2 * 0.07, t, 0.05);
       if (this.lastThrottle > 0.6 && s.throttle < 0.15 && s.rpm > 0.55) {
-        this.burst(3600, 0.16, 0.26, 'bandpass', 0, 1700);
+        // Descarga del turbo: aire que se escapa y se va apagando.
+        this.burst(5200, 0.13, 0.3, 'bandpass', 0.02, 2300);
         // Petardeo del antirretardo.
-        for (let i = 0; i < 4; i++) if (Math.random() < 0.5) this.burst(420, 0.5, 0.045, 'lowpass', 0.08 + i * 0.09 + Math.random() * 0.05);
+        const n = Math.floor(Math.random() * 3.6);
+        for (let i = 0, at = 0.1; i < n; i++, at += 0.05 + Math.random() * 0.14) this.bang(0.22 + Math.random() * 0.25, at);
       }
     }
     this.lastThrottle = s.throttle;
 
     if (s.gear !== this.lastGear) {
-      if (this.shift) this.play(this.shift, 0.4);
-      this.cutUntil = t + 0.07;
+      if (this.shift) this.play(this.shift, s.seat === 'dentro' ? 0.5 : 0.28);
+      this.cutUntil = t + 0.1;
+      if (s.gear > this.lastGear && this.load > 0.7 && s.rpm > 0.8 && Math.random() < (this.car.turbo ? 0.6 : 0.25)) this.bang(0.3, 0.05);
+      // Al reducir, golpe de gas para igualar vueltas.
+      if (s.gear < this.lastGear && s.gear > 0) this.blipUntil = t + 0.22;
       this.lastGear = s.gear;
     }
-    // Al cambiar de marcha el motor se corta un instante.
-    const cut = t < this.cutUntil || t < this.missUntil;
     this.mechanics(s, t, dt);
-    this.engineGain.gain.setTargetAtTime(cut ? 0.12 : 0.42 + s.rpm * 0.35 + this.load * 0.3, t, cut ? 0.01 : 0.03);
+    // Al cambiar de marcha, o si falla, se corta el encendido: el motor sigue girando sin empujar.
+    const cut = t < this.cutUntil || t < this.missUntil;
+    this.motor?.rpm(s.rpm * this.car.redline, t);
+    this.motor?.gas(cut ? 0 : Math.max(s.throttle, t < this.blipUntil ? 0.55 : 0), t);
+    this.engineGain.gain.setTargetAtTime((0.55 + s.rpm * 0.45 + this.load * 0.3) * (cut ? 0.7 : 1), t, cut ? 0.01 : 0.03);
 
     const roll = Math.min(1, s.speed / 45);
     const slide = Math.min(1, Math.max(0, s.skid - 0.12) * 1.5) * Math.min(1, s.speed / 4);
@@ -526,13 +567,20 @@ export class AudioEngine {
     this.world.gain.setTargetAtTime(1, now, 0.1);
   }
 
-  private play(buffer: AudioBuffer, level: number) {
+  /** Explosión en el escape: una de las grabadas, nunca con el mismo tono. */
+  private bang(level: number, delay: number) {
+    const buffer = this.bangs[Math.floor(Math.random() * this.bangs.length)];
+    if (buffer) this.play(buffer, level, delay, 0.85 + Math.random() * 0.5);
+  }
+
+  private play(buffer: AudioBuffer, level: number, delay = 0, rate = 1) {
     const src = this.ctx!.createBufferSource();
     src.buffer = buffer;
     const g = this.ctx!.createGain();
     g.gain.value = level;
+    src.playbackRate.value = rate;
     src.connect(g).connect(this.world);
-    src.start();
+    src.start(this.ctx!.currentTime + delay);
   }
 
   private burst(freq: number, level: number, dur: number, type: BiquadFilterType = 'lowpass', delay = 0, slideTo = freq) {
@@ -618,8 +666,7 @@ export class AudioEngine {
   dispose() {
     if (this.ctx instanceof AudioContext) void this.ctx.close();
     this.ctx = null;
-    this.pull = [];
-    this.coast = [];
+    this.motor = null;
     this.crowd = null;
     this.drone = null;
     this.talking = [];

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Crea los bucles de motor, derrape y grava de public/sonidos a partir de grabaciones CC0 de Freesound.
+"""Crea los sonidos de motor, derrape y grava de public/sonidos a partir de grabaciones CC0 de Freesound.
 
 Uso: python3 tools/sonido/motor.py CARPETA   (con ID.mp3 descargados de freesound.org; ver THIRD_PARTY_LICENSES.md)
 Necesita numpy, scipy y ffmpeg.
 
-Cada bucle de motor sale de un acelerón real: se sigue el orden de encendido (2 explosiones por vuelta
-en un cuatro cilindros), se deforma el tiempo para que el régimen quede constante y se corta un número
-entero de ciclos. Todos empiezan en la misma fase, así que al mezclarlos no se cancelan entre sí.
+El motor no son bucles: son acelerones y retenciones enteros, y la lista de dónde empieza cada ciclo
+(dos vueltas, cuatro explosiones en un cuatro cilindros). El juego (src/game/audio/motor.ts) los lee
+ciclo a ciclo por donde la grabación giraba al mismo régimen, así que apenas cambia el tono de nada.
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -16,7 +16,7 @@ import scipy.signal as sg
 R = 44100
 SRC = Path(sys.argv[1])
 OUT = Path(__file__).resolve().parents[2] / 'public' / 'sonidos'
-PAD = 0.08  # el bucle se repite un poco por delante y por detrás: el corte del mp3 queda fuera
+PAD = 0.08  # cada sonido se repite un poco por delante y por detrás: el corte del mp3 queda fuera
 
 
 def load(name, channel=None):
@@ -25,52 +25,53 @@ def load(name, channel=None):
     return np.frombuffer(raw, np.float32).astype(float)
 
 
-def track(x, t0, t1, f0, f1):
-    """Frecuencia de encendido entre t0 y t1, sabiendo por dónde empieza y acaba."""
-    d = sg.decimate(x[int(t0 * R):int(t1 * R)], 21)
-    r = R / 21
-    f, t, Z = sg.stft(d, r, nperseg=512, noverlap=480, nfft=4096)
-    M = abs(Z)
-    path, now = [], f0
-    for i in range(M.shape[1]):
-        guess = f0 + (f1 - f0) * i / M.shape[1]
-        now = 0.97 * now + 0.03 * guess
-        k = (f > now * 0.94) & (f < now * 1.06)
-        # Suma armónicos para no saltar a un ruido vecino.
-        score = M[k, i] + 0.5 * np.interp(2 * f[k], f, M[:, i])
-        now = 0.5 * now + 0.5 * f[k][np.argmax(score)]
-        path.append(now)
-    return t + t0, sg.savgol_filter(path, 41, 2)
+def track(x, t0, t1, lo, hi):
+    """Frecuencia de encendido entre t0 y t1: el camino más continuo por donde se alinean los órdenes del motor."""
+    q = 11
+    d = sg.decimate(x[int(t0 * R):int(t1 * R)], q)
+    r = R / q
+    w, hop, size = int(r * 0.085), int(r * 0.005), 400
+    f, t, Z = sg.stft(d, r, nperseg=w, noverlap=w - hop, nfft=8192)
+    M = np.log(abs(Z) + 1e-5)
+    M -= np.median(M, axis=0)
+    grid = np.exp(np.linspace(np.log(lo), np.log(hi), size))
+    score = np.zeros((size, M.shape[1]))
+    for o, a in ((1, 1.0), (2, 0.8), (3, 0.5), (4, 0.4), (0.5, 0.35), (1.5, 0.3), (2.5, 0.2)):
+        k = grid * o / f[1]
+        i = k.astype(int).clip(0, len(f) - 2)
+        score += a * (M[i] * (1 - (k - i))[:, None] + M[i + 1] * (k - i)[:, None])
+    step = np.log(hi / lo) / (size - 1)
+    reach = int(np.ceil(0.045 / step))
+    cost = (np.arange(-reach, reach + 1) * step / 0.02) ** 2
+    best, back = score[:, 0].copy(), np.zeros(score.shape, int)
+    for n in range(1, score.shape[1]):
+        pad = np.pad(best, reach, constant_values=-1e9)
+        options = np.stack([pad[j:j + size] - cost[j] for j in range(2 * reach + 1)])
+        pick = options.argmax(0)
+        back[:, n] = pick - reach
+        best = options[pick, np.arange(size)] + score[:, n]
+    path = [int(best.argmax())]
+    for n in range(score.shape[1] - 1, 0, -1):
+        path.append(int(np.clip(path[-1] + back[path[-1], n], 0, size - 1)))
+    return t + t0, sg.savgol_filter(grid[path[::-1]], 21, 2)
 
 
-def warp(x, t, f, target):
-    """Reescribe el tramo con frecuencia de encendido constante `target`."""
-    n = np.arange(int(t[0] * R), int(t[-1] * R))
+def phase_of(x, t, f):
+    """Explosiones acumuladas en cada muestra, afinadas con la fase del propio sonido."""
+    n = np.arange(int(t[0] * R), min(len(x), int(t[-1] * R)))
     phase = np.cumsum(np.interp(n / R, t, f)) / R
+    low = sg.butter(2, 9, fs=R, output='sos')
     for _ in range(3):
-        grid = np.arange(phase[0], phase[-1], target / R)
-        y = np.interp(np.interp(grid, phase, n.astype(float)), np.arange(len(x)), x)
-        k = np.arange(len(y)) / R
-        low = sg.butter(3, 6, fs=R, output='sos')
-        z = sg.sosfiltfilt(low, y * np.exp(-2j * np.pi * target * k))
-        # Lo que aún se adelanta o retrasa la explosión respecto al ritmo constante.
-        residual = np.unwrap(np.angle(z)) / (2 * np.pi)
-        phase = phase + np.interp(phase, grid, residual)
-    grid = np.arange(np.ceil(phase[0] / 4) * 4, phase[-1], target / R)
-    return np.interp(np.interp(grid, phase, n.astype(float)), np.arange(len(x)), x), np.interp(grid, phase, n / R)
+        z = sg.sosfiltfilt(low, x[n] * np.exp(-2j * np.pi * phase))
+        # Lo que aún se adelanta o retrasa la explosión respecto a la cuenta.
+        phase = phase + np.unwrap(np.angle(z)) / (2 * np.pi)
+    return n, phase
 
 
 def level(y, rms):
     env = np.sqrt(sg.sosfiltfilt(sg.butter(2, 3, fs=R, output='sos'), y * y).clip(1e-9))
     y = y / np.maximum(env, 0.25 * np.median(env))  # sin esto, los bordes del filtro disparan picos
     return y * rms / np.sqrt(np.mean(y * y))
-
-
-def loop(y, n, fade):
-    out = y[:n].copy()
-    k = np.linspace(0, 1, fade)
-    out[:fade] = y[:fade] * k + y[n:n + fade] * (1 - k)
-    return out
 
 
 def save(name, y, kbps=112):
@@ -81,37 +82,73 @@ def save(name, y, kbps=112):
     return round(len(y) / R, 6)
 
 
-def engine(bank, name, channel, pulls, targets, seconds=0.95, hp=35):
-    x = sg.sosfiltfilt(sg.butter(2, hp, 'high', fs=R, output='sos'), load(name, channel))
-    tracks = [track(x, *p) for p in pulls]
-    out = []
-    for target in targets:
-        # El acelerón en el que ese régimen queda más centrado.
-        best = max(range(len(tracks)), key=lambda i: min(np.interp(target, *order(tracks[i])) - pulls[i][0], pulls[i][1] - np.interp(target, *order(tracks[i]))))
-        t, f = tracks[best]
-        at = float(np.interp(target, *order((t, f))))
-        cycles = max(4, round(seconds * target / 4))
-        n = round(cycles * 4 / target * R)
-        fade = int(0.18 * R)
-        y, when = warp(x, t, f, target)
-        first = int(np.searchsorted(when, at)) - (n + fade) // 2
-        step = 4 * R / target
-        first = int(round(np.clip(round(first / step), 0, (len(y) - n - fade) // step) * step))
-        piece = level(y[first:first + n + fade], 0.16)
-        clip = loop(piece, n, fade)
-        id_ = f'{bank}-{round(target * 30)}'
-        spread = np.interp([when[first], when[first + n]], t, f) * 30
-        print(f'{id_:16s} t={at:5.1f}s vueltas {spread[0]:.0f}→{spread[1]:.0f}  bucle {n / R:.2f}s pico {abs(clip).max():.2f}')
-        out.append({'file': id_, 'rpm': round(target * 30), 'length': save(id_, clip)})
-    return out
+def tilt(y, like):
+    """Iguala el timbre medio al de otra toma del mismo coche (se aleja del micrófono y pierde agudos)."""
+    f, a = sg.welch(y, R, nperseg=4096)
+    _, b = sg.welch(like, R, nperseg=4096)
+    k = np.ones(61) / 61
+    gain = np.sqrt(np.convolve(b, k, 'same') / (np.convolve(a, k, 'same') + 1e-15))
+    gain = np.clip(gain / np.median(gain[5:200]), 0.35, 4)
+    gain[f > 9000] = np.minimum(gain[f > 9000], 2)
+    return sg.fftconvolve(y, sg.firwin2(1025, f / (R / 2), gain), 'same')
 
 
-def order(tf):
-    t, f = tf
-    if f[-1] < f[0]:
-        t, f = t[::-1], f[::-1]
-    f = np.maximum.accumulate(f + np.arange(len(f)) * 1e-9)
-    return f, t
+BANDS = (40, 300, 1000, 3000, 6000, 12000)
+
+
+def calm(y):
+    """Chinas, chirridos y golpes de viento: los agudos que se disparan se bajan hasta lo normal a su alrededor."""
+    high = sg.sosfiltfilt(sg.butter(4, 3500, 'high', fs=R, output='sos'), y)
+    env = np.sqrt(np.convolve(high * high, np.ones(128) / 128, 'same') + 1e-12)
+    usual = np.interp(np.arange(len(y)), np.arange(0, len(y), 441), sg.medfilt(env[::441], 31))
+    return y - high + high * np.minimum(1, 1.8 * usual / env)
+
+
+def rasp(y, shape):
+    """Devuelve al escape la aspereza que pierde la grabación: satura como un micro pegado al tubo y reparte
+    la energía por bandas (dB respecto a los graves), para que también se oiga en el altavoz de un móvil."""
+    hot = np.tanh(y * 9)
+    y = calm(y) + 0.06 * sg.sosfiltfilt(sg.butter(2, 900, 'high', fs=R, output='sos'), hot)
+    f, p = sg.welch(y, R, nperseg=4096)
+    have = [10 * np.log10(p[(f >= a) & (f < b)].sum()) for a, b in zip(BANDS, BANDS[1:])]
+    lift = [float(np.clip(want - (h - have[0]), -12, 12)) for want, h in zip(shape, have)]
+    at = [0, 200, *(np.sqrt(a * b) for a, b in zip(BANDS[1:], BANDS[2:])), 14000, R / 2]
+    gain = [0, 0, *lift[1:], lift[-1] - 6, lift[-1] - 20]
+    return sg.fftconvolve(y, sg.firwin2(1025, np.array(at) / (R / 2), 10 ** (np.array(gain) / 20)), 'same')
+
+
+def sweeps(file, name, channel, pulls, hp=45, lp=15000, shape=(0, -2, -7, -15, -22)):
+    """Une varias tomas en un archivo y apunta dónde empieza cada ciclo de cada una."""
+    x = sg.sosfiltfilt(sg.butter(2, [hp, lp], 'band', fs=R, output='sos'), load(name, channel))
+    cut, takes, pieces, at, model, first = int(0.03 * R), [], [], int(PAD * R), None, None
+    for pull in pulls:
+        n, phase = phase_of(x, *track(x, *pull))
+        y = x[n]
+        if first is None:
+            first = y
+        else:
+            y = tilt(y, first)
+        y = level(rasp(level(y, 0.17), shape), 0.17)
+        k = np.arange(np.ceil(phase[cut] + 0.01), np.floor(phase[-cut]))
+        marks = np.interp(k, phase, np.arange(len(n)))
+        rpm = 30 * R / np.gradient(marks)
+        # Qué cilindro abre el ciclo: el que hace que esta toma se parezca más a la primera.
+        cycle = lambda c: np.mean([np.interp(np.linspace(marks[i], marks[i + 4], 256, endpoint=False), np.arange(len(y)), y) for i in range(c, len(marks) - 4, 4)], axis=0)
+        offset = 0 if model is None else int(np.argmax([np.dot(cycle(c), model) for c in range(4)]))
+        if model is None:
+            model = cycle(0)
+        cycles = marks[offset::4]
+        # Donde la cuenta tropieza (ruido encima), la toma se parte en dos.
+        step = np.abs(np.diff(np.log(np.diff(cycles))))
+        for part in np.split(np.arange(len(cycles)), np.flatnonzero(step > 0.07) + 1):
+            if len(part) >= 10:
+                takes.append([int(round(at + c)) for c in cycles[part]])
+        edge = np.minimum(1, np.minimum(np.arange(len(y)), np.arange(len(y))[::-1]) / 300)
+        pieces.append(y * edge)
+        at += len(y)
+        print(f'{file:16s} {pull[0]:6.1f}-{pull[1]:5.1f}s  {rpm[2]:5.0f}→{rpm[-3]:5.0f} rpm  {len(cycles) - 1:4d} ciclos  saltos {int((step > 0.07).sum())}')
+    save(file, np.concatenate(pieces), 128)
+    return {'file': file, 'takes': takes}
 
 
 def texture(id_, name, t0, t1, rms, band):
@@ -137,12 +174,21 @@ def shot(id_, name, t0, t1):
 OUT.mkdir(parents=True, exist_ok=True)
 bank = {
     'pad': PAD,
-    # Ford Escort Mk3 a fondo, grabado dentro del coche (escortmarius, 141459).
-    'atmosferico': engine('escort', '141459', None, [(16, 18.9, 118, 219), (19.9, 25.2, 137, 208), (26, 33.8, 136, 174)], [122, 145, 168, 190, 208]),
-    # Renault 19 a fondo, grabado bajo el capó: se oye la admisión (lovretta, 141240).
-    'turbo': engine('renault-gas', '141240', None, [(41.5, 43.3, 122, 207), (44.6, 49.5, 122, 195)], [125, 145, 165, 185, 200], 0.8),
-    # Renault 19 soltando el gas (lovretta, 141240).
-    'retencion': engine('renault-retencion', '141240', None, [(8.2, 10.6, 212, 40), (16.0, 18.4, 220, 40)], [60, 90, 125, 165, 200], 0.6),
+    'motor': {
+        # Coche de carreras con turbo saliendo de la línea de una subida de montaña: dos marchas a fondo (monte32, 814880).
+        'escape_turbo': sweeps('escape-turbo', '814880', None, [(91.1, 93.57, 65, 270), (94.15, 95.7, 150, 270)]),
+        # Otro coche de la misma subida, atmosférico y muy vuelto (monte32, 814880).
+        'escape_atmosferico': sweeps('escape-atmosferico', '814880', None, [(72.55, 74.85, 90, 300)]),
+        # Bloque de un Mini Cooper S a fondo, con micrófono de contacto: motor sin aire ni carretera (TheLittleCrow, 669622).
+        'bloque_turbo': sweeps('bloque-turbo', '669622', 1, [(4.15, 5.45, 95, 250), (5.95, 7.85, 110, 260)], shape=(0, 6, 5, -8, -18)),
+        # Renault 19 a fondo, bajo el capó: se oye la admisión (lovretta, 141240).
+        'bloque_atmosferico': sweeps('bloque-atmosferico', '141240', None, [(44.6, 49.5, 110, 215), (41.5, 43.3, 110, 225)], shape=(0, -3, -4, -11, -16)),
+        # Renault 19 soltando el gas (lovretta, 141240).
+        'retencion': sweeps('retencion', '141240', None, [(8.25, 10.1, 48, 235), (16.1, 17.9, 48, 235)], shape=(0, -6, -10, -17, -24)),
+        # Ralentí con escape deportivo de un Subaru Impreza WRX (ulose2piranha, 273334) y de un Ford Escort (escortmarius, 141459).
+        'ralenti_turbo': sweeps('ralenti-turbo', '273334', None, [(0.5, 6.5, 24, 80)], 25, shape=(0, -8, -16, -26, -34)),
+        'ralenti_atmosferico': sweeps('ralenti-atmosferico', '141459', None, [(7.6, 13.2, 45, 62)], 25, shape=(0, -8, -16, -26, -34)),
+    },
     # Derrape sobre asfalto (audible-edge, 71739) y rodar sobre grava (leo153, 521272).
     'derrape': texture('derrape', '71739', 4.6, 9.9, 0.16, (550, 9000)),
     'grava': texture('grava', '521272', 18, 24.3, 0.16, (160, 10000)),
@@ -150,6 +196,7 @@ bank = {
     'publico': texture('animo', '757379', 37.2, 45.8, 0.15, (180, 8000)),
     # Golpe de la palanca de un Lotus Elise (conicity, 697837).
     'cambio': shot('cambio', '697837', 3.74, 4.16),
-    'ralenti': engine('escort-ralenti', '141459', None, [(7.4, 13.4, 55, 52)], [52], 2.0),
+    # Petardazos de escape (craigsmith, 675723).
+    'petardos': [shot(f'petardo-{i + 1}', '675723', t, t + 0.5) for i, t in enumerate((0.0, 1.78, 3.98, 5.03, 5.83))],
 }
 json.dump(bank, open(OUT / 'motor.json', 'w'), separators=(',', ':'))
