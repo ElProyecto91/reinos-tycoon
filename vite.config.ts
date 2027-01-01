@@ -44,6 +44,9 @@ export default defineConfig({
         background_color: '#0b0d10',
         theme_color: '#0b0d10',
         icons: [
+          // En pequeño el rótulo no se lee: el coche solo.
+          { src: 'icons/coche-48.png', sizes: '48x48', type: 'image/png' },
+          { src: 'icons/coche-96.png', sizes: '96x96', type: 'image/png' },
           { src: 'icons/logo-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/logo-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icons/logo-recortable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },

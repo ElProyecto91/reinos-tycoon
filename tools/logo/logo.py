@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Corrige las islas del logo y saca de él los iconos de la app.
+"""Corrige las islas y el emblema del coche del logo, y saca de él los iconos de la app.
 
   original.webp  Dibujo recibido. Traía una isla inventada entre Gran Canaria y Fuerteventura y le faltaba La Graciosa.
+                 El coche llevaba el emblema de una marca real: se cambia por un escudo inventado, con un volcán.
   costa.json     Costa real de las ocho islas (Natural Earth 1:10m, dominio público), en grados.
 
-Uso:  pip install pillow numpy scipy && python tools/logo/logo.py
+Uso:  pip install pillow numpy scipy && python tools/logo/logo.py && node tools/logo/coche.mjs
 """
 import json, math, os
 
@@ -76,6 +77,45 @@ def islands(size):
     return mask.resize(size, Image.LANCZOS)
 
 
+BADGE = (913.5, 614.5)                # centro del emblema en la parrilla
+TILT = math.radians(8.3)              # caída de la parrilla hacia la derecha
+
+
+def badge(im):
+    """Borra el emblema de marca y monta el escudo."""
+    rgb = np.asarray(im).astype(float)
+    zone = np.zeros(rgb.shape[:2], bool)
+    zone[586:644, 889:939] = True
+    old = zone & (ndimage.grey_opening(rgb.max(2), 1) > 60)
+    soft = ndimage.gaussian_filter(ndimage.binary_dilation(old, iterations=3).astype(float), 1)[..., None]
+    im = Image.fromarray(np.clip(rgb * (1 - soft) + np.array([5, 5, 8]) * soft, 0, 255).astype(np.uint8))
+    k = 16
+
+    def at(points, grow=1.0):
+        return [((BADGE[0] - X0 + x * grow) * k, (BADGE[1] - Y0 + y * grow + x * grow * math.tan(TILT)) * k) for x, y in points]
+
+    X0, Y0, W, H = 870, 570, 90, 90
+    side = [(21, -22), (21.5, -4), (19, 9), (12, 19), (0, 27)]
+    shield = [(0, -22.5)] + side + [(-x, y) for x, y in side[-2::-1]]
+    peak = [(-14, 8), (-5, -9), (-2, -11), (0, -9.5), (2.5, -11.5), (5, -9), (14, 8), (6, 4), (0, 9), (-6, 4)]
+    chrome = np.interp(np.arange(H * k) / k, [18, 34, 43, 46, 58, 72], [250, 205, 120, 235, 190, 120])
+    metal = Image.fromarray(np.repeat(np.stack([chrome, chrome * 1.0, np.minimum(255, chrome * 1.04)], -1)[:, None], W * k, 1).astype(np.uint8))
+
+    def mask(*shapes):
+        m = Image.new('L', (W * k, H * k))
+        for points, v in shapes:
+            ImageDraw.Draw(m).polygon(points, fill=v)
+        return m
+
+    layer = Image.new('RGBA', (W * k, H * k))
+    layer.paste((0, 0, 0, 255), mask=mask((at(shield, 1.07), 255)))
+    layer.paste(metal, mask=mask((at(shield), 255), (at(shield, 0.86), 0)))
+    layer.paste((14, 24, 44, 255), mask=mask((at(shield, 0.86), 255)))
+    layer.paste(metal, mask=mask((at(peak), 255)))
+    im.paste(layer.convert('RGB').resize((W, H), Image.LANCZOS), (X0, Y0), layer.getchannel('A').resize((W, H), Image.LANCZOS))
+    return im
+
+
 def frame(rgb):
     """Silueta del marco amarillo, medida fila a fila: fuera queda transparente."""
     gold = ndimage.binary_opening(rgb[..., 0] > 120, iterations=1)   # alrededor todo es casi negro
@@ -98,6 +138,7 @@ def main():
     shade = mask.filter(ImageFilter.GaussianBlur(4)).point(lambda v: min(150, int(v * 0.9)))
     im = Image.composite(Image.new('RGB', im.size, (3, 22, 52)), im, shade)
     im = Image.composite(Image.new('RGB', im.size, (254, 205, 12)), im, mask)
+    im = badge(im)
     cut = im.convert('RGBA')
     outline, (x0, y0, x1, y1) = frame(np.asarray(src))
     cut.putalpha(outline)
@@ -116,7 +157,6 @@ def main():
         page.save(os.path.join(OUT, name), **({'quality': 90, 'method': 6} if name.endswith('webp') else {'optimize': True}))
 
     icon('logo.webp', 720)
-    icon('logo-48.png', 48)
     icon('logo-192.png', 192)
     icon('logo-512.png', 512)
     icon('logo-apple-180.png', 180, 0.96, True)

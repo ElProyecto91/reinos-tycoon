@@ -17,7 +17,7 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:db": "bash supabase/tests/run.sh",
     "e2e": "node tests/e2e/smoke.mjs",
-    "icons": "python3 tools/logo/logo.py"
+    "icons": "python3 tools/logo/logo.py && node tools/logo/coche.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
