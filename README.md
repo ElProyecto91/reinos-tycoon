@@ -13,7 +13,7 @@ npm run build      # producción en dist/
 npm run preview    # servir dist/
 npm run check      # tipos + lint + pruebas + build
 npm run test:tramos # el piloto automático termina los 61 tramos (en tres procesos con PARTE=0/3, 1/3 y 2/3)
-npm run e2e        # prueba de humo en Chromium (requiere build y Playwright); en cuatro procesos con PARTE=movil, escritorio, subida y version
+npm run e2e        # prueba de humo en Chromium (requiere build y Playwright); por partes con PARTE=movil, escritorio, subida, mandos y version
 npm run test:db    # seguridad de la base de datos (requiere PostgreSQL 15+ instalado)
 ```
 
@@ -46,9 +46,9 @@ Sin cuenta se juega a todo y los tiempos quedan en el dispositivo. Con cuenta, l
 | Cámara | C | Y | ajustes |
 | Pausa | Esc o P | Start | ❚❚ |
 
-En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coche parado mete la marcha atrás.
+Las teclas y los botones del mando se cambian en Ajustes, en «Teclas, mando y volante»; ahí también se asignan un volante y sus pedales. En la repetición, Pausa y Cámara funcionan igual. Mantener el freno con el coche parado mete la marcha atrás.
 
-**Coches equilibrados.** Con el mismo conductor (el piloto automático) los siete tardan lo mismo en seco (menos del 1 %) y difieren menos del 4 % en mojado con neumático de lluvia; lo comprueba `tests/balance.test.ts`.
+**Coches equilibrados.** Con el mismo conductor (el piloto automático) y sin ayudas, entre el más rápido y el más lento de los 16 hay unas décimas por tramo corto, en seco y en mojado; lo comprueba `tests/balance.test.ts`.
 
 **Daños mecánicos** (no, leves o reales). Los golpes, el calor y el uso gastan diez piezas, y cada una empeora la conducción a su manera. En los campeonatos los fija quien lo crea, pasan de un tramo al siguiente y se reparan en el parque de asistencia, con 20 minutos por tramo.
 
@@ -124,9 +124,9 @@ La instalación solo precarga Valleseco – Artenara. El resto se guarda al corr
 `supabase/migrations/` contiene el esquema, las políticas RLS y las funciones; `supabase/functions/cuentas`, las altas; `supabase/functions/avisos`, las notificaciones de las ligas. El juego los usa desde `src/systems/online/`, y las pantallas están en `src/pages/online/`.
 
 - **Sin correo ni contraseña.** Cualquiera crea una liga con su nombre de piloto e invita con un enlace (aleatorio, 50 usos y 30 días). La función `cuentas` crea la cuenta y devuelve un pase de un solo uso que el navegador cambia por su sesión. Supabase exige un identificador con forma de correo; se genera uno interno que no existe.
-- **Nadie ve una liga sin su enlace**, pero crear ligas está abierto a quien conozca la dirección del juego: hay un tope de 60 altas sin invitación al día y de cinco ligas en juego por persona.
+- **Nadie ve una liga sin su enlace**, pero crear ligas está abierto a quien conozca la dirección del juego: hay un tope diario de altas sin invitación, diez por origen y 200 en total, y de cinco ligas en juego por persona.
 - **Otro dispositivo o datos borrados:** cada piloto crea en «Mi cuenta» su enlace personal (30 días, un uso). Si no lo tiene, quien administra todas sus ligas puede darle uno desde «Pilotos» (24 h, un uso) y queda anunciado en la charla.
-- **Panel de administración** (`#admin`, y en el menú principal): quién está en línea y qué corre, tiempo y carreras de cada piloto, últimos resultados y salas. Solo lo ve quien haya usado un código de dueño, y el servidor lo comprueba en cada consulta. Cada cuenta avisa una vez por minuto mientras tiene el juego a la vista; se guarda el último aviso y un total por día, que se borra a los 90 días. No se guardan IP, lugar ni dispositivo, y se dice antes de crear la cuenta. Quien juega sin cuenta no aparece.
+- **Panel de administración** (`#admin`, y en el menú principal): quién está en línea y qué corre, tiempo y carreras de cada piloto, últimos resultados y salas. Solo lo ve quien haya usado un código de dueño, y el servidor lo comprueba en cada consulta. Cada cuenta avisa una vez por minuto mientras tiene el juego a la vista; se guarda el último aviso y un total por día, que se borra a los 90 días. No se guardan lugar ni dispositivo, y de la IP solo un resumen irreconocible de quien crea cuenta sin invitación, con una sal que cambia cada día, y se dice antes de crear la cuenta. Quien juega sin cuenta no aparece.
 - El cliente solo lee lo de su sala. Tiempos, altas y resultados se escriben mediante funciones.
 - En campeonato, `start_attempt` concede el intento con conexión y el juego lo da por gastado al tomar la salida. Después se puede correr sin red: el tiempo queda en cola y se admite hasta 24 h tras el cierre.
 - El servidor rechaza tiempos imposibles, recorridos incompletos y tiempos mayores que el reloj transcurrido. Si el envío llega más de 15 minutos después de lo que duró la carrera, queda en revisión.
@@ -148,7 +148,7 @@ En el proyecto actual las migraciones se aplicaron repartidas de otra forma, aun
 
 - **Geografía:** las carreteras, el relieve y las casas salen de datos abiertos reales, pero **no es una reproducción oficial**. Salidas y metas son aproximadas. En los tramos marcados `carretera` la vía está contrastada con los cortes de tráfico publicados; en los marcados `pueblos` se ha deducido de las localidades y la longitud anunciadas; Las Palmas (`libre`) es un trazado propio. Los dos de Lanzarote son más cortos que los oficiales. El ancho, los muros y los guardarraíles son verosímiles, no medidos.
 - **Calendario:** hay entre 2 y 10 tramos por rally, no todos. La Gomera, El Hierro y Fuerteventura no tienen prueba en el calendario de 2026 consultado.
-- **Antitrampas:** la simulación corre en el dispositivo del jugador. Las comprobaciones detectan errores y trampas burdas, no a alguien que modifique el código.
+- **Antitrampas:** la simulación corre en el dispositivo del jugador. En las ligas, volver a correr cada vuelta con sus mandos delata los tiempos inventados y los coches retocados; no a un programa que conduzca solo.
 - **Rendimiento:** probado en Chromium de escritorio con emulación de móvil y gráficos por software. **No se ha medido en un teléfono real**, ni en Firefox ni en Edge.
 
 ## Publicar (Cloudflare Pages, gratis)

@@ -729,6 +729,38 @@ Hecha y probada en local; sin publicar.
 
 **No está cerrada.** El criterio son 30 fotogramas estables durante 15 minutos en un teléfono de gama media, y aquí no hay ninguno. Menos órdenes de dibujo descargan el procesador del teléfono, pero cuánto se gana solo lo dice la medición de 15 minutos de Ajustes en un teléfono real.
 
+### Estado de la fase 10
+
+Lo que se puede hacer sin publicar está hecho y probado en local. **Publicar necesita autorización aparte.**
+
+| Punto | Qué se ha hecho | Comprobado |
+|---|---|---|
+| B2 · dependencias | `glob` forzado a su versión corregida. Cero avisos | La lista de archivos para jugar sin conexión es la misma, 303. La primera comparación sacó a la luz un patrón ambiguo que dejaba fuera tres; corregido |
+| B3 · base de datos | Migración `20261231001400_ajustes_de_velocidad`: 14 índices y las 11 reglas preguntan quién llama una vez por consulta | Todas las pruebas de permisos corren con las reglas nuevas, y `supabase/tests/95_ajustes.sql` |
+| B5 · documentación | `docs/ligas.md` y `README.md` al día; las tres redes de seguridad que siguen activas «sin ayudas», explicadas | Lectura |
+
+No se ha hecho a propósito: once claves que apuntan al catálogo de coches y tramos siguen sin índice (el catálogo no se borra y cada índice encarece guardar un tiempo), y dos tablas conservan dos reglas de lectura que se solapan (no dan acceso de más y tocarlas aporta menos que el riesgo).
+
+Liga completa en navegador: enlace, gestión, revisión, carrera, abandono, administración, avisos e idioma, 8 de 8.
+
+#### Para publicar, en este orden
+
+1. Comprobar, solo leyendo, que no hay ninguna liga en juego: cambia la física.
+2. Publicar la web.
+3. Aplicar `20261231001100`, `…1200`, `…1300` y `…1400`. Después de la web: al revés, los tiempos de quien siga con la versión anterior irían a revisión.
+4. Volver a desplegar la función `cuentas`.
+5. Mirar el primer día que las altas lleguen con orígenes distintos.
+
+#### Lo que sigue abierto y necesita personas o equipos reales
+
+| Fase | Falta |
+|---|---|
+| 1 y 9 | Medición de 15 minutos en tres teléfonos |
+| 2 | Cinco personas conduciendo con botones |
+| 5 | Garaje y taller en un teléfono real |
+| 7 | La misma grabación repetida en un iPhone y un Android |
+| 8 | Escuchar el coche averiado; probar un mando y un volante |
+
 ---
 
 ## 18. Estimación de dificultad

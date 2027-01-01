@@ -58,8 +58,9 @@ async function blankFrames(page) {
 }
 const assert = (c, m) => { if (!c) throw new Error('FALLO: ' + m); console.log('OK', m); };
 
+let browser;
 await (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const open = browser.newContext.bind(browser);
   browser.newContext = async (o) => { const c = await open(o); c.setDefaultTimeout(30000 * SLOW); return c; };
   const errors = [];
@@ -334,6 +335,14 @@ await (async () => {
   assert(true, 'sin conexión se puede correr un rally guardado');
   assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
   await browser.close();
-})().catch((e) => { console.error(e.message); process.exitCode = 1; });
+})().catch(async (e) => {
+  console.error(e.message);
+  process.exitCode = 1;
+  // Qué había en pantalla: sin esto, un fallo que no se repite no se puede explicar.
+  for (const [i, page] of (browser?.contexts().flatMap((c) => c.pages()) ?? []).entries()) {
+    console.error(page.url(), '\n', await page.evaluate(() => document.body.innerText.slice(0, 600)).catch((x) => x.message));
+    await page.screenshot({ path: `${out}fallo-${i}.png`, timeout: 10000 }).catch(() => {});
+  }
+});
 server.close();
 process.exit();
