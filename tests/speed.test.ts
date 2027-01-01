@@ -26,7 +26,9 @@ function settle(speed: number, effects = true) {
 describe('sensación de velocidad', () => {
   it('crece con la velocidad, sin saltos y con tope', () => {
     expect(rush(0)).toBe(0);
-    for (let v = 1; v < 45; v++) expect(rush(v) - rush(v - 1)).toBeGreaterThan(0);
+    // A 60 km/h, la media de un tramo canario, ya se nota la mitad del efecto.
+    expect(rush(60 / 3.6)).toBeGreaterThan(0.5);
+    for (let v = 1; v < 44; v++) expect(rush(v) - rush(v - 1)).toBeGreaterThan(0);
     expect(rush(90)).toBe(1);
   });
 

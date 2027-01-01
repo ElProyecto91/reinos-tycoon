@@ -623,7 +623,7 @@ export class Game {
     if (this.lost) return;
     const dt = Math.min(real, 0.1);
 
-    let input = this.input.read(dt);
+    let input = this.input.read(dt, this.sim.vehicle.speed);
     if (this.replay) input = { ...input, ...this.stepReplay(dt) };
     else if (!this.paused) {
       if (this.sim.session.phase === 'running') this.sim.session.telemetry.wallTime += real;

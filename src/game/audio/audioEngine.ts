@@ -389,7 +389,8 @@ export class AudioEngine {
     this.motor?.gas(cut ? 0 : Math.max(s.throttle, t < this.blipUntil ? 0.55 : 0), t);
     this.engineGain.gain.setTargetAtTime((0.55 + s.rpm * 0.45 + this.load * 0.3) * (cut ? 0.7 : 1), t, cut ? 0.01 : 0.03);
 
-    const roll = Math.min(1, s.speed / 45);
+    // A 120 km/h el aire y la rodadura ya suenan enteros: más deprisa apenas se corre.
+    const roll = Math.min(1, s.speed / 34);
     const slide = Math.min(1, Math.max(0, s.skid - 0.12) * 1.5) * Math.min(1, s.speed / 4);
     this.skid?.gain.gain.setTargetAtTime(s.gravel > 0 ? 0 : slide * (s.wet ? 0.12 : 0.62), t, 0.05);
     this.skid?.source.playbackRate.setTargetAtTime(0.86 + slide * 0.16 + roll * 0.12, t, 0.08);

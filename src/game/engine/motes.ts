@@ -47,7 +47,7 @@ export class Motes {
           vec3 l = p - lamp;
           float reach = length(l);
           float cone = beam * smoothstep(0.82, 0.96, dot(l / max(reach, 0.1), lampDir)) * 14.0 / (10.0 + reach * reach * 0.12);
-          float go = smoothstep(9.0, 32.0, length(vel));
+          float go = smoothstep(6.0, 22.0, length(vel));
           // De día, solo por debajo de los ojos: contra el cielo parecerían lluvia.
           go *= mix(smoothstep(0.7, -0.5, p.y - eye.y), 1.0, beam);
           vInk = vec4(ink.rgb + vec3(1.0, 0.95, 0.86) * cone, (ink.a + cone * 0.4) * go * want / wide * smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, d)));
@@ -68,7 +68,7 @@ export class Motes {
   }
 
   update(time: number, eye: THREE.Vector3, velocity: THREE.Vector3, lamp: THREE.Vector3, ahead: THREE.Vector3) {
-    this.mesh.visible = velocity.lengthSq() > 81;
+    this.mesh.visible = velocity.lengthSq() > 36;
     this.uniforms.time.value = time;
     this.uniforms.eye.value.copy(eye);
     this.uniforms.vel.value.copy(velocity);

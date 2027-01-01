@@ -19,7 +19,7 @@ const sprint = (i: number) => {
 };
 
 describe('mandos', () => {
-  it('el botón de gas sube a fondo en medio segundo y se suelta al instante', () => {
+  it('el botón de gas sube a fondo en un cuarto de segundo, en medio girando, y se suelta al instante', () => {
     const input = new InputManager();
     input.press('throttle', true);
     const first = input.read(STEP).throttle;
@@ -27,12 +27,36 @@ describe('mandos', () => {
     expect(first).toBeLessThan(0.5);
     let t = STEP;
     while (input.read(STEP).throttle < 1) t += STEP;
-    expect(t).toBeLessThan(0.7);
+    expect(t).toBeLessThan(0.35);
+    const turning = new InputManager();
+    turning.press('throttle', true);
+    turning.press('left', true);
+    let slow = 0;
+    while (turning.read(STEP).throttle < 1) slow += STEP;
+    expect(slow).toBeGreaterThan(0.45);
+    expect(slow).toBeLessThan(0.7);
     input.press('throttle', false);
     for (let i = 0; i < 0.15 / STEP; i++) input.read(STEP);
     expect(input.read(STEP).throttle).toBe(0);
     input.press('brake', true);
     expect(input.read(STEP).brake).toBe(1);
+  });
+
+  it('el botón de freno afloja al girar para que el coche gire, y parado pisa entero', () => {
+    const input = new InputManager();
+    const press = (speed: number) => { for (let i = 0; i < 0.3 / STEP; i++) input.read(STEP, speed); return input.read(STEP, speed).brake; };
+    input.press('brake', true);
+    expect(press(20)).toBe(1);
+    input.press('left', true);
+    expect(press(20)).toBe(0.5);
+    expect(press(0)).toBe(1);
+    input.press('left', false);
+    expect(press(20)).toBe(1);
+    // Quien lleva pedal con recorrido decide: no se le toca.
+    input.press('brake', false);
+    input.press('left', true);
+    input.slide('brake', 0.9);
+    expect(press(20)).toBe(0.9);
   });
 
   it('los mandos deslizantes dan valores intermedios y se sueltan al levantar el dedo', () => {
@@ -160,6 +184,36 @@ describe('sin ayudas', () => {
       gear = vehicle.gear;
     }
     expect(shifts).toBeLessThan(5);
+  });
+
+  it('con botones, frenar y girar a la vez hace girar el coche, no seguir recto', () => {
+    for (const id of ['peugiot-208-r4', 'toyoda-yariz-r2', 'bmv-m3-e30']) {
+      const turn = (soft: boolean) => {
+        const { vehicle, run } = bench(undefined, getCar(id));
+        while (vehicle.speed < 17) run({ throttle: 1 }, STEP);
+        const input = new InputManager();
+        input.press('brake', true);
+        input.press('left', true);
+        let angle = 0;
+        for (let i = 0; i < 0.8 / STEP; i++) {
+          const a = input.read(STEP, vehicle.speed);
+          run(soft ? a : { ...a, brake: 1 }, STEP);
+          angle += vehicle.body.angvel().y * STEP;
+        }
+        return angle * 57.3;
+      };
+      expect(turn(true), id).toBeGreaterThan(20);
+      expect(turn(true), id).toBeGreaterThan(turn(false) * 1.3);
+    }
+  });
+
+  it('sin ayudas, al soltar el volante el coche se endereza en vez de seguir cruzado', () => {
+    const { vehicle, run } = bench(undefined, getCar('peugiot-208-r4'), 0);
+    while (vehicle.speed * 3.6 < 110) run({ throttle: 1 }, STEP);
+    run({ steer: 1, throttle: 0.3 }, 0.5);
+    expect(Math.abs(vehicle.body.angvel().y)).toBeGreaterThan(0.4);
+    run({ throttle: 0.3 }, 1);
+    expect(Math.abs(vehicle.body.angvel().y)).toBeLessThan(0.08);
   });
 
   it('al frenar girando, la zaga de un tracción total acompaña sin llegar al trompo', () => {

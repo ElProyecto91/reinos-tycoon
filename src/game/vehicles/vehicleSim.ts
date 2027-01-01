@@ -83,6 +83,14 @@ const torqueAt = (kind: keyof typeof TORQUE, x: number) => {
 const PEAK_POWER = { turbo: 0.705, atmosferico: 0.836 };
 const WHEEL_INERTIA = 1.1;
 const ENGINE_INERTIA = 0.07;
+/** Rapidez del volante (recorridos por segundo) despacio y deprisa, al girar y al volver. */
+const TURN_IN = [6, 3.6];
+const TURN_BACK = [10, 7];
+/**
+ * Avance de la dirección: al soltar el volante, las ruedas de cualquier coche se alinean solas con la marcha.
+ * Es la parte del derrape que corrigen; con el volante en la mano manda quien conduce.
+ */
+const CASTER = 0.9;
 const SUBSTEPS = 6;
 /** Perfil del firme en [-1, 1]: ondas largas que mueven la carrocería y cortas que trabajan las ruedas. */
 const bumps = (x: number, z: number) => valueNoise(x / 7, z / 7, 3) * 0.7 + valueNoise(x / 1.9, z / 1.9, 11) * 0.3;
@@ -353,7 +361,8 @@ export class Vehicle {
 
     // Dirección: el tope de volante es el que aprovecha el neumático a esa velocidad.
     const target = clamp(input.steer, -1, 1);
-    const rate = (spec.tune?.steer ?? 1) * (Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? 3.6 : 7);
+    const hurry = Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target) ? TURN_IN : TURN_BACK;
+    const rate = (spec.tune?.steer ?? 1) * lerp(hurry[0], hurry[1], clamp((planar - 11) / 19, 0, 1));
     this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
     const road = this.env.props(this.wheels[0].surface);
     const { damage } = this;
@@ -366,7 +375,7 @@ export class Vehicle {
       const right = cross(fwd, up);
       const beta = Math.atan2(dot(linvel, right), this.speed);
       slide = beta;
-      counter = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.06) * this.assist;
+      counter = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.06) * Math.max(this.assist, CASTER * (1 - Math.abs(this.steer)));
     }
     // El tope se mide desde la dirección de la marcha: al cruzarse, quien conduce puede contravolantear todo lo que pida el derrape.
     const wheel = this.steer * damage.steering + (planar > 2 ? damage.drift : 0);

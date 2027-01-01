@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { CAMERA_MODES, type CameraMode, type Follow, type Mounted } from './modes';
 
 const PRESET: Record<Follow, { back: number; up: number; look: number; fov: number }> = {
-  cerca: { back: 4.9, up: 1.55, look: 4.5, fov: 60 },
-  media: { back: 6.2, up: 2.0, look: 5, fov: 59 },
-  lejos: { back: 8.8, up: 3.2, look: 6, fov: 56 },
+  cerca: { back: 4.7, up: 1.4, look: 4.5, fov: 62 },
+  media: { back: 5.8, up: 1.72, look: 5, fov: 62 },
+  lejos: { back: 8.4, up: 2.9, look: 6, fov: 58 },
 };
 
 /** Puntos de anclaje de las cámaras del coche, en sus ejes (origen en el centro de gravedad). */
@@ -21,10 +21,11 @@ const MOUNT: Record<Mounted, { at: keyof Mounts; pitch: number; turn: number; fo
   parachoques: { at: 'bumper', pitch: -0.01, turn: 0, fov: 74 },
   lateral: { at: 'side', pitch: 0.03, turn: 0, fov: 66 },
 };
-/** Metros por segundo a los que el efecto de velocidad llega al máximo (unos 160 km/h). */
-const FAST = 45;
-/** Cuánto manda la velocidad (0-1): se nota ya a 60 km/h y crece sin saltos. */
-export const rush = (speed: number) => Math.min(1, Math.max(0, speed) / FAST) ** 1.25;
+/**
+ * Cuánto manda la velocidad (0-1). Los tramos canarios se corren a 60-70 km/h de media y rara vez se pasa de 120:
+ * ahí tiene que notarse, así que a 60 ya va por la mitad y a 120 casi entero, y sigue creciendo sin saltos.
+ */
+export const rush = (speed: number) => Math.min(1, 1.08 * (1 - Math.exp(-((Math.max(0, speed) / 22) ** 1.4))));
 const isMounted = (m: CameraMode): m is Mounted => m in MOUNT;
 /** Distancia mínima visible: dentro del coche hay cosas a un palmo. */
 const NEAR = 0.4;

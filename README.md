@@ -54,7 +54,9 @@ Las teclas y los botones del mando se cambian en Ajustes, en «Teclas, mando y v
 
 **Cámaras.** Cercana, media, lejana, capó, interior, parachoques y rueda. Hay tres habitáculos según la época del coche (moderno, de serie y clásico); desde dentro, su pantalla o sus esferas marcan las vueltas, la velocidad, la marcha y los kilómetros reales.
 
-**Velocidad.** Al correr, la cámara baja y abre el objetivo, los bordes se barren (calidad alta), el polvo y los hitos pasan rápido y cada árbol, poste o muro corta el aire por su lado. No cambia la física ni los tiempos. Se quita en Ajustes.
+**Conducción.** Con botones o teclas, el freno afloja al girar (a fondo bloquea las ruedas y el coche sigue recto) y el gas sube a fondo en un cuarto de segundo en recta y en medio girando. Al soltar el volante, las ruedas delanteras se alinean solas con la marcha y el coche se endereza, también sin ayudas. Mandos con recorrido y pedales deciden el freno y el gas por su cuenta.
+
+**Velocidad.** Al correr, la cámara baja y abre el objetivo, los bordes se barren (calidad alta), el polvo y los hitos pasan rápido y cada árbol, poste o muro corta el aire por su lado. Está ajustado a las velocidades reales de los tramos canarios: a 60 km/h ya va por la mitad y a 120 casi entero. No cambia la física ni los tiempos. Se quita en Ajustes.
 
 **Daños en directo.** Una silueta del coche muestra las diez piezas mientras se corre. En las ligas se puede elegir que un accidente fuerte o una avería obliguen a abandonar.
 

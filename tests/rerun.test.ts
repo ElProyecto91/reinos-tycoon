@@ -84,7 +84,7 @@ describe('volver a correr una carrera', () => {
   it('la física no ha cambiado sin subir PHYSICS', () => {
     // Si falla porque has tocado la física a propósito: sube PHYSICS en simulation.ts y pon aquí los tiempos nuevos.
     const times = [0, 1, 2].map((i) => { const sim = race(config(i), 11 + i); sim.dispose(); return Math.round(sim.session.result!.total * 1000); });
-    expect([PHYSICS, ...times]).toEqual([1, 58133, 119492, 66925]);
+    expect([PHYSICS, ...times]).toEqual([2, 58050, 89833, 66908]);
   }, 60000);
 });
 

@@ -1,4 +1,5 @@
 import type { DriveInput } from '../vehicles/vehicleSim';
+import { lerp } from '../../utils/math';
 import { isWheel, keyMap, level, NO_BINDS, padFor, pads, type Binds, type Target } from './binds';
 
 export type Action = 'pause' | 'restart' | 'recover' | 'camera';
@@ -7,12 +8,21 @@ export type TouchButton = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' 
 export type TouchAxis = 'wheel' | 'throttle' | 'brake';
 
 /**
- * Un botón solo sabe estar pulsado o suelto. El gas entra de golpe hasta un tercio y sube a fondo en
- * medio segundo, como un pie: con todo de golpe, un propulsión sin ayudas se cruza en cada curva.
+ * Un botón solo sabe estar pulsado o suelto. El gas entra de golpe hasta un tercio y sube a fondo como un pie:
+ * en un cuarto de segundo en recta y en medio con el volante girado, donde de golpe cruzaría a un propulsión.
  */
 const BITE = 0.35;
-const RISE = 1.2;
+const RISE = 2.5;
+const RISE_TURNING = 1.2;
 const FALL = 8;
+/**
+ * El freno de botón tampoco pisa siempre igual: con el volante girado afloja hasta la mitad. A fondo, sin ABS, las
+ * ruedas delanteras se bloquean y el coche sigue recto; así gira y conserva tres cuartas partes de la frenada.
+ */
+const TRAIL = 0.5;
+const PRESS = 5;
+/** Por debajo de esta velocidad (m/s) el freno también es la marcha atrás: pisa entero. */
+const ROLLING = 4;
 
 const ACTIONS: Action[] = ['pause', 'restart', 'recover', 'camera'];
 const isAction = (t: Target): t is Action => (ACTIONS as Target[]).includes(t);
@@ -26,6 +36,7 @@ export class InputManager {
   private readonly touch = new Map<TouchButton, number>();
   private readonly axes = new Map<TouchAxis, number>();
   private pedal = 0;
+  private stop = 0;
   private readonly prevPad: Partial<Record<Action, boolean>> = {};
   private readonly codes: Map<string, Target>;
   onAction: (a: Action) => void = () => {};
@@ -67,6 +78,7 @@ export class InputManager {
     this.touch.clear();
     this.axes.clear();
     this.pedal = 0;
+    this.stop = 0;
   }
 
   /** Dedo sobre un mando con recorrido; `null` al levantarlo. */
@@ -86,12 +98,11 @@ export class InputManager {
     return false;
   }
 
-  /** `dt`: segundos desde la lectura anterior. */
-  read(dt: number): DriveInput {
-    this.pedal = this.held('throttle') ? Math.min(1, Math.max(BITE, this.pedal) + RISE * dt) : Math.max(0, this.pedal - FALL * dt);
+  /** `dt`: segundos desde la lectura anterior. `speed`: velocidad del coche (m/s). */
+  read(dt: number, speed = 0): DriveInput {
     const input: DriveInput = {
-      throttle: Math.max(this.pedal, this.axes.get('throttle') ?? 0),
-      brake: Math.max(this.held('brake') ? 1 : 0, this.axes.get('brake') ?? 0),
+      throttle: this.axes.get('throttle') ?? 0,
+      brake: this.axes.get('brake') ?? 0,
       steer: (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) || (this.axes.get('wheel') ?? 0),
       handbrake: this.held('handbrake'),
       shiftUp: this.held('shiftUp'),
@@ -117,6 +128,12 @@ export class InputManager {
         this.prevPad[a] = now;
       }
     }
+    const turned = Math.min(1, Math.abs(input.steer));
+    this.pedal = this.held('throttle') ? Math.min(1, Math.max(BITE, this.pedal) + lerp(RISE, RISE_TURNING, turned) * dt) : Math.max(0, this.pedal - FALL * dt);
+    input.throttle = Math.max(input.throttle, this.pedal);
+    const most = speed > ROLLING ? 1 - (1 - TRAIL) * turned : 1;
+    this.stop = !this.held('brake') ? 0 : speed > ROLLING ? Math.min(most, Math.max(TRAIL, this.stop) + PRESS * dt) : 1;
+    input.brake = Math.max(input.brake, this.stop);
     return input;
   }
 }
