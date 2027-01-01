@@ -1,5 +1,5 @@
 // Altas y entradas sin correo ni contraseña. Se despliega sin verificar JWT porque quien llama aún no tiene cuenta:
-// la autorización es el código del enlace (largo, aleatorio, con caducidad) o, para crear una liga, un tope diario.
+// la autorización es el código del enlace (largo, aleatorio, con caducidad) o, para crear una liga, un tope diario por origen y otro general.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}').default;
@@ -23,7 +23,7 @@ async function pass(email: string) {
 }
 
 /** Con código (invitación o dueño) entra en su sala; sin él, cuenta nueva para crear una liga. */
-async function signUp(body: Record<string, unknown>) {
+async function signUp(body: Record<string, unknown>, origin: string) {
   const code = text(body.code, 100);
   const name = text(body.name, 20);
   if (!name) return fail('nombre_no_valido');
@@ -32,7 +32,7 @@ async function signUp(body: Record<string, unknown>) {
     if (error) throw error;
     if (!ok) return fail('invitacion_no_valida');
   } else {
-    const { error } = await db.rpc('open_signup');
+    const { error } = await db.rpc('open_signup', { p_origin: origin });
     if (error?.message === 'demasiadas_altas') return fail('demasiadas_altas');
     if (error) throw error;
   }
@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     // Una versión antigua de la aplicación, que aún pedía correo: se rechaza sin gastar la invitación.
     if (body?.email !== undefined || body?.password !== undefined) return fail('version_antigua');
-    if (body?.action === 'alta') return await signUp(body);
+    if (body?.action === 'alta') return await signUp(body, req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0] ?? '');
     if (body?.action === 'entrar') return await enter(body);
     if (body?.action === 'mirar') return await preview(body);
     return fail('accion_no_valida');

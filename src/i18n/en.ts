@@ -360,6 +360,12 @@ const TEXTS: Record<string, string> = {
   'Este coche está corriendo la jornada de hoy: podrás tocarlo cuando completes tus tres intentos o se cierre el día.': 'This car is racing today: you can work on it once you complete your three attempts or the day closes.', 'Esas piezas no tienen daños.': 'Those parts are not damaged.', 'Este coche no admite esa mejora.': 'This car cannot take that upgrade.', 'Ya lo tienes al máximo.': 'You already have it at the maximum.', 'Has llegado al límite de mejoras de esta fase de la liga. Subirá con las jornadas.': 'You have reached the upgrade limit for this phase of the league. It will rise as the days go by.', 'No tienes créditos suficientes.': 'You do not have enough credits.',
   'De esta jornada no hay ninguna repetición guardada. Se conservan durante un mes.': 'There are no replays saved for this day. They are kept for a month.', 'La repetición con todos se abre cuando gastes tus tres intentos o cuando cierre la jornada.': 'The joint replay opens when you use your three attempts or when the day closes.', 'Se podrá votar cuando todo el mundo haya completado sus tres intentos.': 'Voting opens when everyone has completed their three attempts.',
 
+  // Comprobación de tiempos
+  'Comprobación de tiempos': 'Time check', Comprobar: 'Check', 'Comprobando…': 'Checking…', 'En espera…': 'Waiting…', 'no cuadra al repetirlo': 'does not match when re-run',
+  'Repetido: sale el mismo tiempo': 'Re-run: same time', 'Al repetirlo no llega a la meta': 'Re-run: never reaches the finish', 'Al repetirlo salen {0}': 'Re-run gives {0}',
+  'Corrido con otra versión del juego: no se puede comprobar': 'Driven on another version of the game: cannot be checked', 'Sin grabación de los mandos: no se puede comprobar': 'No controls recording: cannot be checked',
+  'Tu dispositivo vuelve a correr los cinco mejores y los dudosos con los mandos que grabó cada piloto. Es un aviso: decide quien administra la liga.': 'Your device re-runs the top five and the doubtful ones with the controls each driver recorded. It is a warning: the league admin decides.',
+
   // Copiloto
   cierra: 'tightens', abre: 'opens', 'no cortar': "don't cut", peligro: 'caution', Rasante: 'Crest', Salida: 'Start',
 };

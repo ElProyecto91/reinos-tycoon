@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Button } from '../../components/ui';
 import { errorText } from '../../systems/online/errors';
 import { locale, tr } from '../../i18n';
@@ -21,11 +21,23 @@ export function useLoad<T>(load: () => Promise<T>, key: string) {
   return { data: state.key === key ? state.data : null, error: state.key === key ? state.error : '', reload };
 }
 
-/** Vuelve a cargar cada pocos segundos mientras la pantalla está a la vista: así la clasificación va en directo. */
-export function useLive(reload: () => void, seconds: number, on = true) {
+/**
+ * Vuelve a cargar cada pocos segundos mientras la pantalla está a la vista: así la clasificación va en directo.
+ * Con `mark` (un resumen de lo que hay en el servidor, o nulo si no se sabe) solo descarga cuando algo ha cambiado: la cuota gratuita es limitada.
+ */
+export function useLive(reload: () => void, seconds: number, on = true, mark?: () => Promise<string | null>) {
+  const look = useRef(mark);
+  const seen = useRef<string | null>(null);
+  useEffect(() => { look.current = mark; });
   useEffect(() => {
     if (!on) return;
-    const tick = () => { if (!document.hidden) reload(); };
+    const tick = async () => {
+      if (document.hidden) return;
+      const now = (await look.current?.().catch(() => null)) ?? null;
+      if (now !== null && now === seen.current) return;
+      seen.current = now;
+      reload();
+    };
     const timer = setInterval(tick, seconds * 1000);
     document.addEventListener('visibilitychange', tick);
     return () => {

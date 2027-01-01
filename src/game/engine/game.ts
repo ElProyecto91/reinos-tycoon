@@ -570,6 +570,7 @@ export class Game {
       ? { userId: official.userId, groupId: official.groupId, attemptId: official.attemptId, ...(official.league && { league: official.league }) }
       : me.status === 'dentro' && me.groupId ? { userId: me.userId, groupId: me.groupId } : undefined;
     const recorded = this.sim.recorder.encode();
+    const tape = official?.league && !retired ? this.sim.recording : '';
     // Antes de guardar esta carrera: la primera vez, el progreso se saca de lo ya corrido.
     const before = loadProgress();
     const outcome = recordAttempt(storage, r, check, {
@@ -588,9 +589,9 @@ export class Game {
     if (official) setOfficial(null);
     if (demo) return;
     const { record } = outcome;
-    void pack(recorded).then((data) => {
+    void Promise.all([pack(recorded), pack(tape)]).then(([data, inputs]) => {
       storage.shrinkGhost(stageId, s.condition, record.id, data);
-      if (online && (record.status !== 'no_valido' || retired)) storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look(), ...(official?.league && { league: true }) });
+      if (online && (record.status !== 'no_valido' || retired)) storage.keepReplay({ id: record.id, remoteId: official?.attemptId ?? record.id, userId: online.userId, data, look: this.look(), ...(official?.league && { league: true }), ...(inputs && { tape: inputs }) });
       if (online) void syncPending(record);
     });
   }

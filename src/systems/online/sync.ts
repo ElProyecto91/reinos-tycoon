@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { AttemptRecord } from '../persistence/storage';
 import { storage } from '../persistence/storage';
 import { hasSavedSession, supabase } from './client';
-import { errorText, isFinalError } from './errors';
+import { errorText, isFinalError, isNetworkError } from './errors';
 
 export interface SyncOutcome {
   status?: string;
@@ -67,8 +67,13 @@ async function uploadReplays(db: Awaited<ReturnType<typeof supabase>>, user: str
     if (attempt?.pendingSync) continue; // su tiempo aún no ha llegado
     const accepted = attempt?.serverStatus === 'valido' || attempt?.serverStatus === 'revision' || attempt?.serverStatus === 'abandono';
     if (accepted) {
-      const { error } = await db.rpc(r.league ? 'save_league_replay' : 'save_ghost', { p_attempt: r.remoteId, p_data: r.data, p_look: r.look });
+      const { data: kept, error } = await db.rpc(r.league ? 'save_league_replay' : 'save_ghost', { p_attempt: r.remoteId, p_data: r.data, p_look: r.look });
       if (error && !isFinalError(error)) return;
+      if (kept && r.tape) {
+        // Solo hacen falta los mandos del tiempo que cuenta. Sin red se repite todo más tarde, que es inofensivo; un servidor sin esta función se queda sin ellos.
+        const sent = await db.rpc('save_league_tape', { p_attempt: r.remoteId, p_tape: r.tape });
+        if (sent.error && isNetworkError(sent.error)) return;
+      }
     }
     storage.dropReplay(r.id);
   }

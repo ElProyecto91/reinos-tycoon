@@ -358,6 +358,17 @@ try {
     await c.waitForTimeout(500);
     await c.screenshot({ path: `${out}revision-3-ajuste.png` });
     ok(db.as(3, `select public.league_state('${league}') ->> 'credits'`) === '350', 'y a quien baja se le ajusta el saldo a la vista');
+    // Con la pantalla abierta y sin novedades solo se pregunta si hay algo nuevo.
+    await tab(c, 'Hoy');
+    await c.waitForRequest(/league_mark/, { timeout: 30000 * SLOW });
+    await c.waitForTimeout(5000);
+    const asked = [];
+    c.on('request', (r) => { if (r.method() === 'POST') asked.push(r.url().split('/').pop()); });
+    await c.waitForTimeout(45000);
+    ok(asked.filter((u) => u === 'league_mark').length >= 2 && asked.every((u) => u === 'league_mark' || u === 'ping'), `sin novedades no se descarga nada más (${asked.join(', ')})`);
+    quick(2, 2, 'peugiot-208-r4', 56000);
+    await c.getByTestId('clasificacion-dia').getByText('56.000').or(c.getByTestId('clasificacion-dia').getByText('56,000')).first().waitFor({ timeout: 30000 * SLOW });
+    ok(true, 'y un tiempo nuevo aparece solo');
     ok(errors.length === 0, `sin errores de consola ${errors.join(' | ')}`);
     throw 'fin';
   }
@@ -537,6 +548,19 @@ try {
     await a.getByText(/se abre cuando gastes tus tres intentos/).waitFor();
     ok(true, 'quien aún no ha gastado los suyos no puede verla');
     await reopen(b, league);
+    // Cada tiempo se vuelve a correr en este navegador con los mandos grabados.
+    const checks = b.getByTestId('comprobacion');
+    const row = (name) => checks.locator('li', { hasText: name });
+    await button(checks, 'Comprobar').click();
+    await row('Nira').getByText('Repetido: sale el mismo tiempo').waitFor({ timeout: 90000 * SLOW });
+    await row('Yeray').getByText('Sin grabación de los mandos').waitFor();
+    ok(true, 'al repetir la carrera del navegador sale el mismo tiempo; quien no mandó sus mandos sale señalado');
+    db.sql(`update public.league_replays set tape = (select tape from public.league_replays where tape is not null) where tape is null`);
+    await button(checks, 'Repetir').click();
+    await row('Yeray').getByText(/Al repetirlo (salen|no llega)/).waitFor({ timeout: 90000 * SLOW });
+    await checks.scrollIntoViewIfNeeded();
+    await b.screenshot({ path: `${out}liga-comprobacion.png` });
+    ok(true, 'un tiempo inventado con los mandos de otro no cuadra');
     await button(b, 'Ver a todos a la vez').click();
     const board = b.getByRole('list', { name: 'Seguir a' });
     await board.getByRole('button').nth(1).waitFor({ timeout: 90000 * SLOW });

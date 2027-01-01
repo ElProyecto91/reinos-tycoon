@@ -72,11 +72,13 @@ select test.ok(public.recovery_claim(test.get('r3')) = test.uid(303), 'el enlace
 -- Ligas con enlace: cualquiera con cuenta crea la suya, con su sala.
 set role anon;
 select test.denied('select public.open_signup()', 'permission denied', 'sin sesión no se gastan altas');
+select test.denied($$select public.open_signup('1.1.1.1')$$, 'permission denied', 'ni diciendo de dónde se viene');
 select test.denied($$select public.signup_preview('x')$$, 'permission denied', 'ni se miran enlaces');
 select test.denied($$select public.new_league('Liga', 7, current_date)$$, 'permission denied', 'ni se crean ligas');
 set role authenticated;
 select test.login(305);
 select test.denied('select public.open_signup()', 'permission denied', 'un jugador tampoco gasta altas');
+select test.denied($$select public.open_signup('1.1.1.1')$$, 'permission denied', 'ni con la versión nueva');
 select test.denied($$select public.new_league('Li', 7, current_date)$$, '.', 'nombre corto, no');
 select test.put('l5', public.new_league('Liga de los viernes por la noche en la cumbre', 7, (now() at time zone 'Europe/Madrid')::date, '{"retire":"critico"}')::text);
 select test.put('g5', (select group_id::text from public.leagues where id = test.get('l5')::uuid));
@@ -102,6 +104,16 @@ select test.denied($$select public.new_league('Liga 6', 3, (now() at time zone '
 set role service_role;
 do $$ begin for i in 1..60 loop perform public.open_signup(); end loop; end $$;
 select test.denied('select public.open_signup()', 'demasiadas_altas', 'las altas sin invitación tienen tope diario');
+do $$ begin for i in 1..10 loop perform public.open_signup('10.0.0.1'); end loop; end $$;
+select test.denied($$select public.open_signup('10.0.0.1')$$, 'demasiadas_altas', 'diez altas al día desde un mismo sitio');
+select public.open_signup('10.0.0.2') \g /dev/null
+select test.ok(true, 'quien gasta las suyas no deja a los demás sin crear ligas');
+do $$ begin for i in 1..9 loop perform public.open_signup(''); end loop; perform public.open_signup(null); end $$;
+select test.denied($$select public.open_signup(null)$$, 'demasiadas_altas', 'si no se sabe de dónde viene, también hay tope');
+do $$ begin for i in 1..119 loop perform public.open_signup('10.0.1.' || i); end loop; end $$;
+select test.denied($$select public.open_signup('10.0.2.1')$$, 'demasiadas_altas', 'cambiar de dirección sin parar topa con el límite general');
+reset role;
+select test.ok((select n = 200 from app.open_signups) and (select bool_and(origin ~ '^[0-9a-f]{64}$') from app.signup_origins), 'de la dirección solo queda un resumen');
 set role authenticated;
 
 -- Envío tardío.

@@ -60,6 +60,8 @@ export interface PendingReplay {
   look: Look;
   /** De una jornada de liga: se ve con las de los demás. */
   league?: boolean;
+  /** Mandos de la carrera: con ellos la liga puede comprobar el tiempo. */
+  tape?: string;
 }
 
 /** Piloto contra el que se corre: su fantasma sustituye al propio. */

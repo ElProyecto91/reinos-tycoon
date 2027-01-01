@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { CarSpec } from '../../data/cars';
 import { ROUGH, surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
+import { Tape } from '../replay/inputs';
 import { Recorder, REPLAY_EVERY } from '../replay/recorder';
 import { archHalf, SHOULDER } from '../stages/track';
 import { Damage, hitPoint, type Hit, type Part, type RetireCause, type RetireRule, type Wear } from '../vehicles/damage';
@@ -33,6 +34,12 @@ export type SimEvent =
   | { type: 'impact'; strength: number; hit: Hit; push: number }
   | { type: 'damage'; part: Part };
 
+/**
+ * Versión de la física. Una carrera solo se puede repetir con la misma con la que se corrió: súbela cuando cambie
+ * algo que mueva un tiempo (coches, neumáticos, daños, recorridos o penalizaciones). `tests/rerun.test.ts` avisa.
+ */
+export const PHYSICS = 1;
+
 /** Del borde de la calzada al centro del coche con las cuatro ruedas ya fuera (m). */
 const CUT = 0.8;
 
@@ -42,6 +49,8 @@ export class Simulation {
   vehicle!: Vehicle;
   session!: RaceSession;
   recorder = new Recorder();
+  /** Mandos de toda la carrera, para poder repetir la simulación y comprobar el tiempo. */
+  tape = new Tape();
   events: SimEvent[] = [];
   trackIndex = 0;
   offset = 0;
@@ -88,10 +97,16 @@ export class Simulation {
     this.vehicle.place(start.x, start.y, start.z, start.h);
     this.prevPos = { ...this.vehicle.body.translation() };
     this.recorder = new Recorder();
+    this.tape = new Tape();
     this.events = [];
     this.tick = 0;
     this.troubleTime = this.farTime = this.wedgedTime = 0;
     this.cutSpan = -1;
+  }
+
+  /** Mandos de la carrera, con la versión de la física y el tipo de cambio con que se corrió. */
+  get recording() {
+    return `${PHYSICS},${this.config.automatic ? 1 : 0}:${this.tape.encode()}`;
   }
 
   /** En una repetición no hay física que avance el tramo: se le dice por dónde va. */
@@ -106,9 +121,15 @@ export class Simulation {
     return off <= half ? 'asfalto' : off <= half + SHOULDER ? 'arcen' : 'tierra';
   }
 
-  /** Devuelve el coche a la carretera en el último punto seguro, con penalización. */
+  /** Quien conduce pide volver a la carretera. */
   recover() {
     if (this.session.phase !== 'running') return;
+    this.tape.recover();
+    this.rescue();
+  }
+
+  /** Devuelve el coche a la carretera en el último punto seguro, con penalización. */
+  private rescue() {
     const p = this.config.data.track.samples[this.safeIndex];
     this.vehicle.place(p.x, p.y, p.z, p.h);
     this.trackIndex = this.safeIndex;
@@ -129,9 +150,10 @@ export class Simulation {
     body.setLinvel({ x: v.x * 0.6, y: Math.max(0, v.y), z: v.z * 0.6 }, true);
   }
 
-  step(input: DriveInput = NO_INPUT) {
+  step(asked: DriveInput = NO_INPUT) {
     const { track } = this.config.data;
     const before = this.session.phase;
+    const input = before === 'finished' ? asked : this.tape.push(asked);
     const hold = before === 'countdown';
     // Averiado: motor parado y a rodar hasta detenerse.
     const effective = this.session.retired ? { throttle: 0, brake: 0.3, steer: 0, handbrake: false } : before === 'finished' ? { throttle: 0, brake: 0.55, steer: this.followSteer(), handbrake: false } : input;
@@ -188,7 +210,10 @@ export class Simulation {
 
     const splits = this.session.splits.length;
     this.session.step(q.s, Math.abs(q.offset) < archHalf(sample));
-    if (before === 'countdown' && this.session.phase === 'running') this.events.push({ type: 'go' });
+    if (before === 'countdown' && this.session.phase === 'running') {
+      this.tape.go();
+      this.events.push({ type: 'go' });
+    }
     if (this.session.splits.length > splits) this.events.push({ type: 'split', index: splits, time: this.session.splits[splits] });
     if (before === 'running' && this.session.phase === 'finished' && !this.session.retired) this.events.push({ type: 'finish' });
 
@@ -221,7 +246,7 @@ export class Simulation {
     this.troubleTime = upY < 0.35 ? this.troubleTime + STEP : 0;
     const wedged = Math.abs(this.vehicle.speed) < 0.6 && !input.handbrake && Math.max(input.throttle, input.brake) > 0.3;
     this.wedgedTime = wedged ? this.wedgedTime + STEP : 0;
-    if (lost || this.troubleTime > 2.2 || this.farTime > 6 || this.wedgedTime > 5) this.recover();
+    if (lost || this.troubleTime > 2.2 || this.farTime > 6 || this.wedgedTime > 5) this.rescue();
   }
 
   private followSteer(): number {

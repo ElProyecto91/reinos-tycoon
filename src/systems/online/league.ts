@@ -82,6 +82,14 @@ export interface DayReplay {
   missing: string[];
 }
 /** Todos los recorridos de una jornada. El servidor solo los da a quien ya ha gastado sus intentos, o con el día cerrado. */
+export interface DayTapes {
+  sprint_id: string; condition: Condition; damage: DamageLevel; retire: RetireRule;
+  runs: { id: string; user_id: string; name: string; car_id: string; tyre: Tyre; wear: Wear; levels: Levels; total_ms: number; penalty_ms: number; review: boolean; tape: string | null }[];
+}
+/** Mandos de los cinco primeros y de los tiempos en duda, para volver a simularlos aquí. */
+export const leagueTapes = (day: string) => rpc<DayTapes>('league_tapes', { p_day: day });
+/** Resumen de la pantalla de la liga. Nulo si el servidor no tiene la función: entonces se recarga siempre. */
+export const leagueMark = (league: string) => rpc<string>('league_mark', { p_league: league }).catch(() => null);
 export const leagueReplay = (day: string) => rpc<DayReplay>('league_replay', { p_day: day });
 export const leagueStart = (day: string, car: string, tyre: Tyre) => rpc<Grant>('league_start', { p_day: day, p_car: car, p_tyre: tyre });
 export const leagueDrop = (day: string) => rpc('league_drop', { p_day: day });

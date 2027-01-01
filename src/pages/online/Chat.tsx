@@ -9,7 +9,7 @@ import { tr } from '../../i18n';
 export function Chat({ groupId, champId = null, admin, title }: { groupId: string; champId?: string | null; admin: boolean; title: string }) {
   const { userId } = useOnline();
   const { data, error, reload } = useLoad(() => api.comments(groupId, champId), `${groupId}:${champId}`);
-  useLive(reload, 12);
+  useLive(reload, 12, true, () => api.commentsMark(groupId, champId));
   const { busy, error: failed, run } = useAction();
   const [draft, setDraft] = useState('');
   const send = () => void run(async () => {

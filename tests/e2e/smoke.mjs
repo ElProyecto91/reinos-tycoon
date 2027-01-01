@@ -15,6 +15,8 @@ const part = process.env.PARTE;
 const port = { movil: '4175', subida: '4176', version: '4177' }[part] ?? '4174';
 const base = `http://localhost:${port}/`;
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', wasm: 'application/wasm' };
+/** Las mismas cabeceras que en la web publicada: si la política de seguridad bloqueara algo del juego, se vería aquí. */
+const HEADERS = Object.fromEntries(JSON.parse(await readFile('vercel.json', 'utf8')).headers[0].headers.map((h) => [h.key, h.value]));
 /** Al subirlo, el servidor ofrece una versión nueva del juego. */
 let release = 0;
 let lookups = 0;
@@ -25,7 +27,7 @@ const server = createServer(async (req, res) => {
     lookups++;
     file = `${file}\n// ${release}`;
   }
-  res.writeHead(file ? 200 : 404, { 'content-type': TYPES[path.split('.').pop()] ?? (path === '/' ? 'text/html' : 'application/octet-stream') }).end(file);
+  res.writeHead(file ? 200 : 404, { ...HEADERS, 'content-type': TYPES[path.split('.').pop()] ?? (path === '/' ? 'text/html' : 'application/octet-stream') }).end(file);
 }).listen(Number(port));
 /** Mira cada fotograma justo antes de que se pinte, mientras cambia el tamaño de la pantalla, y cuenta los vacíos. */
 async function blankFrames(page) {

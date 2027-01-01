@@ -136,6 +136,12 @@ export async function comments(group: string, champ: string | null): Promise<Com
   const q = (await supabase()).from('comments').select('id, user_id, body, created_at, profiles(display_name)').eq('group_id', group);
   return get<Comment[]>((champ ? q.eq('championship_id', champ) : q.is('championship_id', null)).order('created_at', { ascending: false }).limit(100));
 }
+/** Cuántos mensajes hay y cuál es el último: si no cambia, no hace falta descargar la conversación. */
+export async function commentsMark(group: string, champ: string | null): Promise<string | null> {
+  const q = (await supabase()).from('comments').select('id', { count: 'exact' }).eq('group_id', group);
+  const { data, count, error } = await (champ ? q.eq('championship_id', champ) : q.is('championship_id', null)).order('created_at', { ascending: false }).limit(1);
+  return error ? null : `${count}:${data[0]?.id ?? ''}`;
+}
 export const postComment = (group: string, champ: string | null, body: string) => rpc<string>('post_comment', { p_group: group, p_champ: champ, p_body: body });
 export const deleteComment = (id: string) => rpc('delete_comment', { p_id: id });
 

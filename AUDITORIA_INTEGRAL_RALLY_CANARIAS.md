@@ -679,6 +679,27 @@ Decisiones que conviene conocer:
 - **Corregir un tiempo** de una jornada cerrada rehace también los objetivos de las siguientes.
 - **No resuelto:** los puntos de la general siguen siendo cero del 11.º en adelante; ahí solo desempatan victorias, jornadas corridas y suma de tiempos. Se puede alargar la lista al crear la liga.
 
+### Estado de la fase 7
+
+Hecha y probada en local; sin publicar y sin tocar la base de datos real.
+
+| Punto | Qué se ha hecho | Cómo se ha comprobado |
+|---|---|---|
+| A2 · tiempos inventados | Cada vuelta de liga guarda los mandos paso a paso (`src/game/replay/inputs.ts`). El dispositivo de quien mira la clasificación vuelve a correr los cinco mejores y los dudosos con las condiciones que dice el servidor y compara el tiempo. A quien administra se le hace solo al abrir una jornada cerrada; los demás tienen un botón | `tests/rerun.test.ts`: cuadra el honrado; no cuadran el rebajado 0,2 s, el que se quita la penalización, el que corre con más motor ni el que sale con el coche sano. En el navegador, una carrera entera repetida da el mismo tiempo |
+| M9 · altas sin invitación | Diez al día por origen y 200 en total (antes, 60 para todo el mundo). De la dirección solo se guarda un resumen con una sal diaria | `supabase/tests/20_cuentas.sql` |
+| M10 · sondeo | La pantalla de la liga pregunta cada 20 s por un resumen de 32 bytes y solo descarga si cambia. El chat hace lo mismo | Con 20 pilotos la pantalla pesa 48,6 kB sin comprimir: eran unos 8,8 MB por hora abierta. En el navegador, 45 s sin novedades solo piden el resumen, y un tiempo nuevo aparece solo |
+| B1 · cabecera de seguridad | `Content-Security-Policy` y `Permissions-Policy` en `vercel.json` | La prueba de humo se sirve con las mismas cabeceras y exige cero errores de consola |
+
+Límites que conviene saber:
+
+- **No hay protección absoluta.** Un programa que conduzca solo deja una grabación verdadera, y cuadra. Lo que se caza es el tiempo inventado y el coche retocado.
+- El veredicto es un aviso: no cambia puestos por su cuenta. Decide quien administra.
+- El margen es de 0,05 s. Con redondeos simulados de otro navegador salen idénticas 96 de 96 repeticiones, pero **no se ha probado entre un iPhone y un Android de verdad**. Por eso solo avisa.
+- Una vuelta corrida con otra versión de la física no se puede comprobar y se dice. `PHYSICS` se sube al tocar la física; una prueba avisa si se olvida.
+- Solo cubre las ligas. Los campeonatos por salas siguen con las comprobaciones de antes.
+- La grabación ocupa unos 13 kB por vuelta de 45 s y se borra al mes, con la repetición.
+- El límite por origen depende de la dirección que entregue Supabase a la función; se podrá confirmar solo al desplegarla. Si no llega ninguna, todas las altas comparten el tope de diez: hay que mirarlo el primer día.
+
 ---
 
 ## 18. Estimación de dificultad

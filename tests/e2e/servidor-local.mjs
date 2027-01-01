@@ -61,7 +61,7 @@ export async function startBackend({ port = 54321, postgrest }) {
     }
     if (body.action === 'entrar') return pass(server_(`select public.recovery_claim(${quote(body.code)})`));
     if (body.code !== undefined && server_(`select public.signup_code_ok(${quote(body.code)})`) !== 't') throw new Error('invitacion_no_valida');
-    if (body.code === undefined) server_('select public.open_signup()');
+    if (body.code === undefined) server_("select public.open_signup('127.0.0.1')");
     const id = randomUUID();
     sql(`insert into auth.users (id, raw_user_meta_data) values ('${id}', jsonb_build_object('display_name', ${quote(body.name)}))`);
     if (body.code !== undefined) server_(`select public.signup_claim(${quote(body.code)}, '${id}')`);

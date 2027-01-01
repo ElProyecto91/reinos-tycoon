@@ -20,6 +20,7 @@ import { storage } from '../../systems/persistence/storage';
 import { formatDelta, formatTime } from '../../utils/math';
 import { Door } from './Access';
 import { Chat } from './Chat';
+import { Checks } from './Checks';
 import { day, Loading, Problem, ShareLink, Small, useAction, useLive, useLoad } from './kit';
 import { CarPicker, clock, EXTRAS, Garage, GOALS, Progress, Workshop } from './LeagueGarage';
 import { JoinLeague } from './JoinLeague';
@@ -189,6 +190,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
   const entry = state.today?.players.find((p) => p.user_id === userId);
   const { data, error, reload: again } = useLoad(() => api.leagueDay(today.id), `${today.id}:${state.now}`);
   const [kept, setKept] = useState<api.DayResult | null>(null);
+  const [odd, setOdd] = useState<string[]>([]);
   if (data && data !== kept) setKept(data);
   const result = data ?? kept;
   const act = useAction();
@@ -266,6 +268,7 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
             )}
             {entry && left <= 0 && !open && <p className="text-sm text-emerald-400">{tr`Has completado tus tres intentos. ${best !== null && tr`Tu mejor tiempo es ${time(best)}.`}`}</p>}
             {entry?.done && <Together day={today.id} waiting={state.today!.players.filter((p) => !p.done).length} />}
+            {entry?.done && !!result?.ranking.length && <Checks day={today.id} onOdd={setOdd} />}
           </div>
         </Panel>
         <Sectors runs={runs} me={userId} />
@@ -279,15 +282,16 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
         <Progress state={state} />
         {state.today && <Vote state={state} today={today} now={now} reload={reload} />}
         {state.joined && <Notices />}
-        {state.admin && result && <Review list={result.attempts} reload={reload} />}
+        {state.admin && result && <Review list={result.attempts} odd={odd} reload={reload} />}
       </div>
     </div>
   );
 }
 
-function Review({ list, reload, closed = false }: { list: api.LeagueAttempt[]; reload: () => void; closed?: boolean }) {
+/** `odd`: tiempos que al repetirlos en este dispositivo no han salido. */
+function Review({ list, odd: failed, reload, closed = false }: { list: api.LeagueAttempt[]; odd: string[]; reload: () => void; closed?: boolean }) {
   const { busy, error, run } = useAction();
-  const odd = list.filter((a) => (closed ? a.total_ms !== null && (a.status === 'no_valido' || a.flags.length > 0) : ['revision', 'no_valido', 'no_terminado', 'abandono'].includes(a.status)));
+  const odd = list.filter((a) => failed.includes(a.id) || (closed ? a.total_ms !== null && (a.status === 'no_valido' || a.flags.length > 0) : ['revision', 'no_valido', 'no_terminado', 'abandono'].includes(a.status)));
   if (!odd.length) return null;
   const decide = (id: string, s: 'valido' | 'no_valido' | 'anulado') => void run(async () => { await api.reviewLeague(id, s); reload(); });
   return (
@@ -298,10 +302,10 @@ function Review({ list, reload, closed = false }: { list: api.LeagueAttempt[]; r
       {odd.map((a) => (
         <div key={a.id} className="border-b border-line py-2">
           <div className="race-label">{tr`${a.name} · intento ${a.n}`}</div>
-          <div className="mb-1.5 text-sm text-white/60">{tr(ATTEMPT[a.status])}{a.cause && ` · ${tr(RETIRE_TEXTS[a.cause] ?? '').toLowerCase()}`}{a.total_ms && ` · ${time(a.total_ms)}`}{a.flags.length > 0 && ` · ${a.flags.map((f) => tr(FLAG_LABELS[f] ?? f)).join(', ')}`}</div>
+          <div className="mb-1.5 text-sm text-white/60">{tr(ATTEMPT[a.status])}{a.cause && ` · ${tr(RETIRE_TEXTS[a.cause] ?? '').toLowerCase()}`}{a.total_ms && ` · ${time(a.total_ms)}`}{a.flags.length > 0 && ` · ${a.flags.map((f) => tr(FLAG_LABELS[f] ?? f)).join(', ')}`}{failed.includes(a.id) && ` · ${tr`no cuadra al repetirlo`}`}</div>
           <div className="flex flex-wrap gap-1.5">
             {a.total_ms && a.status !== 'valido' && <Small disabled={busy} onClick={() => decide(a.id, 'valido')}>{tr`Dar por válido`}</Small>}
-            {(a.status === 'revision' || (closed && a.status === 'valido')) && <Small danger disabled={busy} onClick={() => decide(a.id, 'no_valido')}>{tr`No válido`}</Small>}
+            {(a.status === 'revision' || ((closed || failed.includes(a.id)) && a.status === 'valido')) && <Small danger disabled={busy} onClick={() => decide(a.id, 'no_valido')}>{tr`No válido`}</Small>}
             {!closed && <Small disabled={busy} onClick={() => decide(a.id, 'anulado')}>{tr`Devolver intento`}</Small>}
           </div>
         </div>
@@ -376,6 +380,7 @@ function Calendar({ state, reload: refresh, start }: { state: api.LeagueState; r
   const chosen = state.days.find((d) => d.id === picked && d.status === 'cerrada');
   const { data, error, reload } = useLoad(() => (chosen ? api.leagueDay(chosen.id) : Promise.resolve(null)), chosen?.id ?? '');
   const { config: c } = state.league;
+  const [odd, setOdd] = useState<string[]>([]);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
       <Panel>
@@ -391,8 +396,8 @@ function Calendar({ state, reload: refresh, start }: { state: api.LeagueState; r
         </ol>
       </Panel>
       <div className="grid gap-4">
-        {chosen && <Panel><h2 className="race-title mb-2 text-2xl">{tr`Final · jornada ${chosen.n}`}</h2><Problem text={error} retry={reload} />{!data && !error ? <Loading /> : <Ranking rows={data?.ranking ?? []} final me={userId} />}{!!data?.attempts.length && <Together day={chosen.id} waiting={0} />}</Panel>}
-        {state.admin && state.league.status !== 'cancelada' && chosen && data && Date.parse(state.now) < Date.parse(chosen.closed_at!) + 7 * 86400_000 && <Review key={chosen.id} list={data.attempts} closed reload={() => { reload(); refresh(); }} />}
+        {chosen && <Panel><h2 className="race-title mb-2 text-2xl">{tr`Final · jornada ${chosen.n}`}</h2><Problem text={error} retry={reload} />{!data && !error ? <Loading /> : <Ranking rows={data?.ranking ?? []} final me={userId} />}{!!data?.attempts.length && <Together day={chosen.id} waiting={0} />}{!!data?.ranking.length && Date.parse(state.now) < Date.parse(chosen.closed_at!) + 28 * 86400_000 && <Checks key={chosen.id} day={chosen.id} auto={state.admin} onOdd={setOdd} />}</Panel>}
+        {state.admin && state.league.status !== 'cancelada' && chosen && data && Date.parse(state.now) < Date.parse(chosen.closed_at!) + 7 * 86400_000 && <Review key={chosen.id} list={data.attempts} odd={odd} closed reload={() => { reload(); refresh(); }} />}
         <Panel>
           <h2 className="race-title mb-2 text-2xl">{tr`Reglas`}</h2>
           <ul className="grid list-disc gap-1.5 pl-5 text-sm text-white/75">
@@ -421,7 +426,7 @@ export default function LeaguePage({ id }: { id: string }) {
     setSeen(outcomes);
     reload();
   }
-  useLive(reload, 20, state?.league.status === 'activa');
+  useLive(reload, 20, state?.league.status === 'activa', () => api.leagueMark(id));
   const now = useServerNow(state?.now);
   const [tab, setTab] = useState<Tab>('hoy');
   const [picked, setPicked] = useState('');
