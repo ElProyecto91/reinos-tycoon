@@ -713,6 +713,22 @@ Hecha y probada en local; sin publicar.
 
 **No está cerrada del todo.** El criterio pide que lo escuche una persona, y eso no se ha hecho: las medidas dicen que se oye, no que guste. Tampoco se ha probado con un volante de verdad.
 
+### Estado de la fase 9
+
+Hecha y probada en local; sin publicar.
+
+| Punto | Qué se ha hecho | Resultado medido |
+|---|---|---|
+| A4 · órdenes de dibujo | El terreno lejano eran unas 150 losas sueltas: ahora es una sola orden. El cercano va de cuatro en cuatro; arcenes, carteles, postes, mojones, arcos y tuercas de las ruedas se juntan | Fotograma entero en «bajo», en cinco vistas fijas: 598 → 306, 425 → 172, 303 → 142 (misma vista). En «medio», 666 → 413. Triángulos: entre un 2 y un 8 % más |
+| B7 · primera carga | El menú ya no espera al motor 3D, que llega después con el coche; el mapa se carga al abrirlo. Las bibliotecas van en archivos propios: una versión nueva no obliga a bajarlas otra vez | Con red de 4 Mb/s y procesador cuatro veces más lento, el menú se puede usar a los 1,5 s en vez de a los 3,6 |
+| B4 · sombras | Opción retirada cambiada por la vigente | Sin aviso |
+
+**La imagen es la misma.** Siete vistas comparadas píxel a píxel, antes y después (bajo, medio, alto y noche): como mucho cambia un 0,1 % de los píxeles, y de forma casi imperceptible.
+
+**Memoria:** tras nueve carreras seguidas entrando y saliendo se queda en 167 MB desde la tercera; no crece.
+
+**No está cerrada.** El criterio son 30 fotogramas estables durante 15 minutos en un teléfono de gama media, y aquí no hay ninguno. Menos órdenes de dibujo descargan el procesador del teléfono, pero cuánto se gana solo lo dice la medición de 15 minutos de Ajustes en un teléfono real.
+
 ---
 
 ## 18. Estimación de dificultad

@@ -246,10 +246,9 @@ function pitMeshes(pits: Prop[], { terrain }: StageData) {
   return { bed: build(bed), walls: build(wall) };
 }
 
-export function buildStructures(data: StageData, lib: Library, look: IslandLook, flora: Flora, quality: Quality, night: boolean, keep: Keep): { sectors: Sector[]; fixed: THREE.Group } {
+export function buildStructures(data: StageData, lib: Library, look: IslandLook, flora: Flora, quality: Quality, night: boolean, keep: Keep): Sector[] {
   const { track, barriers, houses, props } = data;
   const sectors: Sector[] = [];
-  const fixed = new THREE.Group();
 
   // Edificios
   const wallMat = keep(facadeMaterial(lib, look.joinery, night));
@@ -357,14 +356,8 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
   const signMat = keep(new THREE.MeshLambertMaterial({ map: chevronTex, side: THREE.DoubleSide, emissive: '#222222' }));
   const signPost = keep(new THREE.BoxGeometry(0.08, 1.1, 0.08).translate(0, 0.55, -0.04));
   const dark = keep(new THREE.MeshLambertMaterial({ color: '#4a4e54' }));
-  const poleGeo = keep(new THREE.CylinderGeometry(0.11, 0.15, 8.2, 8).translate(0, 4.1, 0));
-  const arm = keep(new THREE.BoxGeometry(1.3, 0.09, 0.09).translate(0, 7.8, 0));
+  const poleGeo = keep(mergeGeometries([new THREE.CylinderGeometry(0.11, 0.15, 8.2, 8).translate(0, 4.1, 0), new THREE.BoxGeometry(1.3, 0.09, 0.09).translate(0, 7.8, 0)])!);
   const wood = keep(new THREE.MeshLambertMaterial({ color: '#5b5046' }));
-  const kmPost = keep(new THREE.BoxGeometry(0.36, 0.95, 0.16).translate(0, 0.47, 0));
-  const kmMat = keep(new THREE.MeshLambertMaterial({ color: '#ece9df' }));
-  const kmTop = keep(new THREE.BoxGeometry(0.38, 0.26, 0.18).translate(0, 0.9, 0));
-  const red = keep(new THREE.MeshLambertMaterial({ color: '#c0170f' }));
-
   const rot = (p: Prop): [number, number] => [p.rot, 0];
   // Hito de arista: poste blanco de un metro con franja negra y captafaro ámbar a la derecha, blanco a la izquierda.
   // Todo en una pieza coloreada por vértices: un solo dibujado por grupo.
@@ -380,6 +373,7 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
     parts.forEach((g) => g.dispose());
     return merged;
   });
+  const kmGeo = keep(mergeGeometries([box(0.36, 0.95, 0.16, 0.47, '#ece9df'), box(0.38, 0.26, 0.18, 0.9, '#c0170f')])!);
   const guideMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
   const furniture = props.filter((p) => p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito' || p.kind === 'baliza');
   for (const items of bySector(furniture, 200).values()) {
@@ -388,9 +382,9 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
     const chevrons = of('chevron');
     if (chevrons.length) group.add(instanced(chevrons, sign, signMat, { rot }), instanced(chevrons, signPost, dark, { rot }));
     const poles = of('poste');
-    if (poles.length) group.add(instanced(poles, poleGeo, wood, { rot, cast: quality.shadows }), instanced(poles, arm, wood, { rot }));
+    if (poles.length) group.add(instanced(poles, poleGeo, wood, { rot, cast: quality.shadows }));
     const marks = of('hito');
-    if (marks.length) group.add(instanced(marks, kmPost, kmMat, { rot }), instanced(marks, kmTop, red, { rot }));
+    if (marks.length) group.add(instanced(marks, kmGeo, guideMat, { rot }));
     guides.forEach((geo, n) => {
       const side = items.filter((p) => p.kind === 'baliza' && p.variant === n);
       if (side.length) group.add(instanced(side, geo, guideMat, { rot }));
@@ -404,15 +398,10 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
     const g = new THREE.Group();
     const half = archHalf(p);
     const tube = keep(new THREE.MeshStandardMaterial({ color: '#b9bfc6', metalness: 0.8, roughness: 0.35 }));
-    const upright = keep(new THREE.CylinderGeometry(0.09, 0.09, 5.4, 8).translate(0, 2.7, 0));
-    for (const x of [-half, half]) {
-      for (const z of [-0.25, 0.25]) {
-        const m = new THREE.Mesh(upright, tube);
-        m.position.set(x, -0.3, z);
-        m.castShadow = quality.shadows;
-        g.add(m);
-      }
-    }
+    const legs = [-half, half].flatMap((x) => [-0.25, 0.25].map((z) => new THREE.CylinderGeometry(0.09, 0.09, 5.4, 8).translate(x, 2.4, z)));
+    const uprights = new THREE.Mesh(keep(mergeGeometries(legs)!), tube);
+    uprights.castShadow = quality.shadows;
+    g.add(uprights);
     const tex = keep(texture(textBanner(label, color)));
     const banner = keep(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.18 }));
     for (const [z, rotY] of [[-0.27, Math.PI], [0.27, 0]]) {
@@ -432,11 +421,11 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
     g.add(line);
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = p.h;
-    fixed.add(g);
+    sectors.push({ near: g, x: p.x, z: p.z, r: half, reach: 4 });
   };
   const [from, to] = data.name.split('–').map((t) => t.trim().toUpperCase());
   arch(track.startS, `SALIDA · ${from}`, '#c51f17');
   arch(track.finishS, `META · ${to ?? from}`, '#15181d');
 
-  return { sectors, fixed };
+  return sectors;
 }

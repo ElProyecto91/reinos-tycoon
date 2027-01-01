@@ -11,7 +11,7 @@ import { tr } from '../i18n';
  */
 const PLATE = { aspect: 16 / 9, fov: 32, height: 1.05, pitch: -0.4, sun: [0.95, 0.281, -0.134] as const };
 
-export function HomeCar({ carId, look }: { carId: string; look: CarLook }) {
+export default function HomeCar({ carId, look }: { carId: string; look: CarLook }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const stage = useRef<{ turn: THREE.Group } | null>(null);

@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { go } from '../app/router';
 import { getCar } from '../data/cars';
 import { crewLook, DEFAULT_PLAYER, homeCar, useSettings } from '../stores/settings';
 import { useOnline } from '../systems/online/session';
-import { HomeCar } from './HomeCar';
 import { tr } from '../i18n';
+
+// El menú se puede tocar mientras llega el motor 3D, que solo lo necesita el coche. Si no llega, la portada se queda sin él.
+const Empty: typeof import('./HomeCar').default = () => <></>;
+const HomeCar = lazy(() => import('./HomeCar').catch(() => ({ default: Empty })));
 
 const ITEMS = [
   { to: 'sala', title: 'Ligas', text: 'Crea la tuya e invita con un enlace' },
@@ -30,7 +33,7 @@ export default function Home() {
     <div className="relative h-full overflow-hidden bg-carbon">
       <div className="home-stage">
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}portada.webp)` }} />
-        <HomeCar carId={carId} look={look} />
+        <Suspense fallback={null}><HomeCar carId={carId} look={look} /></Suspense>
       </div>
       <div aria-hidden className="home-shade pointer-events-none fixed inset-0" />
       <div className="safe pointer-events-none relative flex h-full flex-col overflow-y-auto">

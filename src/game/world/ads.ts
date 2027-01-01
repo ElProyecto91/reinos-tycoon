@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Prop } from '../stages/scenery';
 import type { Quality } from '../engine/quality';
 import { windTime } from './billboard';
@@ -224,8 +225,8 @@ export function buildAds(props: Prop[], quality: Quality, keep: <T extends { dis
   const back = keep(new THREE.MeshLambertMaterial({ color: '#77736b', side: THREE.BackSide }));
   const steel = keep(new THREE.MeshLambertMaterial({ color: '#8b9196' }));
   const cloth = keep(clothMaterial(keep(flagTexture())));
-  const strips = BRANDS.map((_, i) => keep(brandPlane(4, 0.84, 0.5, i)));
-  const boards = BRANDS.map((_, i) => keep(brandPlane(8, 1.7, 3.1, i)));
+  const strips = BRANDS.map((_, i) => brandPlane(4, 0.84, 0.5, i));
+  const boards = BRANDS.map((_, i) => brandPlane(8, 1.7, 3.1, i));
   const legs = keep(new THREE.BoxGeometry(0.14, 3.9, 0.14).translate(0, 1.95, -0.1));
   const stake = keep(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 5).translate(-2, 0.45, -0.03));
   const mast = keep(new THREE.CylinderGeometry(0.03, 0.045, 5.6, 7).translate(0, 2.8, 0));
@@ -238,13 +239,14 @@ export function buildAds(props: Prop[], quality: Quality, keep: <T extends { dis
     const add = (some: Prop[], geo: THREE.BufferGeometry, mat: THREE.Material, cast = quality.shadows) => {
       if (some.length) near.add(instanced(some, geo, mat, { rot, cast, receive: quality.shadows }));
     };
-    BRANDS.forEach((_, i) => {
-      for (const [kind, geos] of [['pancarta', strips], ['valla', boards]] as const) {
-        const some = items.filter((p) => p.kind === kind && p.variant === i);
-        add(some, geos[i], sheet);
-        add(some, geos[i], back, false);
-      }
-    });
+    // Los carteles del grupo van en una sola malla, sean de la marca que sean: un dibujo por delante y otro por detrás.
+    const faces = items.filter((p) => p.kind !== 'bandera').map((p) => (p.kind === 'valla' ? boards : strips)[p.variant].clone().rotateY(p.rot).translate(p.x, p.y, p.z));
+    if (faces.length) {
+      const all = keep(mergeGeometries(faces)!);
+      const front = new THREE.Mesh(all, sheet);
+      front.castShadow = front.receiveShadow = quality.shadows;
+      near.add(front, new THREE.Mesh(all, back));
+    }
     add(items.filter((p) => p.kind === 'pancarta'), stake, steel, false);
     const vallas = items.filter((p) => p.kind === 'valla');
     for (const x of [-2.9, 2.9]) add(vallas.map((p) => ({ ...p, x: p.x + Math.cos(p.rot) * x, z: p.z - Math.sin(p.rot) * x })), legs, steel);

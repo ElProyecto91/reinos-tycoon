@@ -3,7 +3,7 @@ import { CARS, DRIVES } from '../src/data/cars';
 import { FIGURES } from '../src/data/cars/figures';
 import { UPGRADES } from '../src/data/cars/upgrades';
 import { CERTEZA, RALLIES, SPRINTS, STAGES } from '../src/data/stages';
-import { CAMERA_NAMES } from '../src/game/cameras/chaseCamera';
+import { CAMERA_NAMES } from '../src/game/cameras/modes';
 import { NAMES, TARGETS } from '../src/game/controls/binds';
 import { PHRASES } from '../src/game/copiloto/phrases';
 import { DAMAGE_OPTIONS, PART_EFFECTS, PART_NAMES, RETIRE_OPTIONS, RETIRE_TEXTS, STAGE_NAMES } from '../src/game/vehicles/damage';

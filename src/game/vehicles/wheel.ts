@@ -233,7 +233,7 @@ export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: b
   const tyreGeo = track(new THREE.LatheGeometry(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 48).rotateZ(-Math.PI / 2));
   const rimGeo = track(rimGeometry(spokes));
   const disc = track(new THREE.CylinderGeometry(0.178, 0.178, 0.026, 36).rotateZ(Math.PI / 2));
-  const nut = track(new THREE.CylinderGeometry(0.0085, 0.0095, 0.02, 6).rotateZ(Math.PI / 2));
+  const nuts = track(mergeGeometries(Array.from({ length: 5 }, (_, k) => new THREE.CylinderGeometry(0.0085, 0.0095, 0.02, 6).rotateZ(Math.PI / 2).translate(0, Math.cos(k * 1.2566) * 0.046, Math.sin(k * 1.2566) * 0.046)))!);
   const cap = track(new THREE.CylinderGeometry(0.02, 0.024, 0.016, 18).rotateZ(Math.PI / 2));
   const clamp = track(caliperGeometry());
   const tyre = std('#ffffff', maps ? { map: maps.map, bumpMap: maps.relief, bumpScale: 3, roughness: 0.86, metalness: 0 } : { color: '#1c1d1f', roughness: 0.88, metalness: 0 });
@@ -263,7 +263,7 @@ export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: b
     if (!ghost) {
       part(disc, steel, -0.012);
       part(cap, black, face + 0.004);
-      for (let k = 0; k < 5; k++) part(nut, bolt, face + 0.004, Math.cos(k * 1.2566) * 0.046, Math.sin(k * 1.2566) * 0.046);
+      part(nuts, bolt, face + 0.004);
       const still = new THREE.Group();
       wheel.add(still);
       const c = part(clamp, red, 0, 0, 0, still);

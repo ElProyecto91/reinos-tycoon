@@ -63,7 +63,9 @@ export default defineConfig({
   ],
   build: {
     target: 'es2022',
-    chunkSizeWarningLimit: 3000,
+    chunkSizeWarningLimit: 800,
+    // Aparte y con nombre fijo por contenido: publicar un cambio del juego no obliga a volver a bajar las bibliotecas.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'tres', test: /node_modules[\\/]three[\\/]/ }, { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }] } } },
   },
   test: {
     environment: 'node',

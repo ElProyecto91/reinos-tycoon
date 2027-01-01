@@ -90,17 +90,17 @@ export function buildStageScene(data: StageData, scenery: Scenery, assets: Stage
   const ground = groundMaterial(data, assets.satellite, biome, look, assets.lib, condition, quality.name !== 'bajo', keep);
   const { satelite: r } = data.track.files.meta;
   const tone = { map: assets.satellite, rect: new THREE.Vector4(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0) };
-  const structures = buildStructures(data, assets.lib, look, flora, quality, atm.night, keep);
+  const land = buildGround(data, ground, quality, keep);
+  group.add(land.slabs);
   const sectors: Sector[] = [
-    ...buildGround(data, ground, quality, keep),
+    ...land.sectors,
     ...buildRoad(data, assets.lib, look, climate, quality, condition, keep),
-    ...[...structures.sectors, ...buildAds(data.props, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
+    ...[...buildStructures(data, assets.lib, look, flora, quality, atm.night, keep), ...buildAds(data.props, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
   ];
   for (const s of sectors) {
     group.add(s.near);
-    if (s.far) group.add(s.far);
+    if (s.far instanceof THREE.Object3D) group.add(s.far);
   }
-  group.add(structures.fixed);
   // Con los pies en el suelo que se dibuja, que en los taludes no coincide con el terreno exacto.
   const audience = performers(data.props, assets.people.people.length).map((p) => ({ ...p, y: data.terrain.surface(p.x, p.z) - 0.02 }));
   const crowd = keep(buildCrowd(audience, assets.people, quality));

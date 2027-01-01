@@ -1,12 +1,5 @@
 import * as THREE from 'three';
-
-type Follow = 'cerca' | 'media' | 'lejos';
-type Mounted = 'capo' | 'interior' | 'parachoques' | 'lateral';
-export type CameraMode = Follow | Mounted;
-export const CAMERA_MODES: CameraMode[] = ['cerca', 'media', 'lejos', 'capo', 'interior', 'parachoques', 'lateral'];
-export const CAMERA_NAMES: Record<CameraMode, string> = {
-  cerca: 'Cercana', media: 'Media', lejos: 'Lejana', capo: 'Capó', interior: 'Interior', parachoques: 'Parachoques', lateral: 'Rueda',
-};
+import { CAMERA_MODES, type CameraMode, type Follow, type Mounted } from './modes';
 
 const PRESET: Record<Follow, { back: number; up: number; look: number; fov: number }> = {
   cerca: { back: 4.9, up: 1.55, look: 4.5, fov: 60 },

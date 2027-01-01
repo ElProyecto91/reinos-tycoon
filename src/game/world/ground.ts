@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
 import { CHUNK, type TerrainGrid } from '../stages/terrain';
@@ -127,7 +128,36 @@ function meshFrom(grid: TerrainGrid): THREE.BufferGeometry {
   return g;
 }
 
-export function buildGround(data: StageData, material: THREE.Material, quality: Quality, keep: Keep): Sector[] {
+/**
+ * Muchas piezas en una sola orden de dibujo. Cada una se enciende y se apaga por separado: apagada, sus índices
+ * apuntan todos al mismo vértice y no pinta nada. Solo se reenvía a la tarjeta lo que cambia.
+ */
+export function oneDraw(pieces: THREE.BufferGeometry[], material: THREE.Material): { mesh: THREE.Mesh; parts: { visible: boolean }[] } {
+  const merged = mergeGeometries(pieces)!;
+  const index = merged.index!;
+  const all = index.array.slice();
+  let start = 0;
+  const parts = pieces.map((piece) => {
+    const [from, count] = [start, piece.index!.count];
+    start += count;
+    piece.dispose();
+    let on = true;
+    return {
+      get visible() { return on; },
+      set visible(next: boolean) {
+        if (next === on) return;
+        on = next;
+        if (on) index.array.set(all.subarray(from, from + count), from);
+        else index.array.fill(0, from, from + count);
+        index.addUpdateRange(from, count);
+        index.needsUpdate = true;
+      },
+    };
+  });
+  return { mesh: new THREE.Mesh(merged, material), parts };
+}
+
+export function buildGround(data: StageData, material: THREE.Material, quality: Quality, keep: Keep): { sectors: Sector[]; slabs: THREE.Object3D } {
   const { terrain } = data;
   const g = data.track.files.meta.relieve;
   const sectors: Sector[] = [];
@@ -136,14 +166,22 @@ export function buildGround(data: StageData, material: THREE.Material, quality: 
   const fine = Math.max(2.2 * quality.drawDistance, 1300);
   const TILE = 32;
   const size = TILE * g.cell;
-  const mesh = (grid: TerrainGrid) => {
-    const m = new THREE.Mesh(keep(meshFrom(grid)), material);
+  const mesh = (geometry: THREE.BufferGeometry) => {
+    const m = new THREE.Mesh(keep(geometry), material);
     m.receiveShadow = quality.shadows;
     return m;
   };
+  // De cuatro en cuatro: la cuarta parte de órdenes de dibujo con los mismos triángulos.
+  const blocks = new Map<string, { x: number; z: number; pieces: THREE.BufferGeometry[] }>();
   for (const [cx, cz] of terrain.nearChunks()) {
     near.add(`${cx},${cz}`);
-    sectors.push({ near: mesh(terrain.chunk(cx, cz)), x: (cx + 0.5) * CHUNK, z: (cz + 0.5) * CHUNK, r: 57, reach: fine / quality.drawDistance });
+    const [bx, bz] = [Math.floor(cx / 2), Math.floor(cz / 2)];
+    const key = `${bx},${bz}`;
+    if (!blocks.has(key)) blocks.set(key, { x: (bx + 0.5) * 2 * CHUNK, z: (bz + 0.5) * 2 * CHUNK, pieces: [] });
+    blocks.get(key)!.pieces.push(meshFrom(terrain.chunk(cx, cz)));
+  }
+  for (const { x, z, pieces } of blocks.values()) {
+    sectors.push({ near: mesh(mergeGeometries(pieces)!), x, z, r: CHUNK * 1.42, reach: fine / quality.drawDistance });
   }
   // Resto de la ventana a 20 m por celda, sin las celdas que ya cubre el nivel cercano.
   const covered = (x: number, z: number) => near.has(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`);
@@ -154,6 +192,7 @@ export function buildGround(data: StageData, material: THREE.Material, quality: 
     return [[-h, -h], [h, -h], [-h, h], [h, h]].some(([a, b]) => terrain.dem.height(x + a, z + b) > 0.6);
   };
   // La rejilla lejana se alinea con los trozos de 80 m.
+  const slabs: { sector: Sector; geometry: THREE.BufferGeometry }[] = [];
   const startX = Math.floor(g.x0 / CHUNK) * CHUNK;
   const startZ = Math.floor(g.z0 / CHUNK) * CHUNK;
   for (let z = startZ; z < g.z0 + (g.rows - 1) * g.cell; z += size) {
@@ -166,13 +205,21 @@ export function buildGround(data: StageData, material: THREE.Material, quality: 
       const step = g.cell * 4;
       const coarse = terrain.grid(x, z, step, TILE / 4, TILE / 4, 0, (i, j) => land(x + (i + 0.5) * step, z + (j + 0.5) * step), 5);
       if (!grid && !coarse) continue;
-      sectors.push({
-        near: grid ? mesh(grid) : new THREE.Group(), far: coarse ? mesh(coarse) : undefined,
+      const sector: Sector = {
+        near: grid ? mesh(meshFrom(grid)) : new THREE.Group(),
         x: x + size / 2, z: z + size / 2, r: size * 0.71, reach: 60, detail: fine - size * 1.42,
-      });
+      };
+      sectors.push(sector);
+      if (coarse) slabs.push({ sector, geometry: meshFrom(coarse) });
     }
   }
-  return sectors;
+  const { mesh: far, parts } = oneDraw(slabs.map((s) => s.geometry), material);
+  keep(far.geometry);
+  slabs.forEach(({ sector }, i) => { sector.far = parts[i]; });
+  // Rodea la cámara por completo: no hay nada que descartar, y se pinta al final porque casi todo queda tapado.
+  far.frustumCulled = false;
+  far.renderOrder = 1;
+  return { sectors, slabs: far };
 }
 
 function ribbonGeometry(data: RibbonData) {
@@ -325,14 +372,16 @@ export function buildRoad(data: StageData, lib: Library, look: IslandLook, clima
     // Línea continua donde hay curvas cerradas, discontinua en lo demás.
     const curvy = track.corners.some((c) => c.radius < 55 && c.s1 > s && c.s0 < s + STEP);
     const group = new THREE.Group();
-    const part = (geo: RibbonData, mat: THREE.Material) => {
-      const m = new THREE.Mesh(keep(paint(ribbonGeometry(geo), s, s + STEP + 3, mat !== shoulder)), mat);
+    const part = (mat: THREE.Material, ...sides: RibbonData[]) => {
+      const painted = sides.map((side) => paint(ribbonGeometry(side), s, s + STEP + 3, mat !== shoulder));
+      const m = new THREE.Mesh(keep(painted.length > 1 ? mergeGeometries(painted)! : painted[0]), mat);
       m.receiveShadow = quality.shadows;
       group.add(m);
     };
-    part(ribbon(track, (h) => -h, (h) => h, 0.025, 0.025, s, s + STEP + 3), curvy ? solid : dashed);
-    part(ribbon(track, (h) => -(h + SHOULDER + 0.6), (h) => -h, -0.13, 0.022, s, s + STEP + 3, 1.6), shoulder);
-    part(ribbon(track, (h) => h, (h) => h + SHOULDER + 0.6, 0.022, -0.13, s, s + STEP + 3, 1.6), shoulder);
+    part(curvy ? solid : dashed, ribbon(track, (h) => -h, (h) => h, 0.025, 0.025, s, s + STEP + 3));
+    part(shoulder,
+      ribbon(track, (h) => -(h + SHOULDER + 0.6), (h) => -h, -0.13, 0.022, s, s + STEP + 3, 1.6),
+      ribbon(track, (h) => h, (h) => h + SHOULDER + 0.6, 0.022, -0.13, s, s + STEP + 3, 1.6));
     sectors.push({ near: group, x: mid.x, z: mid.z, r: STEP / 2 + 10, reach: 1.6 });
   }
   return sectors;

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 /** Grupos visibles según la distancia a la cámara (con nivel de detalle opcional). */
 export interface Sector {
   near: THREE.Object3D;
-  far?: THREE.Object3D;
+  /** Un objeto propio o su parte de una malla común. */
+  far?: { visible: boolean };
   x: number;
   z: number;
   r: number;

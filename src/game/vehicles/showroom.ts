@@ -40,7 +40,7 @@ export function createShowroom(canvas: HTMLCanvasElement, radius: number, { shad
   applyLook();
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
   const atm = atmosphere('seco', hour);

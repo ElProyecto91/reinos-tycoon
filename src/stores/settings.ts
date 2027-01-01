@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { CARS } from '../data/cars';
-import type { CameraMode } from '../game/cameras/chaseCamera';
+import type { CameraMode } from '../game/cameras/modes';
 import type { QualityName } from '../game/engine/quality';
 import type { Condition, Tyre } from '../game/physics/surfaces';
 import { NO_BINDS, type Binds } from '../game/controls/binds';

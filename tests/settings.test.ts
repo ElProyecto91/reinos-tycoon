@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CARS } from '../src/data/cars';
-import { CAMERA_MODES, CAMERA_NAMES, ChaseCamera } from '../src/game/cameras/chaseCamera';
+import { ChaseCamera } from '../src/game/cameras/chaseCamera';
+import { CAMERA_MODES, CAMERA_NAMES } from '../src/game/cameras/modes';
 import { assistFor, homeCar, useSettings } from '../src/stores/settings';
 
 const [a, b, c] = CARS.map((x) => x.id);

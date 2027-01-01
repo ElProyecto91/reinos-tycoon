@@ -2,7 +2,7 @@ import { go } from '../app/router';
 import { enterFullscreen } from '../app/fullscreen';
 import { canInstall, install } from '../app/install';
 import { Button, Choice, Panel, Screen, Toggle } from '../components/ui';
-import { CAMERA_MODES, CAMERA_NAMES } from '../game/cameras/chaseCamera';
+import { CAMERA_MODES, CAMERA_NAMES } from '../game/cameras/modes';
 import { DEFAULT_PLAYER, useSettings } from '../stores/settings';
 import { tr } from '../i18n';
 

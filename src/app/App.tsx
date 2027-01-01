@@ -6,12 +6,12 @@ import SettingsPage from '../pages/SettingsPage';
 import Achievements from '../pages/Achievements';
 import Controls from '../pages/Controls';
 import TouchEditor from '../pages/TouchEditor';
-import StageMap from '../pages/StageMap';
 import { lazyPage } from './lazyPage';
 import { go, useRoute } from './router';
 import { tr } from '../i18n';
 
-// El motor 3D y las físicas se descargan solo al entrar en garaje o carrera.
+// Lo pesado se descarga al abrirlo: el motor 3D y las físicas, y los trazados del mapa.
+const StageMap = lazyPage(() => import('../pages/StageMap'));
 const Garage = lazyPage(() => import('../pages/Garage'));
 const Race = lazyPage(() => import('../pages/Race'));
 const Replay = lazyPage(() => import('../pages/Replay'));
