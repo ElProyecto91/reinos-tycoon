@@ -7,11 +7,12 @@ import { dent } from './body/dent';
 import { CRACKS, wreckage, type Wreckage } from './wreck';
 import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
-import { cutDoor } from './body/door';
+import { cutBonnet, cutDoor } from './body/door';
 import { mouthGeometry } from './body/mouth';
 import { Sheet, type Lamp, type Mouth } from './body/sheet';
 import { paintBody, type BodyDef, type Look } from './body/types';
 import { cabinLight, cabinOf, cabinTrim, lining, type CabinKind } from './cabin';
+import { engineBay } from './engineBay';
 import { groundShadow } from './groundShadow';
 import { loadCrew, type Crew } from './interior';
 import { WHEEL_RADIUS } from './vehicleSim';
@@ -35,6 +36,10 @@ export interface CarMesh {
   wreck(w: Wear): void;
   /** Segundo de la subida al coche (puerta y tripulación), o `null` para dejarlo listo para correr. Falso si aún no hay tripulación. */
   board(t: number | null, light?: number): boolean;
+  /** Capó: de 0 (cerrado) a 1 (abierto del todo), con el motor a la vista. */
+  openBonnet(amount: number): void;
+  /** Carrocería y sus medidas, para colgar de ella lo que enseña el taller. */
+  readonly body: { shell: THREE.Group; skin: THREE.Mesh; l: Loft; def: BodyDef };
   /** Sombra del sol sin mapa de sombras: dirección hacia el sol y cuánto oscurece. */
   setSun(dir: THREE.Vector3, strength: number): void;
   /** Deja ver a través del coche con una trama (1 = entero). Solo en los que acompañan en una repetición. */
@@ -102,7 +107,11 @@ const DIRT = `
     float spray = (exp(-front * front * 6.0) + exp(-back * back * 7.0)) * smoothstep(1.0, 0.25, p.y);
     float tail = smoothstep(dirtAt.y + 0.5, dirtAt.y, p.z) * smoothstep(1.5, 0.35, p.y);
     float film = (low * 0.6 + spray * 0.85 + tail * 0.8 + 0.1) * (0.25 + 1.3 * n);
-    float drops = step(0.985 - 0.1 * spray - 0.03 * low, hash3(floor(p * vec3(95.0, 85.0, 85.0)))) * (low + spray + tail);
+    // Cada gota es redonda, de un tamaño y en un sitio distinto dentro de su celda.
+    vec3 cell = floor(p * 62.0), spot = fract(p * 62.0) - 0.5;
+    float size = hash3(cell + 7.0);
+    spot -= (vec3(hash3(cell + 1.0), hash3(cell + 2.0), hash3(cell + 3.0)) - 0.5) * 0.5;
+    float drops = step(0.97 - 0.2 * spray - 0.06 * low, hash3(cell)) * smoothstep(0.1 + 0.32 * size * size, 0.04 + 0.24 * size * size, length(spot)) * (low + spray + tail);
     return clamp(dirt * film * 1.25 + drops * smoothstep(0.05, 0.7, dirt) * 0.8, 0.0, 0.94);
   }`;
 
@@ -125,6 +134,32 @@ function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, kind:
 }
 
 /** Modelo 3D procedural, con origen en el centro de gravedad. `mate`: acompaña en una repetición conjunta, sin habitáculo. */
+/** Cara de abajo del capó: chapa pintada, sin barniz, con su bastidor de refuerzo en aspa. */
+function bonnetUnderside(color: string, sheet: THREE.BufferGeometry) {
+  sheet.computeBoundingBox();
+  const { min, max } = sheet.boundingBox!;
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.6), roughness: 0.55, envMapIntensity: 1.6, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -1 });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.sheet = { value: new THREE.Vector4(max.x, min.z, max.z, 0) };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFrame;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFrame = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vFrame; uniform vec4 sheet;
+        // Distancia al nervio más cercano: el marco y dos diagonales.
+        float rib(vec2 p) {
+          vec2 q = vec2(abs(p.x) / sheet.x, (p.y - sheet.y) / (sheet.z - sheet.y));
+          float edge = min(min(1.0 - q.x - 0.06, q.y - 0.05), 0.95 - q.y);
+          return min(abs(edge - 0.03) - 0.03, abs(q.x - abs(q.y - 0.5) * 1.5) * 0.55 - 0.035);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float ribs = rib(vFrame.xz);
+        float soft = fwidth(ribs) + 0.004;
+        diffuseColor.rgb *= mix(0.42, 1.0, 1.0 - smoothstep(0.0, soft, ribs)) * (1.0 - 0.55 * smoothstep(0.02, 0.0, abs(ribs - 0.008)));`);
+  };
+  m.customProgramCacheKey = () => 'bajocapo';
+  return m;
+}
+
 export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detail = 1, mate = false): CarMesh {
   const def = BODIES[spec.body];
   const l = loft(def.shape);
@@ -285,7 +320,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     for (const side of [1, -1]) {
       const depth = 0.42;
       const x = side * (l.half(z) - 0.02 - depth / 2);
-      add(new THREE.CylinderGeometry(arch + 0.012, arch + 0.012, depth, 28, 1, true, -Math.PI * 0.56, Math.PI * 1.12).rotateZ(Math.PI / 2).rotateX(Math.PI), dark, x, WHEEL_RADIUS, z);
+      add(new THREE.CylinderGeometry(arch + 0.012, arch + 0.012, depth, 28, 1, true, -Math.PI * 0.56, Math.PI * 1.12).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), dark, x, WHEEL_RADIUS, z);
       add(new THREE.CircleGeometry(arch + 0.012, 24, -0.3, Math.PI + 0.6), dark, x - (side * depth) / 2, WHEEL_RADIUS, z).rotation.y = (side * Math.PI) / 2;
     }
   }
@@ -388,8 +423,10 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     const z = def.hoodScoop;
     const s = new THREE.Shape().moveTo(0.12, -0.03).lineTo(0.1, 0.075).quadraticCurveTo(0.08, 0.095, 0, 0.09).lineTo(-0.32, 0.02).lineTo(-0.32, -0.03);
     const hood = std(look.body, { roughness: 0.32, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
-    add(new THREE.ExtrudeGeometry(s, { depth: 0.46, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.035, bevelSegments: 3 }).translate(0, 0, -0.23).rotateY(-Math.PI / 2), hood, 0, l.top(z) - 0.005, z);
-    add(new THREE.PlaneGeometry(0.43, 0.06), dark, 0, l.top(z) + 0.042, z + 0.137).rotation.x = -0.2;
+    add(new THREE.ExtrudeGeometry(s, { depth: 0.46, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.035, bevelSegments: 3 }).translate(0, 0, -0.23).rotateY(-Math.PI / 2), hood, 0, l.top(z) - 0.005, z).name = 'capo';
+    const lip = add(new THREE.PlaneGeometry(0.43, 0.06), dark, 0, l.top(z) + 0.042, z + 0.137);
+    lip.rotation.x = -0.2;
+    lip.name = 'capo';
   }
   add(new THREE.CylinderGeometry(0.003, 0.006, 0.42, 5), dark, -0.28, l.top(-0.9) + 0.18, -0.95).rotation.x = -0.45;
   if (look.extras?.includes('banderin')) {
@@ -544,6 +581,51 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     return true;
   };
 
+  // El capó, como la puerta: solo se corta la chapa mientras está abierto.
+  let raised: { leaf: THREE.Group; prop: THREE.Object3D; done(): void } | null = null;
+  const openBonnet: CarMesh['openBonnet'] = (amount) => {
+    if (amount > 0.001 && !raised) {
+      // Con focos sobre el morro, el capó acaba antes de su barra.
+      const front = l.z1 - (look.extras?.includes('focos') ? 0.52 : 0.17);
+      const { bonnet, rest, hinge } = cutBonnet(skin.geometry, def, l, front);
+      bonnet.translate(-hinge.x, -hinge.y, -hinge.z);
+      const leaf = new THREE.Group();
+      leaf.position.copy(hinge);
+      const sheetMetal = new THREE.Mesh(bonnet, paint);
+      const under = bonnetUnderside(look.body, bonnet);
+      const lining = new THREE.Mesh(bonnet, under);
+      sheetMetal.castShadow = sheetMetal.receiveShadow = true;
+      leaf.add(sheetMetal, lining);
+      shell.add(leaf);
+      const pieces = shell.children.filter((o) => o.name === 'capo');
+      for (const o of pieces) leaf.attach(o);
+      const bay = engineBay(l, def.screen[0] + 0.05, front);
+      shell.add(bay.group);
+      const twins = shell.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.geometry === skin.geometry && o !== skin);
+      const whole = skin.geometry;
+      const wear = (x: THREE.BufferGeometry) => { skin.geometry = x; for (const o of twins) o.geometry = x; };
+      wear(rest);
+      raised = { leaf, prop: bay.prop, done: () => {
+        wear(whole);
+        leaf.rotation.x = 0;
+        leaf.updateMatrixWorld();
+        for (const o of pieces) shell.attach(o);
+        shell.remove(leaf, bay.group);
+        bay.dispose();
+        under.dispose();
+        bonnet.dispose();
+        rest.dispose();
+      } };
+    }
+    if (!raised) return;
+    raised.leaf.rotation.x = -0.95 * amount;
+    raised.prop.visible = amount > 0.97;
+    if (amount <= 0.001) {
+      raised.done();
+      raised = null;
+    }
+  };
+
   let veil = 1;
   const fade: CarMesh['fade'] = (amount) => {
     if (Math.abs(amount - veil) < 0.004) return;
@@ -552,9 +634,10 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     veil = amount;
     for (const { m, full } of veils) m.opacity = full * amount;
   };
-  return { group, wheels, mounts, setDirt, fade, board, setSun: (dir, strength) => shade?.setSun(dir, strength), get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, wreck: (w) => wrecked?.show(w), dispose: () => {
+  return { group, wheels, mounts, setDirt, fade, board, openBonnet, body: { shell, skin, l, def }, setSun: (dir, strength) => shade?.setSun(dir, strength), get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, wreck: (w) => wrecked?.show(w), dispose: () => {
     disposed = true;
     open?.done();
+    raised?.done();
     disposables.forEach((d) => d.dispose());
   } };
 }

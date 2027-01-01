@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cutOut } from './cut';
 import type { Loft } from './loft';
 import type { BodyDef } from './types';
 
@@ -13,54 +14,30 @@ function outline(def: BodyDef, l: Loft): [number, number][] {
   return [[zr + 0.06, sill], [zf - 0.02, sill], [zf, sill + 0.12], [zf, l.belt(zf) - 0.01], [a[0] + 0.035, top(a[0])], [b[0] - 0.04, top(b[0])], [zr, l.belt(zr)]];
 }
 
-/** Separa de la chapa el trozo que cae dentro de un contorno convexo, cortando los triángulos por donde pase. */
+/** Separa de la chapa la puerta de quien conduce. */
 export function cutDoor(skin: THREE.BufferGeometry, def: BodyDef, l: Loft): { door: THREE.BufferGeometry; rest: THREE.BufferGeometry; hinge: THREE.Vector3 } {
   const poly = outline(def, l);
-  const flat = skin.index ? skin.toNonIndexed() : skin;
-  const names = Object.keys(flat.attributes);
-  const sizes = names.map((n) => flat.getAttribute(n).itemSize);
-  const n = flat.getAttribute('position').count;
-  const read = (i: number) => names.flatMap((name, k) => Array.from({ length: sizes[k] }, (_, c) => flat.getAttribute(name).getComponent(i, c)));
-  const at = names.slice(0, names.indexOf('position')).reduce((s, _, k) => s + sizes[k], 0);
-  const [inside, outside]: number[][][] = [[], []];
-  const area = poly.reduce((s, [z, y], i) => { const [z2, y2] = poly[(i + 1) % poly.length]; return s + z * y2 - z2 * y; }, 0);
-  const emit = (out: number[][], p: number[][]) => { for (let i = 1; i + 1 < p.length; i++) out.push(p[0], p[i], p[i + 1]); };
-  for (let i = 0; i < n; i += 3) {
-    let piece = [read(i), read(i + 1), read(i + 2)];
-    // Solo el costado izquierdo (x positiva).
-    if (piece.some((v) => v[at] < 0.3)) { emit(outside, piece); continue; }
-    for (let e = 0; e < poly.length && piece.length > 2; e++) {
-      const [z0, y0] = poly[e];
-      const [z1, y1] = poly[(e + 1) % poly.length];
-      const side = piece.map((v) => ((z1 - z0) * (v[at + 1] - y0) - (y1 - y0) * (v[at + 2] - z0)) * Math.sign(area));
-      const [keep, drop]: number[][][] = [[], []];
-      piece.forEach((v, k) => {
-        const j = (k + 1) % piece.length;
-        (side[k] >= 0 ? keep : drop).push(v);
-        if (side[k] >= 0 !== side[j] >= 0) {
-          const t = side[k] / (side[k] - side[j]);
-          const cut = v.map((x, c) => x + (piece[j][c] - x) * t);
-          keep.push(cut);
-          drop.push(cut);
-        }
-      });
-      if (drop.length > 2) emit(outside, drop);
-      piece = keep;
-    }
-    if (piece.length > 2) emit(inside, piece);
-  }
-  if (flat !== skin) flat.dispose();
-  const build = (rows: number[][]) => {
-    const g = new THREE.BufferGeometry();
-    let from = 0;
-    names.forEach((name, k) => {
-      const a = new Float32Array(rows.length * sizes[k]);
-      rows.forEach((v, r) => { for (let c = 0; c < sizes[k]; c++) a[r * sizes[k] + c] = v[from + c]; });
-      g.setAttribute(name, new THREE.BufferAttribute(a, sizes[k]));
-      from += sizes[k];
-    });
-    return g;
-  };
+  // Solo el costado izquierdo (x positiva).
+  const { inside, rest } = cutOut(skin, poly, (_x, y, z) => [z, y], (tri, at) => tri.some((v) => v[at] < 0.3));
   const z = Math.max(...poly.map((p) => p[0]));
-  return { door: build(inside), rest: build(outside), hinge: new THREE.Vector3(l.skin(z, 0.5) - 0.02, 0, z) };
+  return { door: inside, rest, hinge: new THREE.Vector3(l.skin(z, 0.5) - 0.02, 0, z) };
+}
+
+/** Contorno del capó, visto desde arriba en (x, z): de la base del parabrisas al borde del frontal. `front`: hasta dónde llega. */
+export function bonnetOutline(def: BodyDef, l: Loft, front: number): [number, number][] {
+  const back = def.screen[0] + 0.03;
+  const mid = (back + front) / 2;
+  const wide = (z: number) => l.rail(z) - 0.02;
+  return [[wide(back), back], [wide(mid), mid], [wide(front) - 0.05, front], [-wide(front) + 0.05, front], [-wide(mid), mid], [-wide(back), back]];
+}
+
+/** Separa el capó, con su bisagra al pie del parabrisas. */
+export function cutBonnet(skin: THREE.BufferGeometry, def: BodyDef, l: Loft, front: number) {
+  const { inside, rest } = cutOut(skin, bonnetOutline(def, l, front), (x, _y, z) => [x, z], (tri, at) => {
+    const mid = tri.reduce((s, v) => s + v[at + 1], 0) / 3;
+    const z = tri.reduce((s, v) => s + v[at + 2], 0) / 3;
+    return z < def.screen[0] - 0.2 || z > front + 0.3 || mid < l.top(Math.min(z, l.z1)) - 0.2;
+  });
+  const z = def.screen[0] + 0.03;
+  return { bonnet: inside, rest, hinge: new THREE.Vector3(0, l.top(z), z) };
 }

@@ -7,10 +7,10 @@ export function Button({ tone = 'solid', className = '', ...props }: ButtonHTMLA
   return <button type="button" {...props} className={`cut race-title px-7 py-3 text-xl transition active:translate-y-px disabled:opacity-40 ${tones} ${className}`} />;
 }
 
-export function Screen({ title, kicker, back = 'inicio', children }: { title: string; kicker: string; back?: string; children: ReactNode }) {
+export function Screen({ title, kicker, back = 'inicio', wide = false, children }: { title: string; kicker: string; back?: string; /** Aprovecha las pantallas anchas. */ wide?: boolean; children: ReactNode }) {
   return (
     <div className="carbon-bg safe h-full overflow-y-auto">
-      <div className="mx-auto max-w-5xl px-4 pt-4 pb-10">
+      <div className={`mx-auto ${wide ? 'max-w-[92rem]' : 'max-w-5xl'} px-4 pt-4 pb-10`}>
         <header className="slide-in mb-5 flex items-end gap-4 border-b border-line pb-3">
           <button type="button" aria-label={tr`Volver`} onClick={() => go(back)} className="cut race-title bg-white/8 px-4 py-2 text-2xl hover:bg-white/15">‹</button>
           <div>

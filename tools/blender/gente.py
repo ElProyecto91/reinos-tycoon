@@ -42,10 +42,13 @@ CLIPS = [
 ]
 SEXES = 'mf'
 if SET == 'taller':
-    PEOPLE = {'mecanico_a': 'Professions/Construction_Male_02', 'mecanico_b': 'Professions/Construction_Male_05'}
-    CLIPS = [('crouch_gestic', 4.0, None), ('gestic_talk_neutral_01', 4.0, None), ('idle_look_around_01', 4.4, None)]
+    PEOPLE = {'mecanico_a': 'Professions/Construction_Male_02', 'mecanico_b': 'Professions/Construction_Male_05', 'jefe': 'Adults/Male_Adult_14'}
+    # El mono azul de obra, en los colores del equipo; sin casco: el juego les pone la gorra.
+    OVERALLS = {'mecanico_a': (0.060, 0.064, 0.072), 'mecanico_b': (0.34, 0.022, 0.016)}
+    # Detrás de estos van las faenas de faenas.py: rueda, motor, chapa y bajos.
+    CLIPS = [('crouch_gestic', 4.0, None), ('gestic_talk_neutral_01', 4.0, None), ('idle_look_around_01', 4.4, None), ('documents_idle', 8.0, None)]
     SEXES = 'm'
-FRAMES = 48
+FRAMES = 96 if SET == 'taller' else 48
 NEAR, FAR = 3000, 620
 SIDES = ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger0', 'Finger2', 'Finger21', 'Thigh', 'Calf', 'Foot']
 BONES = ['Bip01 ' + b for b in ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']] + [f'Bip01 {s} {b}' for s in 'LR' for b in SIDES]
@@ -156,8 +159,13 @@ def gestures():
     blob, index = Blob(), {}
     for x, sex in enumerate(SEXES):
         index[sex] = []
-        for i, (name, seconds, span, *slow) in enumerate(CLIPS):
-            q, hips, length = clip(f'{sex}_{name}', seconds, span and span[x])
+        made = [(*clip(f'{sex}_{name}', seconds, span and span[x]), slow) for name, seconds, span, *slow in CLIPS]
+        if SET == 'taller':
+            import faenas
+            known = json.loads((OUT / 'gente.json').read_text())
+            crouch, stand = made[0][:2], made[2][:2]
+            made += [(*job, []) for job in faenas.jobs(known['personas']['mecanico_a']['reposo'], known['padres'], crouch, stand, FRAMES)]
+        for i, (q, hips, length, slow) in enumerate(made):
             # Fotogramas seguidos de cada hueso: comprime mejor que huesos seguidos de cada fotograma.
             blob.put(f'{sex}{i}', (q.transpose(1, 0, 2) * 32767).round().astype('<i2').reshape(-1, 4))
             blob.put(f'{sex}{i}c', hips.astype('<f4'))
@@ -190,7 +198,16 @@ def bleed(a):
     return a
 
 
-def plates(folder, third, uv, faces, bones, eyes, tone_at, scale):
+def overalls(rgb, tint):
+    """Cambia el azul del mono por otro color, conservando pliegues y costuras."""
+    lin = rgb ** 2.2
+    blue = np.clip((rgb[..., 2] - rgb[..., 0] * 1.25 - 0.04) / 0.1, 0, 1)[..., None]
+    light = lin @ (0.2, 0.5, 0.3)
+    light = light / np.median(light[blue[..., 0] > 0.9])
+    return ((lin * (1 - blue) + np.array(tint) * light[..., None] ** 0.9 * blue).clip(0, 1)) ** (1 / 2.2)
+
+
+def plates(folder, third, uv, faces, bones, eyes, tone_at, scale, tint=None):
     """Lámina de color y lámina de superficie: relieve en rojo y verde, aspereza en azul y piel en la opacidad."""
     W, H = ATLAS[0] * scale, ATLAS[1] * scale
     colour, surface = np.zeros((H, W, 4), np.float32), np.zeros((H, W, 4), np.float32)
@@ -207,6 +224,8 @@ def plates(folder, third, uv, faces, bones, eyes, tone_at, scale):
             a = bleed(a.copy())
         else:
             a = a * (1, 1, 1, 0) + (0, 0, 0, 1)
+        if tint and source == 'body':
+            a[..., :3] = overalls(a[..., :3], tint)
         small = lambda q, m: np.asarray(Image.fromarray((q.clip(0, 1) * 255).round().astype(np.uint8), m).resize((w, h), Image.LANCZOS), np.float32) / 255
         rgb, alpha = small(a[..., :3], 'RGB'), small(a[..., 3], 'L')
         n, s = texture(folder, source, 'normal'), texture(folder, source, 'specular')
@@ -305,7 +324,9 @@ def body(name):
     # Sombra propia: cuánto cielo ve cada punto. La boca y las axilas quedan oscuras sin tener que calcularlo en el juego.
     # Los mechones no tapan, y su luz es la del cráneo que cubren: si no, salen parches negros en el pelo.
     kinds = [m.name.split('.')[0].split('_')[-1] for m in me.materials]
-    tris = [t.vertices[:] for t in me.loop_triangles if kinds[t.material_index] != 'opacity']
+    tint = OVERALLS.get(name) if SET == 'taller' else None
+    bald = kinds.index('helmet') if tint else -1
+    tris = [t.vertices[:] for t in me.loop_triangles if kinds[t.material_index] != 'opacity' and t.material_index != bald]
     locks = {v for t in me.loop_triangles if kinds[t.material_index] == 'opacity' for v in t.vertices}
     skull = np.array(game(arm.matrix_world @ arm.data.bones['Bip01 Head'].matrix_local)[1]) + (0, 0.06, 0.02)
     tree = BVHTree.FromPolygons([Vector(p) for p in points], tris)
@@ -341,10 +362,12 @@ def body(name):
         top[0] = (top[0][0], top[0][1] + 255 - sum(x for _, x in top))
         skin.append(top)
 
-    third = next((k for k in kinds if k not in ('body', 'head')), None)
+    third = next((k for k in kinds if k not in ('body', 'head') and not (tint and k == 'helmet')), None)
     uvs = me.uv_layers.active.data
     index, rows, order = {}, [], []
     for t in me.loop_triangles:
+        if t.material_index == bald:
+            continue
         kind = kinds[t.material_index]
         x, y, w, h = CELLS[kind if kind in CELLS else 'extra']
         for l in t.loops:
@@ -414,7 +437,7 @@ def body(name):
     # Dentro de la boca no entra cielo, pero sí luz: que se vean los dientes al gritar.
     shade = np.where([s[0][0] == INDEX['Bip01 Head'] for s in skin], np.maximum(shade, 0.42), shade)
     tone_at = [(rows[i, 1], rows[i, 2]) for i in range(len(rows)) if vi[i] in cheeks]
-    colour, surface, ref = plates(folder, third, rows[:, 1:3], levels[0].reshape(-1, 3), bone, [i in wet for i in vi], tone_at, 2)
+    colour, surface, ref = plates(folder, third, rows[:, 1:3], levels[0].reshape(-1, 3), bone, [i in wet for i in vi], tone_at, 2, tint)
     # Piel por vértice, sumada a la prenda, para la calidad baja, que no carga la lámina de superficie.
     H, W = surface.shape[:2]
     bare = [surface[min(H - 1, int(v * H)), min(W - 1, int(u * W)), 3] > 0.7 for u, v in rows[:, 1:3]]

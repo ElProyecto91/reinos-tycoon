@@ -52,6 +52,8 @@ export interface Settings {
   voice: boolean;
   /** El público grita y llama al piloto por su nombre. */
   crowd: boolean;
+  /** Ambiente del taller de las ligas: herramientas, compresor, eco de la nave. */
+  workshopSound: boolean;
   ghost: boolean;
   touch: 'auto' | 'si' | 'no';
   /** Botones de todo o nada, o volante y pedales con recorrido. */
@@ -115,6 +117,7 @@ const DEFAULTS: Settings = {
   muted: false,
   voice: true,
   crowd: true,
+  workshopSound: true,
   ghost: true,
   touch: 'auto',
   touchMode: 'botones',

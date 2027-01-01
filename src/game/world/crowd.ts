@@ -4,7 +4,7 @@ import { rng } from '../../utils/math';
 import type { Quality } from '../engine/quality';
 import type { Prop } from '../stages/scenery';
 import { windTime } from './billboard';
-import { HOLD, holdable, ITEMS, type Item } from './crowdItems';
+import { HOLD, holdable, ITEMS, type Item, type Spec } from './crowdItems';
 import { worn, type Worn } from './crowdGear';
 
 /**
@@ -623,12 +623,23 @@ export function buildCrowd(all: Performer[], cast: Cast, quality: Quality): Crow
   };
 }
 
-/** Alguien suelto que repite un gesto (número de orden en gente.py), fuera del público. */
-export function person(cast: Cast, who: number, gesture: number, phase: number) {
+/** Alguien suelto que repite un gesto (número de orden en gente.py), fuera del público, con lo que lleve en las manos o en la cabeza. */
+export function person(cast: Cast, who: number, gesture: number, phase: number, carries: readonly Spec[] = []) {
   const { lit, shadow } = personMaterials(cast.people[who], cast);
   const troupe = new Troupe(cast.people[who].levels[0], lit, shadow, 1, cast, true, true);
   const one: Performer = { x: 0, y: 0, z: 0, rot: 0, scale: 1, who, idle: gesture, cheer: gesture, phase, start: 0, item: null, gear: null, cloth: [0, 0, 0, 0], mood: [1, 0, 0.2] };
-  troupe.add(0);
-  troupe.flush([one], place);
-  return { mesh: troupe.mesh, dispose: () => { troupe.dispose(); lit.dispose(); shadow.dispose(); } };
+  const pose = { pars: POSE, skin: SKIN, uniforms: poseUniforms(cast) };
+  const held = carries.map((spec) => {
+    const made = holdable(spec, cast.people[0].body.reposo.length, pose, true);
+    return { made, troupe: new Troupe(made.geometry, made.lit, made.shadow, 1, cast, false, true) };
+  });
+  const group = new THREE.Group();
+  for (const t of [troupe, ...held.map((h) => h.troupe)]) {
+    t.add(0);
+    t.flush([one], place);
+    group.add(t.mesh);
+  }
+  return { mesh: group, dispose: () => {
+    for (const d of [troupe, lit, shadow, ...held.flatMap((h) => [h.troupe, h.made.geometry, h.made.lit, h.made.shadow])]) d.dispose();
+  } };
 }

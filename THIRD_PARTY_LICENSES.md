@@ -18,10 +18,11 @@ Poly Haven (https://polyhaven.com), CC0 1.0:
 - **Plantas escaneadas, fotografiadas con Blender en `public/plantas/`:** pine_tree_01, island_tree_02, tree_small_02, searsia_burchellii, searsia_lucida, wild_rooibos_bush, leipoldtia_schultzei, othonna_cerarioides, grass_medium_01, grass_medium_02. Los cardones y la palmera canaria son modelos propios (`tools/blender/canarias.py`).
 - **Roca escaneada, simplificada con Blender (`risco_*`, `pena_*`):** namaqualand_cliff_01, namaqualand_cliff_02, namaqualand_boulder_02, namaqualand_boulder_03, mountainside, boulder_01, rock_07. Las columnas de basalto son un modelo propio (`tools/blender/riscos.py`).
 - **Fachadas modeladas en Blender (`fachada*`), con revoco y madera de** white_plaster_02 y brown_planks_03.
+- **Nave del taller, montada, simplificada y horneada con Blender (`tools/blender/taller.py` → `public/taller/`):** modelos adjustable_wrench, bench_vice_01, cardboard_box_01, clipboard, combination_wrench, covered_car, cross_pein_hammer, drill_press_01, hand_truck, industrial_storage_cart, korean_fire_extinguisher_01, lubricant_spray, metal_jerrycan, metal_stool_02, metal_tool_chest, metal_toolbox, metal_trash_can, oil_tin, old_military_compressor, pipe_wrench, plastic_broom, plastic_crate_02, plastic_jerrycan, pliers, portable_welding_cart, power_box_01, ratchet_wrench, screwdriver, small_lpg_tank, spray_paint_bottles, steel_frame_shelves_03, tongue_groove_pliers, tool_cart, wall_clock, wooden_ladder_02; texturas box_profile_metal_sheet, concrete_floor_02, garage_floor, painted_concrete_02; cielo goegap. El resto (estructura, estanterías de ruedas, elevador, carteles, panel) es modelo propio.
 
 ## Personas
 
-Público y comisarios: Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), modelos y animaciones, reducidos con `tools/blender/gente.py` → `public/gente/`. Licencia MIT:
+Público y comisarios: Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), modelos y animaciones, reducidos con `tools/blender/gente.py` → `public/gente/` y `public/taller/`. Licencia MIT:
 
 > Copyright (c) 2020 Microsoft
 >
@@ -47,6 +48,18 @@ Grabaciones de Freesound (https://freesound.org), todas CC0 1.0, cortadas y prep
 | 521272 | leo153 | Rodar sobre grava |
 | 697837 | conicity | Golpe del cambio (Lotus Elise) |
 | 757379 | SoundsLikeYukon | Bullicio del público (salida de la Yukon River Quest) |
+
+Ambiente del taller (`tools/sonido/taller.py` → `public/sonidos/taller.mp3`), también de Freesound y CC0 1.0:
+
+| Id | Autor | Uso |
+|---|---|---|
+| 877218 | tonu.muzic | Fondo de un taller de coches |
+| 349398 | sevenbsb | Pistola neumática |
+| 181634 | CapsLok | Carraca |
+| 530074 | magnuswaker | Llaves |
+| 835174, 835169 | Mihacappy | Golpes y caídas de herramienta |
+| 185515 | soneproject | Válvula del compresor |
+| 636858 | Alex_hears_things | Amoladora a lo lejos |
 
 Voz del copiloto: modelo `es_ES-davefx-medium` de Piper (https://huggingface.co/rhasspy/piper-voices), datos CC0; frases generadas con `tools/sonido/voz.py`. Piper no se distribuye con el juego.
 

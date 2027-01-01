@@ -456,7 +456,7 @@ export default function LeaguePage({ id }: { id: string }) {
   const canInvite = state.admin && league.status === 'activa';
   const invite = canInvite && (inviting ?? !state.standings.some((s) => s.user_id !== userId));
   return (
-    <Screen title={league.name} kicker={league.status === 'activa' ? tr`Liga en juego` : league.status === 'finalizada' ? tr`Liga finalizada` : tr`Liga cancelada`} back="sala">
+    <Screen title={league.name} kicker={league.status === 'activa' ? tr`Liga en juego` : league.status === 'finalizada' ? tr`Liga finalizada` : tr`Liga cancelada`} back="sala" wide={tab === 'garaje' || tab === 'taller'}>
       <Problem text={error || act.error} retry={error ? reload : undefined} />
       {invite && <Invite league={league} onClose={() => setInviting(false)} />}
       {!state.joined && league.status === 'activa' && <JoinLeague state={state} reload={reload} />}
@@ -479,7 +479,7 @@ export default function LeaguePage({ id }: { id: string }) {
       {tab === 'general' && <General state={state} reload={reload} />}
       {(tab === 'garaje' || tab === 'taller') && car && <CarPicker state={state} value={carId} onChange={setPicked} now={now} />}
       {tab === 'garaje' && car && <Garage key={carId} state={state} carId={carId} reload={reload} locked={locked} />}
-      {tab === 'taller' && car && <Workshop key={carId} state={state} carId={carId} reload={reload} now={now} locked={locked} />}
+      {tab === 'taller' && car && <Workshop key={carId} state={state} carId={carId} reload={reload} now={now} locked={locked} openGarage={() => setTab('garaje')} />}
       {tab === 'premios' && <Prizes state={state} />}
       {tab === 'calendario' && <Calendar key={goto} state={state} reload={reload} start={goto || undefined} />}
       {(tab === 'calendario' || (tab === 'hoy' && league.status !== 'activa')) && (

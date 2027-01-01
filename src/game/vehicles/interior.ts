@@ -58,6 +58,8 @@ export interface Crew {
   readonly boardTime: number;
   /** Desde dentro, la cabeza de quien conduce no debe tapar la vista. */
   hideDriver(hidden: boolean): void;
+  /** Asientos vacíos: nadie se queda dentro mientras el coche está en el taller. */
+  empty(): void;
   /** Ajuste a la anchura y altura de cada techo, y dónde queda. */
   fit(wide: number, tall: number, z: number): void;
   /** Marcha, km/h, vueltas, corte y metros recorridos, en los relojes del salpicadero. */
@@ -169,6 +171,7 @@ export async function loadCrew(look: Look, kind: CabinKind, light: CabinLight, g
         transformed = neckA + spin(spin(transformed - neckA, vec3(1.0, 0.0, 0.0), act.z * mov.y), vec3(0.0, 1.0, 0.0), act.y * mov.y);
         transformed = neckB + spin(spin(transformed - neckB, vec3(1.0, 0.0, 0.0), act.w * mov.z), vec3(0.0, 1.0, 0.0), act.y * 0.5 * mov.z);
         if (hide * mov.y > 0.05) transformed = neckA;
+        if (hide > 1.5 && peso.x > 0.0 && abs(hueso.x - ${huesos - 2}.0) > 0.5) transformed = neckA - vec3(0.0, 0.6, 0.0);
         if (lifted) transformed = (carry * vec4(boxMin + position * boxSize, 1.0)).xyz;
         vDoor = lifted && ajar > 0.5 && abs(hueso.x - ${huesos - 2}.0) < 0.5 ? fitAt.z + vRest.z - doorEnd : 1.0;
         vCabin = fitAt + transformed * fitBy;`);
@@ -285,7 +288,8 @@ export async function loadCrew(look: Look, kind: CabinKind, light: CabinLight, g
       screens.dispose();
     },
     pose: (wheel, yaw, nod, reading) => u.act.value.set(wheel, yaw, nod, reading),
-    hideDriver: (hidden) => { u.hide.value = hidden ? 1 : 0; if (!bones.aboard.value) near(hidden); },
+    empty: () => { u.hide.value = 2; },
+    hideDriver: (hidden) => { if (u.hide.value < 2) u.hide.value = hidden ? 1 : 0; if (!bones.aboard.value) near(hidden); },
   };
 }
 

@@ -12,7 +12,7 @@ import { ITEMS } from '../src/game/world/crowdItems';
 import { readStage } from './stage-files';
 
 type Chunk = [number, number, number, number];
-const folders = [['gente', [...PEOPLE]], ['taller', ['mecanico_a', 'mecanico_b']]] as const;
+const folders = [['gente', [...PEOPLE]], ['taller', ['mecanico_a', 'mecanico_b', 'jefe']]] as const;
 const index = (folder: string) => JSON.parse(readFileSync(`public/${folder}/gente.json`, 'utf8'));
 
 /** Un grupo como los que reparte scenery.ts: el primero vigila y los demás salen de la baraja. */

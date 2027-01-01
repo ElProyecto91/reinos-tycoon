@@ -2,6 +2,12 @@ import { PHRASES } from '../game/copiloto/phrases';
 
 /** Inglés. La clave es el texto original en español; {0}, {1}… son los valores. tests/i18n.test.ts comprueba que no falte ninguno. */
 const TEXTS: Record<string, string> = {
+  // Taller
+  'Sin daños que importen': 'No damage that matters', 'En reparación': 'Under repair', 'Repararla lleva {0} min': 'Repair takes {0} min',
+  'Este navegador no puede dibujar el taller en 3D. Todo lo demás funciona igual.': 'This browser cannot draw the 3D workshop. Everything else works the same.',
+  'Abriendo el taller…': 'Opening the workshop…', 'Sonido del taller': 'Workshop sound', 'Estado mecánico': 'Mechanical condition', Lista: 'Done',
+  'Aún no ha pasado por el taller.': 'It has not been in the workshop yet.', '{0}, daño {1}': '{0}, {1} damage', 'Listo para correr': 'Ready to race',
+  Prestaciones: 'Performance', 'Reparar {0}': 'Repair {0}', 'Mejoras montadas': 'Fitted upgrades', 'Ver en el garaje': 'See in the garage', 'Ninguna todavía: va de serie.': 'None yet: it is stock.',
   // Menús
   'Islas Canarias · competición privada': 'Canary Islands · private competition',
   Rally: 'Rally', Canarias: 'Canarias', 'Menú principal': 'Main menu', Correr: 'Race',
@@ -292,7 +298,7 @@ const TEXTS: Record<string, string> = {
   'Tu garaje:': 'Your garage:', vacío: 'empty', '· {0} de {1}': '· {0} of {1}', 'Entrar en la liga': 'Join the league', mejora: 'upgrade', mejoras: 'upgrades', 'En el taller · {0}': 'In the workshop · {0}', 'Daño {0}': 'Damage: {0}',
   'Calculado en llano y sobre seco con los datos que usan las físicas{0}.': 'Calculated on a flat, dry road with the data the physics uses{0}.', ', daños incluidos': ', damage included', 'Jornada {0}: vuelve con daños en {1}': 'Day {0}: came back with damage to {1}', 'nada importante': 'nothing important',
   'Entra al taller {0} min: {1}': 'Into the workshop for {0} min: {1}', 'Sale del taller: {0}': 'Out of the workshop: {0}', 'Mejora: {0}, nivel {1}': 'Upgrade: {0}, level {1}', 'Ya está al máximo.': 'Already at the maximum.',
-  'El tope de esta fase son {0} niveles por coche. Subirá con las jornadas, hasta {1}.': 'The limit for now is {0} levels per car. It rises as the days go by, up to {1}.', 'Te faltan {0} créditos.': 'You need {0} more credits.', '{0} al {1} %, daño {2}.': '{0} at {1}%, damage: {2}.', Mejoras: 'Upgrades', 'Elige una para ver qué cambia antes de pagar.': 'Pick one to see what changes before you pay.',
+  'El tope de esta fase son {0} niveles por coche. Subirá con las jornadas, hasta {1}.': 'The limit for now is {0} levels per car. It rises as the days go by, up to {1}.', 'Te faltan {0} créditos.': 'You need {0} more credits.', Mejoras: 'Upgrades', 'Elige una para ver qué cambia antes de pagar.': 'Pick one to see what changes before you pay.',
   'Nivel {0} de {1}': 'Level {0} of {1}', '{0} nivel {1} · {2}': '{0} level {1} · {2}', Estética: 'Looks', 'Se ve en todos tus coches y no cambia ningún tiempo. Color, llantas y decoración se eligen gratis en el garaje del menú.': 'Shown on all your cars and changes no times. Colour, wheels and livery are free, in the main menu garage.', Puesto: 'Fitted', 'Comprar · {0}': 'Buy · {0}', 'Aún no ha corrido.': 'Has not raced yet.',
   Reparando: 'Repairing', 'Estará listo {0}, hora de tu dispositivo.': 'Ready {0}, your device time.', 'Puedes cerrar el juego: el reloj es el del servidor.{0}': 'You can close the game: the clock runs on the server.{0}', ' Mientras tanto, corre con el {0}.': ' Meanwhile, race the {0}.', Taller: 'Workshop', 'Este coche está como nuevo.': 'This car is as good as new.', 'Qué reparar': 'What to repair',
   'Reparar no cuesta créditos, cuesta tiempo. Las piezas se arreglan a la vez: cuenta la que más tarde.': 'Repairs cost time, not credits. Parts are fixed at the same time: the slowest one counts.', 'Desgaste sin importancia': 'Negligible wear', 'Reparar · {0} min': 'Repair · {0} min', 'Mientras esté en el taller no podrás correr con él.': 'You cannot race it while it is in the workshop.',

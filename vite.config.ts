@@ -53,10 +53,11 @@ export default defineConfig({
         importScripts: ['avisos-sw.js'],
         // El juego y un tramo se precachean; los demás se guardan al correrlos o al pedirlo.
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp,mp3,wasm}'],
-        globIgnores: ['avisos-sw.js', 'sonidos/nombres/**', 'sonidos/copiloto-en.*', '*/hd/**', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria.*|tenerife-lejos.*)'],
+        globIgnores: ['avisos-sw.js', 'sonidos/nombres/**', 'sonidos/copiloto-en.*', '*/hd/**', 'taller/{nave.*,sala.webp,suelo.webp,utillaje.webp,entorno.webp}', 'sonidos/taller.*', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria.*|tenerife-lejos.*)'],
+        // La nave del taller (2 MB) solo la baja quien entra en una liga, que necesita conexión de todas formas.
         // ignoreVary: las texturas se piden con otra cabecera Origin que la descarga y no casarían.
         // Cada piloto solo descarga su nombre (y el copiloto inglés quien juega en inglés), y queda guardado para correr sin conexión.
-        runtimeCaching: [{ urlPattern: /\/sonidos\/(nombres\/|copiloto-en).+/, handler: 'CacheFirst', options: { cacheName: 'nombres', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/(gente|taller)\/hd\/.+/, handler: 'CacheFirst', options: { cacheName: 'caras', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } } }],
+        runtimeCaching: [{ urlPattern: /\/sonidos\/(nombres\/|copiloto-en).+/, handler: 'CacheFirst', options: { cacheName: 'nombres', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/(gente|taller)\/hd\/.+/, handler: 'CacheFirst', options: { cacheName: 'caras', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/(taller\/(nave|sala|suelo|utillaje|entorno)|sonidos\/taller)\..+/, handler: 'StaleWhileRevalidate', options: { cacheName: 'taller', cacheableResponse: { statuses: [200] } } }, { urlPattern: /\/stages\/.+/, handler: 'CacheFirst', options: { cacheName: STAGE_CACHE, cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } } }],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),
