@@ -80,7 +80,9 @@ export function cap(person: PersonModel, crown: string, brim: string): Spec {
         const up = Math.pow(Math.max(0, d.getY(i)), 0.82);
         const r = Math.hypot(d.getX(i), d.getZ(i));
         const round = r > 1e-5 ? Math.pow(r, 0.8) / r : 1;
-        d.setXYZ(i, band + up * tall, c.y + d.getZ(i) * round * deep, c.z + d.getX(i) * round * wide);
+        // Por detrás baja hasta la nuca: el hueso de la cabeza va inclinado.
+        const back = Math.max(0, -d.getZ(i) * round);
+        d.setXYZ(i, band + up * tall - (1 - up) * back * 0.05, c.y + d.getZ(i) * round * (deep + 0.008 * back), c.z + d.getX(i) * round * wide);
       }
       dome.computeVertexNormals();
       // Visera: media luna que cae hacia los lados.

@@ -157,13 +157,13 @@ function History({ state, carId, only }: { state: api.LeagueState; carId: string
 }
 
 /** Nombre y estado, sobre la imagen. */
-function CarTitle({ name, category, wear, busy }: { name: string; category: string; wear: Wear; busy: boolean }) {
+function CarTitle({ name, category, wear, busy, close }: { name: string; category: string; wear: Wear; busy: boolean; /** Se está mirando una pieza de cerca, que ya lleva su ficha. */ close: boolean }) {
   const worst = PARTS.reduce((a, p) => (wear[p] > wear[a] ? p : a));
   return (
     <>
       <div className="race-label text-xs text-white/75 sm:text-sm">{category}</div>
       <h2 className="race-title text-2xl leading-none sm:text-4xl">{name}</h2>
-      <div className="race-label mt-1 text-sm" style={{ color: busy ? '#ffb400' : wearColor(wear[worst]) }}>{busy ? tr`En reparación` : wearStage(wear[worst]) ? tr`${tr(PART_NAMES[worst])}, daño ${tr(STAGE_NAMES[wearStage(wear[worst])])}` : tr`Listo para correr`}</div>
+      {!close && <div className="race-label mt-1 text-sm" style={{ color: busy ? '#ffb400' : wearColor(wear[worst]) }}>{busy ? tr`En reparación` : wearStage(wear[worst]) ? tr`${tr(PART_NAMES[worst])}, daño ${tr(STAGE_NAMES[wearStage(wear[worst])])}` : tr`Listo para correr`}</div>}
     </>
   );
 }
@@ -185,7 +185,7 @@ export function Garage({ state, carId, reload, locked }: { state: api.LeagueStat
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         <div>
-          <CarStage spec={view.spec} look={view.look} wear={view.wear} working={car.repair_parts} minutes={car.minutes} part={part} onPart={setPart}><CarTitle name={view.car.name} category={tr(view.car.category)} wear={view.wear} busy={!!car.repair_until} /></CarStage>
+          <CarStage spec={view.spec} look={view.look} wear={view.wear} working={car.repair_parts} minutes={car.minutes} part={part} onPart={setPart}><CarTitle name={view.car.name} category={tr(view.car.category)} wear={view.wear} busy={!!car.repair_until} close={!!part} /></CarStage>
           <p className="bg-panel/90 px-4 py-2 text-sm text-white/60">{tr(view.car.description)}</p>
         </div>
         <Panel>
@@ -258,7 +258,7 @@ export function Workshop({ state, carId, reload, now, locked, openGarage }: { st
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-        <CarStage spec={view.spec} look={view.look} wear={view.wear} working={car.repair_parts} pending={pending} minutes={car.minutes} part={part} onPart={setPart}><CarTitle name={view.car.name} category={tr(view.car.category)} wear={view.wear} busy={inside} /></CarStage>
+        <CarStage spec={view.spec} look={view.look} wear={view.wear} working={car.repair_parts} pending={pending} minutes={car.minutes} part={part} onPart={setPart}><CarTitle name={view.car.name} category={tr(view.car.category)} wear={view.wear} busy={inside} close={!!part} /></CarStage>
         <PartStrip wear={view.wear} value={part} onChange={setPart} done={ready} />
       </div>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
