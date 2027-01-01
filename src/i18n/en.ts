@@ -68,7 +68,7 @@ const TEXTS: Record<string, string> = {
   'El servidor no lo ha aceptado. {0}': 'The server did not accept it. {0}', 'tiempo válido': 'valid time', 'no puntúa hasta que lo apruebe quien administra la sala': 'it does not count until whoever runs the room approves it',
   'abandono anotado, intento gastado': 'retirement recorded, attempt used', 'no válido': 'not valid',
   'Resultado oficial recibido': 'Official result received', 'Compartido con la sala': 'Shared with the room',
-  'Fuera de carrera': 'Out of the race', Meta: 'Finish', Abandono: 'Retired', '{0} frente a tu mejor{1}': '{0} vs your best{1}', ' · ¡récord personal!': ' · personal best!',
+  'Fuera de carrera': 'Out of the race', Meta: 'Finish', Abandono: 'Retired', 'La grúa viene en camino…': 'The tow truck is on its way…', '{0} frente a tu mejor{1}': '{0} vs your best{1}', ' · ¡récord personal!': ' · personal best!',
   'Logro: {0}': 'Achievement: {0}', 'Desbloqueas: {0}': 'You unlock: {0}', Conducción: 'Driving', '{0} (km {1})': '{0} (km {1})', Recorte: 'Corner cut', Recuperación: 'Recovery', 'Parcial {0}': 'Split {0}',
   'Daños del coche': 'Car damage', 'Demostración: este tiempo no se guarda.': 'Demo: this time is not saved.', 'Puesto {0} de {1} en este dispositivo': 'Position {0} of {1} on this device',
   'Resultado válido': 'Valid result', 'Marcado para revisión': 'Flagged for review', 'Resultado no válido': 'Result not valid', 'Guardado en este dispositivo.': 'Saved on this device.',

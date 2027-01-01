@@ -645,6 +645,8 @@ export class Game {
       if (steps === MAX_STEPS) this.accumulator = 0;
       this.replayTime = this.sim.session.phase === 'countdown' ? 0 : this.replayTime + steps * STEP;
     }
+    // Tras la meta conduce el juego: ni el gas del jugador suena ni se apagan las luces de freno.
+    if (this.arrival && !this.replay) input = { ...input, throttle: 0, brake: this.sim.session.retired ? 0 : 1 };
     this.adapt(real);
     if (this.stale) this.resize();
     this.render(dt, now, input);

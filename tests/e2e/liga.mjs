@@ -503,6 +503,7 @@ try {
     await a.keyboard.down('ArrowUp');
     await a.keyboard.down('ArrowRight');
     await a.getByText('Abandono', { exact: false }).first().waitFor({ timeout: 90000 * SLOW });
+    ok(await a.getByText('La grúa viene en camino…').first().isVisible(), 'y avisa de que la grúa viene en camino');
     await a.screenshot({ path: `${out}liga-abandono.png` });
     await a.keyboard.up('ArrowUp');
     await a.keyboard.up('ArrowRight');

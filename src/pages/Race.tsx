@@ -163,7 +163,7 @@ function Results({ onRestart, onReplay, home }: { onRestart: () => void; onRepla
       <div className="slide-in max-h-full w-full max-w-md overflow-y-auto border-t-4 border-rojo bg-panel/95 p-5">
         <div className="race-label text-sm text-ambar">{record.retired ? tr`Fuera de carrera` : tr`Meta`} · {getStage(record.stageId).name}</div>
         <div className={`race-title tabnum text-6xl ${record.retired ? 'text-rojo' : ''}`}>{record.retired ? tr`Abandono` : formatTime(record.total)}</div>
-        {record.retired && <p className="race-label text-lg">{tr(RETIRE_TEXTS[record.retired] ?? '')}</p>}
+        {record.retired && <p className="race-label text-lg">{tr(RETIRE_TEXTS[record.retired] ?? '')}<span className="block text-ambar">{tr`La grúa viene en camino…`}</span></p>}
         {!record.retired && best !== null && (
           <div className={`race-label text-lg ${record.total < best ? 'text-emerald-400' : 'text-rojo'}`}>
             {tr`${formatDelta(record.total - best)} frente a tu mejor${record.total < best ? tr` · ¡récord personal!` : ''}`}
@@ -326,7 +326,7 @@ export default function Race({ stageId, demo, skip, measure, official: wantsOffi
         </div>
       )}
 
-      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? tr`Abandono` : tr`Meta`}{hud.retired && <div className="text-3xl text-white">{tr(RETIRE_TEXTS[hud.retired] ?? '')}</div>}</div>}
+      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? tr`Abandono` : tr`Meta`}{hud.retired && <div className="text-3xl text-white">{tr(RETIRE_TEXTS[hud.retired] ?? '')}<div className="mt-2 animate-pulse text-4xl text-ambar">{tr`La grúa viene en camino…`}</div></div>}</div>}
       {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit={tr`Volver a los resultados`} />}
       {hud.meter && <Measured report={hud.meter} />}
       {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} home={home} />}

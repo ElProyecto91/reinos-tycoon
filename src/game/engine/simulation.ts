@@ -42,6 +42,8 @@ export const PHYSICS = 3;
 
 /** Del borde de la calzada al centro del coche con las cuatro ruedas ya fuera (m). */
 const CUT = 0.8;
+/** Por debajo de esta velocidad (m/s), con la carrera acabada, el coche está parado. */
+const PARKED = 0.6;
 
 /** Simulación completa sin gráficos: la usan el juego y las pruebas. */
 export class Simulation {
@@ -154,10 +156,11 @@ export class Simulation {
     const { track } = this.config.data;
     const before = this.session.phase;
     const input = before === 'finished' ? asked : this.tape.push(asked);
-    const hold = before === 'countdown';
-    // Averiado: motor parado y a rodar hasta detenerse.
-    const effective = this.session.retired ? { throttle: 0, brake: 0.3, steer: 0, handbrake: false } : before === 'finished' ? { throttle: 0, brake: 0.55, steer: this.followSteer(), handbrake: false } : input;
-    this.vehicle.update(effective, STEP, hold);
+    const over = before === 'finished';
+    const v = this.vehicle.body.linvel();
+    // Acabada la carrera, el coche frena y se queda quieto: pisar el freno ya parado metería la marcha atrás.
+    const hold = before === 'countdown' || (over && Math.hypot(v.x, v.y, v.z) < PARKED);
+    this.vehicle.update(over ? this.stopping() : input, STEP, hold);
     const from = this.vehicle.body.translation();
     this.obstacles.update(from.x, from.z);
     const { body, damage } = this.vehicle;
@@ -247,6 +250,15 @@ export class Simulation {
     const wedged = Math.abs(this.vehicle.speed) < 0.6 && !input.handbrake && Math.max(input.throttle, input.brake) > 0.3;
     this.wedgedTime = wedged ? this.wedgedTime + STEP : 0;
     if (lost || this.troubleTime > 2.2 || this.farTime > 6 || this.wedgedTime > 5) this.rescue();
+  }
+
+  /** Mandos tras la meta: frenar siguiendo la carretera. Averiado, con el motor parado, rueda más hasta detenerse. */
+  private stopping(): DriveInput {
+    const { retired } = this.session;
+    const brake = retired ? 0.3 : this.config.condition === 'mojado' ? 0.5 : 0.7;
+    // Marcha atrás los pedales están cambiados.
+    const back = this.vehicle.gear === -1;
+    return { throttle: back ? brake : 0, brake: back ? 0 : brake, steer: retired ? 0 : this.followSteer(), handbrake: false };
   }
 
   private followSteer(): number {
