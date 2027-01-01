@@ -1,4 +1,5 @@
 import type { DriveInput } from '../vehicles/vehicleSim';
+import { isWheel, keyMap, level, NO_BINDS, padFor, pads, type Binds, type Target } from './binds';
 
 export type Action = 'pause' | 'restart' | 'recover' | 'camera';
 export type TouchButton = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'shiftUp' | 'shiftDown';
@@ -13,15 +14,11 @@ const BITE = 0.35;
 const RISE = 1.2;
 const FALL = 8;
 
-const KEYS: Record<string, TouchButton> = {
-  KeyW: 'throttle', ArrowUp: 'throttle',
-  KeyS: 'brake', ArrowDown: 'brake',
-  KeyA: 'left', ArrowLeft: 'left',
-  KeyD: 'right', ArrowRight: 'right',
-  Space: 'handbrake',
-  KeyE: 'shiftUp', KeyQ: 'shiftDown',
-};
-const ACTIONS: Record<string, Action> = { Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyT: 'recover', KeyC: 'camera' };
+const ACTIONS: Action[] = ['pause', 'restart', 'recover', 'camera'];
+const isAction = (t: Target): t is Action => (ACTIONS as Target[]).includes(t);
+/** Juego de la palanca de un mando alrededor del centro; un volante apenas tiene. */
+const SLACK = 0.08;
+const WHEEL_SLACK = 0.02;
 
 /** Une teclado, pantalla táctil y mando en una sola entrada de conducción. */
 export class InputManager {
@@ -29,15 +26,22 @@ export class InputManager {
   private readonly touch = new Map<TouchButton, number>();
   private readonly axes = new Map<TouchAxis, number>();
   private pedal = 0;
-  private prevPad: boolean[] = [];
+  private readonly prevPad: Partial<Record<Action, boolean>> = {};
+  private readonly codes: Map<string, Target>;
   onAction: (a: Action) => void = () => {};
+
+  constructor(private readonly binds: Binds = NO_BINDS) {
+    this.codes = keyMap(binds);
+  }
 
   private readonly down = (e: KeyboardEvent) => {
     // En un control de la página (la barra de la repetición) las flechas y las letras son suyas.
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-    const action = ACTIONS[e.code];
-    if (action && !e.repeat) this.onAction(action);
-    if (KEYS[e.code]) {
+    const target = this.codes.get(e.code);
+    if (!target) return;
+    if (isAction(target)) {
+      if (!e.repeat) this.onAction(target);
+    } else {
       this.keys.add(e.code);
       e.preventDefault();
     }
@@ -78,7 +82,7 @@ export class InputManager {
 
   private held(b: TouchButton) {
     if ((this.touch.get(b) ?? 0) > 0) return true;
-    for (const code of this.keys) if (KEYS[code] === b) return true;
+    for (const code of this.keys) if (this.codes.get(code) === b) return true;
     return false;
   }
 
@@ -93,24 +97,25 @@ export class InputManager {
       shiftUp: this.held('shiftUp'),
       shiftDown: this.held('shiftDown'),
     };
-    const pad = navigator.getGamepads?.().find((p) => p && p.connected);
-    if (pad) {
-      const axis = pad.axes[0] ?? 0;
-      if (Math.abs(axis) > 0.08) input.steer = Math.sign(axis) * ((Math.abs(axis) - 0.08) / 0.92) ** 1.3;
-      input.throttle = Math.max(input.throttle, pad.buttons[7]?.value ?? 0);
-      input.brake = Math.max(input.brake, pad.buttons[6]?.value ?? 0);
-      input.handbrake ||= !!pad.buttons[0]?.pressed;
-      input.shiftUp ||= !!pad.buttons[5]?.pressed;
-      input.shiftDown ||= !!pad.buttons[4]?.pressed;
-      const edge = (i: number, a: Action) => {
-        const now = !!pad.buttons[i]?.pressed;
-        if (now && !this.prevPad[i]) this.onAction(a);
-        this.prevPad[i] = now;
-      };
-      edge(9, 'pause');
-      edge(3, 'camera');
-      edge(2, 'recover');
-      edge(8, 'restart');
+    const list = pads();
+    if (list.length) {
+      const at = (t: Target) => level(list, padFor(this.binds, t));
+      const turn = at('right') - at('left');
+      const wheel = isWheel(list, padFor(this.binds, 'right'));
+      const slack = wheel ? WHEEL_SLACK : SLACK;
+      if (Math.abs(turn) > slack) input.steer = Math.sign(turn) * ((Math.abs(turn) - slack) / (1 - slack)) ** (wheel ? 1 : 1.3);
+      // Un pedal que no vuelve del todo no debe dejar el coche frenado.
+      const pedal = (t: Target) => Math.max(0, (at(t) - 0.03) / 0.97);
+      input.throttle = Math.max(input.throttle, pedal('throttle'));
+      input.brake = Math.max(input.brake, pedal('brake'));
+      input.handbrake ||= at('handbrake') > 0.5;
+      input.shiftUp ||= at('shiftUp') > 0.5;
+      input.shiftDown ||= at('shiftDown') > 0.5;
+      for (const a of ACTIONS) {
+        const now = at(a) > 0.5;
+        if (now && !this.prevPad[a]) this.onAction(a);
+        this.prevPad[a] = now;
+      }
     }
     return input;
   }

@@ -4,6 +4,7 @@ import { FIGURES } from '../src/data/cars/figures';
 import { UPGRADES } from '../src/data/cars/upgrades';
 import { CERTEZA, RALLIES, SPRINTS, STAGES } from '../src/data/stages';
 import { CAMERA_NAMES } from '../src/game/cameras/chaseCamera';
+import { NAMES, TARGETS } from '../src/game/controls/binds';
 import { PHRASES } from '../src/game/copiloto/phrases';
 import { DAMAGE_OPTIONS, PART_EFFECTS, PART_NAMES, RETIRE_OPTIONS, RETIRE_TEXTS, STAGE_NAMES } from '../src/game/vehicles/damage';
 import { HOURS } from '../src/game/world/hours';
@@ -24,7 +25,7 @@ describe('Inglés', () => {
       ...Object.values(DRIVES), ...CARS.flatMap((c) => [c.category, c.description]), ...FIGURES.flatMap((f) => [f.name, f.unit]), ...UPGRADES.flatMap((u) => [u.name, u.text]),
       ...Object.values(CERTEZA), ...RALLIES.map((r) => r.date), ...STAGES.map((s) => s.description), ...Object.values(CAMERA_NAMES), ...PHRASES.filter((p) => !/^\d+$/.test(p)),
       ...[...DAMAGE_OPTIONS, ...RETIRE_OPTIONS, ...HOURS].map(([, text]) => text), ...Object.values(PART_EFFECTS), ...Object.values(PART_NAMES), ...Object.values(RETIRE_TEXTS), ...Object.values(STAGE_NAMES),
-      ...Object.values(FLAG_LABELS), ...Object.values(TEXTS), ...ACHIEVEMENTS.flatMap((a) => [a.name, a.text, ...(a.reward ? [a.reward.name] : [])]), 'seco', 'mojado', 'en juego', 'finalizada', 'cancelada', ...tablesInPages(),
+      ...Object.values(FLAG_LABELS), ...TARGETS.map(([, text]) => text), ...Object.values(NAMES).filter((n) => /^(Espacio|Intro|Mayús|Ctrl|Alt)/.test(n)), ...Object.values(TEXTS), ...ACHIEVEMENTS.flatMap((a) => [a.name, a.text, ...(a.reward ? [a.reward.name] : [])]), 'seco', 'mojado', 'en juego', 'finalizada', 'cancelada', ...tablesInPages(),
     ];
     const all = new Set([...keysInCode(), ...data]);
     expect([...all].filter((k) => !en[k])).toEqual([]);

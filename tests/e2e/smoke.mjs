@@ -1,6 +1,6 @@
 // Prueba de humo en Chromium real: táctil, teclado, pausa, meta y modo sin conexión.
 // Uso: npm run build && npm run e2e   (capturas en screenshots/tmp/)
-// Para ir más rápido, en varios procesos: PARTE=movil, PARTE=escritorio, PARTE=subida y PARTE=version npm run e2e
+// Para ir más rápido, en varios procesos: PARTE=movil, PARTE=escritorio, PARTE=subida, PARTE=mandos y PARTE=version npm run e2e
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -12,7 +12,7 @@ mkdirSync(out, { recursive: true });
 // Sin tarjeta gráfica y con pocos núcleos todo tarda varias veces más: ESPERA alarga los límites, no rebaja lo que se exige.
 const SLOW = Number(process.env.ESPERA) || 1;
 const part = process.env.PARTE;
-const port = { movil: '4175', subida: '4176', version: '4177' }[part] ?? '4174';
+const port = { movil: '4175', subida: '4176', version: '4177', mandos: '4178' }[part] ?? '4174';
 const base = `http://localhost:${port}/`;
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', wasm: 'application/wasm' };
 /** Las mismas cabeceras que en la web publicada: si la política de seguridad bloqueara algo del juego, se vería aquí. */
@@ -126,6 +126,64 @@ await (async () => {
     await skip.click({ timeout: 120000 * SLOW, force: true });
     await page.getByTestId('reloj').waitFor({ timeout: 60000 * SLOW });
     assert(true, 'se puede saltar');
+    assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
+    return browser.close();
+  }
+  if (part === 'mandos') {
+    // Un volante de mentira con los pedales en reposo en un extremo, como los de verdad.
+    const page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.__pad = { id: 'Volante de prueba (Vendor: 046d)', mapping: '', connected: true, axes: [0, 1, 1], buttons: Array.from({ length: 12 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    });
+    const axes = (...a) => page.evaluate((v) => { window.__pad.axes = v; }, a);
+    const box = (name) => page.getByRole('button', { name, exact: true });
+    const meter = (name) => page.getByRole('meter', { name, exact: true }).getAttribute('aria-valuenow').then(Number);
+    await page.goto(base);
+    await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true, boarding: false })));
+    await page.goto(base + '?m=1#ajustes');
+    await page.getByRole('button', { name: 'Teclas, mando y volante' }).click();
+    for (const [name, pose] of [['Girar a la derecha: Mando', [0.9, 1, 1]], ['Acelerar: Mando', [0, -0.9, 1]], ['Frenar: Mando', [0, 1, -0.9]]]) {
+      await axes(0, 1, 1);
+      await box(name).click();
+      await page.waitForTimeout(200);
+      await axes(...pose);
+      await page.waitForFunction((n) => document.querySelector(`[aria-label="${n}"]`).getAttribute('aria-pressed') === 'false', name);
+    }
+    await axes(-0.5, 0, 1);
+    await page.waitForTimeout(300);
+    const seen = [await meter('Volante'), await meter('Gas'), await meter('Freno')];
+    assert(Math.abs(seen[0] + 0.5) < 0.03 && Math.abs(seen[1] - 0.5) < 0.03 && seen[2] === 0, `el volante y sus pedales se asignan moviéndolos (${seen.join(' · ')})`);
+    await box('Freno de mano: Teclado').click();
+    await page.keyboard.press('KeyH');
+    await box('Acelerar: Teclado').click();
+    await page.keyboard.press('KeyI');
+    assert((await box('Acelerar: Teclado').textContent()) === 'I', 'y las teclas, pulsándolas');
+    await page.screenshot({ path: out + 'mandos.png' });
+    await axes(0, 1, 1);
+    await page.goto(base + '?m=2#carrera/valleseco-artenara');
+    const speed = () => page.evaluate(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1] ?? 0));
+    await page.getByTestId('copiloto').waitFor({ timeout: 120000 * SLOW });
+    await axes(0, -1, 1);
+    await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 25, null, { timeout: 90000 * SLOW });
+    const fast = await speed();
+    await axes(0, 1, -1);
+    await page.waitForFunction((v) => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) < v - 12, fast, { timeout: 60000 * SLOW });
+    assert(true, `en carrera se acelera y se frena con los pedales asignados (${fast} km/h)`);
+    await axes(0, 1, 1);
+    await page.keyboard.down('KeyI');
+    await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 25, null, { timeout: 90000 * SLOW });
+    assert(true, 'y con la tecla nueva');
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.waitForTimeout(600);
+    const clear = await page.evaluate(() => {
+      const notes = [...document.querySelectorAll('[data-testid=copiloto] > div')].filter((d) => d.offsetWidth);
+      const clock = [...document.querySelectorAll('.race-title')].find((d) => /^\d:\d\d\.\d{3}$/.test(d.textContent));
+      return { n: notes.length, gap: clock.getBoundingClientRect().left - Math.max(...notes.map((d) => d.getBoundingClientRect().right)) };
+    });
+    assert(clear.n <= 2 && clear.gap > 8, `en una pantalla de 640×360 las notas no chocan con el reloj (${clear.n} notas, ${Math.round(clear.gap)} px libres)`);
+    await page.screenshot({ path: out + 'notas-pequena.png' });
     assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
     return browser.close();
   }

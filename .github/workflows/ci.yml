@@ -63,7 +63,9 @@ jobs:
           VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir "$DIST" --emptyOutDir
       - name: Juego
         if: matrix.parte != 'ligas'
-        run: PARTE=${{ matrix.parte }} npm run e2e
+        run: |
+          PARTE=${{ matrix.parte }} npm run e2e
+          if [ "${{ matrix.parte }}" = escritorio ]; then PARTE=mandos npm run e2e; fi
       - name: Ligas
         if: matrix.parte == 'ligas'
         run: for p in enlace gestion revision carrera; do PARTE=$p node tests/e2e/liga.mjs; done

@@ -700,6 +700,19 @@ Límites que conviene saber:
 - La grabación ocupa unos 13 kB por vuelta de 45 s y se borra al mes, con la repetición.
 - El límite por origen depende de la dirección que entregue Supabase a la función; se podrá confirmar solo al desplegarla. Si no llega ninguna, todas las altas comparten el tope de diez: hay que mirarlo el primer día.
 
+### Estado de la fase 8
+
+Hecha y probada en local; sin publicar.
+
+| Punto | Qué se ha hecho | Cómo se ha comprobado |
+|---|---|---|
+| M7 · el coche suena a lo que le pasa | Siete capas nuevas en `audioEngine.ts`: explosiones que fallan, piñones, pastillas, golpes de suspensión, goma tocada, vapor y chapa suelta. Suenan a partir del 15 % de desgaste de cada pieza | Mezcla calculada sin altavoz, pieza a pieza al 80 %: al levantar el pie suben entre 4 y 11 dB en su franja y el pico queda en 0,79 (no satura). A fondo las tapa el motor, salvo los piñones |
+| M12 · teclas, mando y volante | Pantalla «Teclas, mando y volante» en Ajustes. Se asigna pulsando o moviendo; admite pedales en otro aparato y pedales que descansan en un extremo; los volantes responden en línea recta. Esc siempre es pausa | `tests/controls.test.ts` y `PARTE=mandos` de la prueba de humo, con un volante simulado: se asigna, se acelera y se frena en carrera |
+| E6 · tercera nota | Por debajo de 720 px de ancho se ven dos | A 640×360 quedan 24 px libres hasta el reloj |
+| B6 · aviso lejano | Las notas a más de 400 m no se enseñan | Prueba de humo |
+
+**No está cerrada del todo.** El criterio pide que lo escuche una persona, y eso no se ha hecho: las medidas dicen que se oye, no que guste. Tampoco se ha probado con un volante de verdad.
+
 ---
 
 ## 18. Estimación de dificultad

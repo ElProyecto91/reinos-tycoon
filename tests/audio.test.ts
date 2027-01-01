@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../src/data/stages';
-import { blend } from '../src/game/audio/audioEngine';
+import { audible, blend } from '../src/game/audio/audioEngine';
 import { recordedName } from '../src/game/audio/crowdVoices';
 import { PEOPLE } from '../src/game/world/crowd';
 import { buildPaceNotes } from '../src/game/copiloto/pacenotes';
@@ -12,6 +12,13 @@ import { readStage } from './stage-files';
 const read = (file: string) => JSON.parse(readFileSync(`public/sonidos/${file}`, 'utf8'));
 
 describe('sonido', () => {
+  it('un coche sano no suena a averiado y el ruido crece con el daño', () => {
+    expect([0, 0.1, 0.15].map(audible)).toEqual([0, 0, 0]);
+    expect(audible(0.4)).toBeGreaterThan(0.1);
+    expect(audible(0.8)).toBeGreaterThan(audible(0.4) * 2);
+    expect(audible(1)).toBe(1);
+  });
+
   it('todas las frases del copiloto están grabadas', () => {
     const clips = read('copiloto.json');
     expect(PHRASES.filter((p) => !clips[p])).toEqual([]);

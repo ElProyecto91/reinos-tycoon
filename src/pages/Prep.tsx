@@ -40,7 +40,7 @@ export default function Prep({ stageId }: { stageId: string }) {
       <div className="mt-5 flex flex-wrap items-center gap-4">
         <Button onClick={start} className="px-14 text-3xl">{tr`Salir a tramo`}</Button>
         <p className="max-w-md text-xs text-white/50">
-          {tr`Teclado: flechas o WASD · Espacio freno de mano · Q/E marchas · R reiniciar · T volver a la carretera (+10 s) · C cámara · Esc pausa.`}
+          {Object.keys(s.binds.keys).length ? tr`Has cambiado las teclas: las tienes en Ajustes, en «Teclas, mando y volante».` : tr`Teclado: flechas o WASD · Espacio freno de mano · Q/E marchas · R reiniciar · T volver a la carretera (+10 s) · C cámara · Esc pausa.`}
         </p>
       </div>
     </Screen>

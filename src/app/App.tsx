@@ -4,6 +4,7 @@ import Home from '../pages/Home';
 import Records from '../pages/Records';
 import SettingsPage from '../pages/SettingsPage';
 import Achievements from '../pages/Achievements';
+import Controls from '../pages/Controls';
 import TouchEditor from '../pages/TouchEditor';
 import StageMap from '../pages/StageMap';
 import { lazyPage } from './lazyPage';
@@ -48,6 +49,7 @@ export default function App() {
   else if (ONLINE.includes(page)) view = <OnlinePages page={page} arg={arg} />;
   else if (page === 'logros') view = <Achievements />;
   else if (page === 'botones') view = <TouchEditor />;
+  else if (page === 'mandos') view = <Controls />;
   else if (page === 'ajustes') view = <SettingsPage />;
   else view = <Home />;
   return (

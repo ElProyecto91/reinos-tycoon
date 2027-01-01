@@ -86,14 +86,17 @@ function StageBar() {
 const noteColor = (grade: number, icon: string) =>
   grade === 0 ? (icon.startsWith('horquilla') ? '#ff3b1f' : '#ffffff') : grade <= 2 ? '#ff3b1f' : grade <= 4 ? '#ffb400' : '#4ade80';
 
-/** Notas del copiloto: la que toca, grande; las dos siguientes, en espera. */
+/** Más lejos no es un aviso, es ruido (m). */
+const NOTICE = 400;
+
+/** Notas del copiloto: la que toca, grande; las siguientes, en espera. En pantallas pequeñas, una menos: la tercera chocaba con el reloj. */
 function Notes({ notes }: { notes: ReturnType<typeof useHud.getState>['notes'] }) {
   return (
     <div className="flex items-start gap-1.5" data-testid="copiloto">
-      {notes.map(({ note, distance }, i) => {
+      {notes.filter((n) => n.distance <= NOTICE).map(({ note, distance }, i) => {
         const color = noteColor(note.grade, note.icon);
         return (
-          <div key={note.s} className={i ? 'opacity-80' : ''}>
+          <div key={note.s} className={`${i ? 'opacity-80' : ''} ${i === 2 ? 'max-[720px]:hidden' : ''}`}>
             <div className="relative bg-black/60" style={{ borderBottom: `4px solid ${color}` }}>
               <NoteIcon note={note} size={i ? 46 : 68} />
               {note.grade > 0 && <span className="race-title absolute right-1 bottom-0.5 text-2xl not-italic" style={{ color }}>{note.grade}</span>}

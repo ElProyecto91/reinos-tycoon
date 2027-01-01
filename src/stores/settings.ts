@@ -3,6 +3,7 @@ import { CARS } from '../data/cars';
 import type { CameraMode } from '../game/cameras/chaseCamera';
 import type { QualityName } from '../game/engine/quality';
 import type { Condition, Tyre } from '../game/physics/surfaces';
+import { NO_BINDS, type Binds } from '../game/controls/binds';
 import type { TouchAxis, TouchButton } from '../game/controls/input';
 import type { Hour } from '../game/world/hours';
 import type { CarLook } from '../game/vehicles/carModel';
@@ -61,6 +62,8 @@ export interface Settings {
   touchScale: number;
   /** Cuánto se ha movido cada botón desde su sitio, en fracción de pantalla; aparte en horizontal y en vertical. */
   touchLayout: Record<'h' | 'v', TouchLayout>;
+  /** Teclas, botones y ejes cambiados por quien juega. */
+  binds: Binds;
   fpsCap: 0 | 30 | 60;
 }
 
@@ -119,6 +122,7 @@ const DEFAULTS: Settings = {
   touchSwap: false,
   touchScale: 1,
   touchLayout: { h: {}, v: {} },
+  binds: NO_BINDS,
   fpsCap: 0,
 };
 

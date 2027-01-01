@@ -366,6 +366,14 @@ const TEXTS: Record<string, string> = {
   'Corrido con otra versión del juego: no se puede comprobar': 'Driven on another version of the game: cannot be checked', 'Sin grabación de los mandos: no se puede comprobar': 'No controls recording: cannot be checked',
   'Tu dispositivo vuelve a correr los cinco mejores y los dudosos con los mandos que grabó cada piloto. Es un aviso: decide quien administra la liga.': 'Your device re-runs the top five and the doubtful ones with the controls each driver recorded. It is a warning: the league admin decides.',
 
+  // Mandos
+  Mandos: 'Controls', 'Teclas, mando y volante': 'Keys, gamepad and wheel', Teclado: 'Keyboard', Mando: 'Gamepad', 'Botón {0}': 'Button {0}', 'Eje {0} {1}': 'Axis {0} {1}', 'Pulsa una tecla…': 'Press a key…', 'Pulsa o mueve…': 'Press or move…',
+  Pruébalo: 'Try it', Gas: 'Throttle', 'Conectado: {0}': 'Connected: {0}', 'Ningún mando a la vista. Conéctalo y pulsa cualquier botón.': 'No gamepad found. Connect it and press any button.', 'Volver a los de fábrica': 'Restore defaults',
+  'Toca una casilla y pulsa lo que quieras usar. Con un volante, gíralo del todo a un lado y pisa cada pedal hasta el fondo. Esc cancela, y en carrera siempre es pausa.': 'Tap a box and press what you want to use. With a wheel, turn it fully to one side and press each pedal to the floor. Esc cancels, and during a race it always pauses.',
+  'Has cambiado las teclas: las tienes en Ajustes, en «Teclas, mando y volante».': 'You have changed the keys: find them in Settings, under "Keys, gamepad and wheel".',
+  Acelerar: 'Accelerate', Frenar: 'Brake', 'Girar a la izquierda': 'Steer left', 'Girar a la derecha': 'Steer right', 'Cambiar de cámara': 'Change camera', Reiniciar: 'Restart',
+  Espacio: 'Space', Intro: 'Enter', 'Mayús izq.': 'Left Shift', 'Mayús der.': 'Right Shift', 'Ctrl izq.': 'Left Ctrl', 'Ctrl der.': 'Right Ctrl', 'Alt izq.': 'Left Alt', 'Alt der.': 'Right Alt',
+
   // Copiloto
   cierra: 'tightens', abre: 'opens', 'no cortar': "don't cut", peligro: 'caution', Rasante: 'Crest', Salida: 'Start',
 };

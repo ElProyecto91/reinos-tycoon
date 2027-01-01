@@ -1,5 +1,6 @@
 import { currentLanguage } from '../../i18n';
 import type { CopilotClips } from '../copiloto/voice';
+import type { Wear } from '../vehicles/damage';
 
 /** Sonido del juego: grabaciones reales (motor, derrape, grava, cambio y copiloto) mezcladas con Web Audio. */
 export interface AudioState {
@@ -14,7 +15,20 @@ export interface AudioState {
   /** Ruedas fuera del asfalto (0-1). */
   gravel: number;
   wet: boolean;
+  /** Pedal de freno (0-1). */
+  brake: number;
+  /** A qué velocidad trabaja la rueda que más se mueve (m/s). */
+  travel: number;
+  /** Desgaste de cada pieza (0-1), para que una avería se oiga. */
+  wear: Wear;
+  /** Temperatura del motor por encima de la normal (0-1). */
+  heat: number;
 }
+
+/** Perímetro de la rueda (m): una goma tocada golpea una vez por vuelta. */
+const TURN = 2;
+/** Cuánto se oye una avería: nada hasta un 15 % de desgaste y todo al final. */
+export const audible = (wear: number) => Math.max(0, (wear - 0.15) / 0.85) ** 1.2;
 
 interface Point {
   x: number;
@@ -99,6 +113,14 @@ export class AudioEngine {
   private wind!: { gain: GainNode; band: BiquadFilterNode };
   private road!: { gain: GainNode; band: BiquadFilterNode };
   private rain!: GainNode;
+  private brakes!: { gain: GainNode; band: BiquadFilterNode };
+  private steam!: GainNode;
+  private gears!: { gain: GainNode; tone: OscillatorNode };
+  private missUntil = 0;
+  private nextMiss = 0;
+  private nextKnock = 0;
+  private nextRattle = 0;
+  private rolled = 0;
   private crowd: Layer | null = null;
   private crowdBus!: GainNode;
   private shouting: number[] = [];
@@ -180,6 +202,16 @@ export class AudioEngine {
     this.wind = hiss('lowpass', 600, 0.3);
     this.road = hiss('lowpass', 240, 0.7);
     this.rain = hiss('highpass', 3500, 0.2).gain;
+    this.brakes = hiss('bandpass', 1400, 1.2);
+    this.steam = hiss('bandpass', 6200, 0.6).gain;
+    // Silbido de los piñones: sube con la velocidad y crece con la caja tocada.
+    const tone = ctx.createOscillator();
+    tone.type = 'triangle';
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    tone.connect(gain).connect(this.world);
+    tone.start();
+    this.gears = { gain, tone };
 
     await Promise.all([this.loadVoice(), this.loadSounds(ctx)].map((p) => p.catch((e: unknown) => console.warn('Sonido no disponible', e))));
   }
@@ -288,7 +320,8 @@ export class AudioEngine {
       this.lastGear = s.gear;
     }
     // Al cambiar de marcha el motor se corta un instante.
-    const cut = t < this.cutUntil;
+    const cut = t < this.cutUntil || t < this.missUntil;
+    this.mechanics(s, t, dt);
     this.engineGain.gain.setTargetAtTime(cut ? 0.12 : 0.42 + s.rpm * 0.35 + this.load * 0.3, t, cut ? 0.01 : 0.03);
 
     const roll = Math.min(1, s.speed / 45);
@@ -304,6 +337,62 @@ export class AudioEngine {
     this.road.band.frequency.setTargetAtTime(150 + roll * 330, t, 0.12);
     this.rain.gain.setTargetAtTime(s.wet ? 0.035 + roll * 0.09 : 0, t, 0.2);
     this.crowd?.gain.gain.setTargetAtTime(s.crowd ** 1.5 * 0.5, t, 0.15);
+  }
+
+  /** Frenos, suspensión y averías. Con el coche sano casi no se notan: crecen con el daño de cada pieza. */
+  private mechanics(s: AudioState, t: number, dt: number) {
+    const { wear } = s;
+    const moving = Math.min(1, s.speed / 8);
+
+    // Motor tocado: falla explosiones, más cuanto más gas se le pide.
+    const sick = audible(wear.motor);
+    if (sick > 0 && t > this.nextMiss && s.rpm > 0.2) {
+      this.nextMiss = t + (0.06 + Math.random() * 0.5) / (0.25 + sick * (0.5 + this.load));
+      this.missUntil = t + 0.03 + sick * 0.05;
+      if (Math.random() < 0.35 + sick * 0.4) this.burst(520, 0.5 + sick * 2, 0.06, 'lowpass', 0.02, 140);
+    }
+
+    // Frenos: un roce; gastados, chirrido de metal que se afila al ir parándose.
+    const pads = audible(Math.max(wear.frenos_del, wear.frenos_tra));
+    this.brakes.gain.gain.setTargetAtTime(s.brake * moving * (0.05 + pads * 1.5), t, 0.04);
+    this.brakes.band.frequency.setTargetAtTime(1300 + pads * (2400 - Math.min(1, s.speed / 30) * 900), t, 0.08);
+    this.brakes.band.Q.setTargetAtTime(1.2 + pads * 7, t, 0.08);
+
+    const box = audible(wear.transmision);
+    this.gears.tone.frequency.setTargetAtTime(140 + s.speed * (38 - Math.min(6, Math.max(1, s.gear)) * 3), t, 0.03);
+    this.gears.gain.gain.setTargetAtTime(moving * (0.01 + box * 0.24) * (0.5 + this.load * 0.5), t, 0.05);
+
+    // Radiador roto y motor caliente: silba el vapor.
+    this.steam.gain.setTargetAtTime(Math.min(1, audible(wear.radiador) * 0.35 + s.heat) * 0.09, t, 0.3);
+
+    // Suspensión: golpe sordo al llegar al suelo o a un bache; con las rótulas sueltas, además suena a hierro.
+    const loose = audible(Math.max(wear.suspension_del, wear.suspension_tra));
+    const limit = 1.5 - loose * 0.8;
+    if (s.travel > limit && t > this.nextKnock) {
+      const hard = Math.min(1, (s.travel - limit) / 2.5);
+      this.nextKnock = t + 0.11;
+      this.burst(260, 0.9 + hard * 2, 0.13, 'lowpass', 0, 60);
+      if (loose > 0) this.burst(850 + Math.random() * 500, loose * (2.5 + hard * 2.5), 0.07, 'bandpass', 0.015);
+    }
+
+    // Goma tocada: un golpe por vuelta de rueda.
+    const flat = audible(wear.neumaticos);
+    this.rolled += s.speed * dt;
+    if (this.rolled > TURN) {
+      this.rolled %= TURN;
+      if (flat > 0 && s.speed > 2) {
+        this.burst(170, flat * 4.5, 0.05, 'lowpass', 0, 70);
+        // El altavoz del móvil no da graves: también tiene que oírse el golpe seco.
+        this.burst(620, flat * 3, 0.035, 'bandpass');
+      }
+    }
+
+    // Chapa suelta: tintinea con la marcha y con cada bache.
+    const torn = audible(wear.carroceria);
+    if (torn > 0 && s.speed > 3 && t > this.nextRattle) {
+      this.nextRattle = t + 0.05 + Math.random() * 0.5 / (0.3 + moving + s.travel);
+      this.burst(1800 + Math.random() * 1600, torn * (1.3 + Math.min(1.8, s.travel * 0.9)), 0.045, 'bandpass');
+    }
   }
 
   /** Volumen al que se oye el público (0-1). */

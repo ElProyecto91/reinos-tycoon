@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CARS, getCar } from '../src/data/cars';
 import { SPRINTS } from '../src/data/stages';
+import { keyMap, moved, NO_BINDS, snapshot, withKey, withPad, type Binds, type Target } from '../src/game/controls/binds';
 import { InputManager } from '../src/game/controls/input';
 import { autopilot } from '../src/game/engine/autopilot';
 import { STEP } from '../src/game/engine/session';
@@ -46,6 +47,62 @@ describe('mandos', () => {
     input.slide('throttle', null);
     input.clear();
     expect(input.read(STEP)).toMatchObject({ steer: 0, throttle: 0, brake: 0 });
+  });
+});
+
+describe('teclas, mandos y volantes a medida', () => {
+  const pad = (id: string, axes: number[], pressed: number[] = [], mapping = '') => ({ id, axes, mapping, connected: true, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })) }) as unknown as Gamepad;
+  const connect = (...list: Gamepad[]) => vi.stubGlobal('navigator', { getGamepads: () => list });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('una tecla nueva quita la suya a lo que la usaba, y Esc siempre es pausa', () => {
+    const b = withKey(NO_BINDS, 'handbrake', 'KeyW');
+    const map = keyMap(b);
+    expect([map.get('KeyW'), map.get('ArrowUp'), map.get('Space'), map.get('Escape')]).toEqual(['handbrake', 'throttle', undefined, 'pause']);
+    expect(keyMap(withKey(b, 'camera', 'Escape')).get('Escape')).toBe('pause');
+  });
+
+  it('sin tocar nada, un mando normal conduce como siempre', () => {
+    connect(pad('Xbox', [0.6, 0, 0, 0], [7, 0], 'standard'));
+    const got: string[] = [];
+    const input = new InputManager();
+    input.onAction = (a) => got.push(a);
+    expect(input.read(STEP)).toMatchObject({ throttle: 1, brake: 0, handbrake: true });
+    expect(input.read(STEP).steer).toBeCloseTo(((0.6 - 0.08) / 0.92) ** 1.3, 6);
+    connect(pad('Xbox', [0.05, 0], [9], 'standard'));
+    expect(input.read(STEP).steer).toBe(0);
+    input.read(STEP);
+    expect(got).toEqual(['pause']);
+  });
+
+  it('un volante con los pedales aparte se aprende moviéndolo', () => {
+    const wheel = (x: number) => pad('Volante', [x]);
+    const pedals = (gas: number, brake: number) => pad('Pedales', [gas, brake]);
+    let binds: Binds = NO_BINDS;
+    const learn = (target: Target, ...frames: Gamepad[][]) => {
+      const rest = snapshot(frames[0]);
+      for (const f of frames.slice(1)) {
+        const found = moved(f, rest, target === 'throttle' || target === 'brake');
+        if (found) { binds = withPad(binds, target, found, f[0].id); return; }
+      }
+      throw new Error(`no aprende ${target}`);
+    };
+    learn('left', [wheel(0), pedals(0, 0)], [wheel(-0.3), pedals(0, 0)], [wheel(-0.7), pedals(0, 0)]);
+    // El gas dice 0 hasta que se pisa: entonces aparece su reposo (1) y baja hasta −1.
+    learn('throttle', [wheel(0), pedals(0, 0)], [wheel(0), pedals(0.98, 0)], [wheel(0), pedals(0.2, 0)]);
+    learn('brake', [wheel(0), pedals(1, 1)], [wheel(0), pedals(1, 0.3)]);
+    const read = (x: number, gas: number, brake: number) => { connect(wheel(x), pedals(gas, brake)); return new InputManager(binds).read(STEP); };
+    expect(read(0, 1, 1)).toMatchObject({ steer: 0, throttle: 0, brake: 0 });
+    expect(read(0.5, -1, 1)).toMatchObject({ throttle: 1, brake: 0 });
+    expect(read(0.5, 1, 1).steer).toBeCloseTo(0.49, 2);
+    expect(read(-1, 1, 0)).toMatchObject({ steer: -1, throttle: 0 });
+    expect(read(-1, 1, 0).brake).toBeCloseTo(0.485, 2);
+  });
+
+  it('un botón solo hace una cosa', () => {
+    const b = withPad(NO_BINDS, 'throttle', { pad: 'Xbox', button: 0 }, 'Xbox');
+    connect(pad('Xbox', [0, 0], [0], 'standard'));
+    expect(new InputManager(b).read(STEP)).toMatchObject({ throttle: 1, handbrake: false });
   });
 });
 

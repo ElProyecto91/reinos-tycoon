@@ -80,7 +80,7 @@ export class Game {
   /** Polvo y humo: se dibujan al final, cuando el fondo ya está puesto. */
   private readonly effectScene = new THREE.Scene();
   private readonly chase = new ChaseCamera();
-  private readonly input = new InputManager();
+  private readonly input = new InputManager(useSettings.getState().binds);
   private readonly audio = new AudioEngine();
   private readonly voice = new CopilotVoice(this.audio);
   private crowd!: CrowdVoices;
@@ -120,6 +120,8 @@ export class Game {
   private raf = 0;
   private last = 0;
   private accumulator = 0;
+  /** Recorrido de cada muelle en el fotograma anterior. */
+  private springs: number[] = [];
   private hudTimer = 0;
   private replayTime = 0;
   private message: { text: string; until: number } | null = null;
@@ -777,7 +779,10 @@ export class Game {
         this.audio.whoosh(by.size * by.near, Math.sign((by.x - pos.x) * right.x + (by.z - pos.z) * right.z), Math.abs(v.speed));
       }
       const gravel = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
-      this.audio.update({ rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: frozen ? 0 : v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
+      // Cuánto se ha movido la rueda que más ha trabajado desde el fotograma anterior.
+      const travel = frozen ? 0 : Math.max(...v.wheels.map((w, i) => (w.contact ? Math.abs(w.compression - (this.springs[i] ?? w.compression)) : 0))) / Math.max(0.008, dt);
+      this.springs = v.wheels.map((w) => w.compression);
+      this.audio.update({ brake: frozen ? 0 : input.brake, travel, wear: v.damage.wear, heat: v.damage.heat, rpm: v.rpm, throttle: input.throttle, speed: Math.abs(v.speed), skid: frozen ? 0 : v.skid, gear: v.gear, crowd, gravel, wet: this.settings.condition === 'mojado' });
     }
 
     this.hudTimer += dt;

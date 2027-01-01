@@ -47,6 +47,7 @@ export default function SettingsPage() {
           <Choice label={tr`Lado del volante`} value={s.touchSwap ? 1 : 0} options={[[0, tr`Izquierda`], [1, tr`Derecha`]]} onChange={(v) => s.set({ touchSwap: v === 1 })} />
           <Choice label={tr`Tamaño de botones`} value={s.touchScale} options={[[0.85, tr`Pequeño`], [1, tr`Normal`], [1.2, tr`Grande`]]} onChange={(touchScale) => s.set({ touchScale })} />
           <Button tone="ghost" className="mb-4 !px-5 !py-2" onClick={() => go('botones')}>{tr`Colocar los botones`}</Button>
+          <Button tone="ghost" className="mb-4 ml-2 !px-5 !py-2" onClick={() => go('mandos')}>{tr`Teclas, mando y volante`}</Button>
           {canInstall() && <Button onClick={() => void install()}>{tr`Instalar aplicación`}</Button>}
         </Panel>
       </div>
