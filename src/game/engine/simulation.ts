@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { CarSpec } from '../../data/cars';
-import { surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
+import { ROUGH, surfaceProps, type Condition, type Surface, type Tyre } from '../physics/surfaces';
 import { Recorder, REPLAY_EVERY } from '../replay/recorder';
 import { archHalf, SHOULDER } from '../stages/track';
 import { Damage, hitPoint, type Hit, type Part, type RetireCause, type RetireRule, type Wear } from '../vehicles/damage';
@@ -32,6 +32,9 @@ export type SimEvent =
   | { type: 'penalty'; reason: 'recuperacion' | 'recorte'; seconds: number }
   | { type: 'impact'; strength: number; hit: Hit; push: number }
   | { type: 'damage'; part: Part };
+
+/** Del borde de la calzada al centro del coche con las cuatro ruedas ya fuera (m). */
+const CUT = 0.8;
 
 /** Simulación completa sin gráficos: la usan el juego y las pruebas. */
 export class Simulation {
@@ -73,8 +76,8 @@ export class Simulation {
     this.session.telemetry.resets = resets;
     this.vehicle = new Vehicle(
       this.world,
-      car,
-      { surfaceAt: (x, z) => this.surfaceAt(x, z), props: (s) => surfaceProps(s, condition, tyre) },
+      condition === 'mojado' ? { ...car, grip: car.grip * car.wet } : car,
+      { surfaceAt: (x, z) => this.surfaceAt(x, z), props: (s) => surfaceProps(s, condition, tyre), rough: (s) => ROUGH[s] },
       this.config.automatic,
       this.config.assist,
       new Damage(this.config.damage, this.config.wear),
@@ -195,8 +198,8 @@ export class Simulation {
     }
     if (this.tick % REPLAY_EVERY === 0) this.recorder.push(pos, this.vehicle.body.rotation());
 
-    // Recorte en curvas marcadas como "no cortar".
-    if (sample.noCut && Math.abs(q.offset) > half + 1.7) {
+    // Recorte: las cuatro ruedas fuera de la calzada por el interior de una curva.
+    if (Math.abs(q.offset) > half + CUT && Math.abs(q.offset) < half + 12) {
       const index = track.corners.findIndex((c) => q.s >= c.s0 && q.s <= c.s1);
       if (index >= 0 && index !== this.cutSpan && Math.sign(q.offset) === Math.sign(track.corners[index].angle)) {
         this.cutSpan = index;
@@ -212,11 +215,11 @@ export class Simulation {
     }
 
     // Se puede volver conduciendo: solo se rescata al que ha volcado, ha caído lejos, se aleja del tramo
-    // o lleva cinco segundos empotrado fuera de la calzada aunque acelere.
+    // o lleva cinco segundos empotrado, aunque sea contra una barrera de la propia calzada, sin dejar de acelerar.
     const lost = q.dist > half + 28 || pos.y < sample.y - 12;
     this.farTime = q.dist > half + 16 ? this.farTime + STEP : 0;
     this.troubleTime = upY < 0.35 ? this.troubleTime + STEP : 0;
-    const wedged = Math.abs(q.offset) > half && Math.abs(this.vehicle.speed) < 0.6 && Math.max(input.throttle, input.brake) > 0.3;
+    const wedged = Math.abs(this.vehicle.speed) < 0.6 && !input.handbrake && Math.max(input.throttle, input.brake) > 0.3;
     this.wedgedTime = wedged ? this.wedgedTime + STEP : 0;
     if (lost || this.troubleTime > 2.2 || this.farTime > 6 || this.wedgedTime > 5) this.recover();
   }

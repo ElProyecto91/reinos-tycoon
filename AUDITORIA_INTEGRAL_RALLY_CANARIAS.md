@@ -596,6 +596,27 @@ Cada migración y cada publicación necesitarán autorización expresa.
 
 Orden de publicación: primero la web y después la migración. Al revés, los tiempos de quien siga con la versión anterior quedarían en revisión.
 
+### Estado de la fase 2
+
+Medido con el motor real, sin ayudas. «Con botones» es un conductor simulado que solo sabe pulsar o soltar, decide diez veces por segundo y tarda una décima.
+
+| Tarea | Antes | Ahora |
+|---|---|---|
+| C2 · Tracción trasera con botones | Casi nunca acababan | A ritmo prudente acaban las 256 carreras de 256, los 16 coches. Al límite, 120 de 128 en menos de 100 s |
+| A1 · Equilibrio entre coches | 2,7 s en seco y 6,5 s en mojado | 0,2–0,3 s en seco y 0,25 s en mojado, comprobado en tramos distintos de los usados para ajustar |
+| M1 · Baches | Carretera lisa | El firme mueve ruedas y carrocería; más en arcén y tierra. Sigue siendo suave: unas centésimas de g a 72 km/h |
+| M2 · Recortes | Hasta 1,2 s gratis | Cuatro ruedas fuera por el interior son 5 s en cualquier curva. De 141 cortes sancionados, ninguno gana tiempo. Quedan 11 de 441 casos con ganancias de 0,26 a 0,69 s sin sanción, por salirse fuera de la zona marcada como curva |
+| M3 · Derrape en delantera y total | 1–2° al frenar girando | 6–8° en delantera y 14° en total, recuperables |
+| M4 · Caída de 2 m | 22–38 g | 8–9 g |
+| M11 · Vibración, pantalla encendida y sensibilidad | No había | Hecho, con opción en Ajustes. El iPhone no permite vibrar desde la web |
+
+- **Ayudas:** siguen a cero en ligas. Lo que cambia es el coche: goma trasera más ancha en los de propulsión, pérdida de agarre más gradual y un cambio automático que ya no baila entre primera y segunda.
+- **Gas con botón o tecla:** sube a fondo en medio segundo en lugar de golpe.
+- **Mandos deslizantes:** volante y pedales con recorrido, opcionales. Los botones siguen siendo lo predeterminado.
+- **Récords:** los tiempos medios de los coches de delantera y total cambian alrededor de un 1 % (hasta un 2,7 % en mojado), así que los guardados siguen sirviendo de referencia. Los de propulsión mejoran entre un 1 y un 22 %.
+- **Antes de publicar:** comprobar que no hay ninguna liga abierta. Cambiar la física a mitad de una jornada sería injusto con quien ya corrió.
+- **Falta una persona:** que cinco personas conduzcan con el móvil y digan si se siente bien.
+
 ---
 
 ## 18. Estimación de dificultad

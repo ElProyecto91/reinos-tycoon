@@ -2,6 +2,16 @@ import type { DriveInput } from '../vehicles/vehicleSim';
 
 export type Action = 'pause' | 'restart' | 'recover' | 'camera';
 export type TouchButton = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'shiftUp' | 'shiftDown';
+/** Mandos táctiles con recorrido: volante (-1 a 1) y pedales (0 a 1). */
+export type TouchAxis = 'wheel' | 'throttle' | 'brake';
+
+/**
+ * Un botón solo sabe estar pulsado o suelto. El gas entra de golpe hasta un tercio y sube a fondo en
+ * medio segundo, como un pie: con todo de golpe, un propulsión sin ayudas se cruza en cada curva.
+ */
+const BITE = 0.35;
+const RISE = 1.2;
+const FALL = 8;
 
 const KEYS: Record<string, TouchButton> = {
   KeyW: 'throttle', ArrowUp: 'throttle',
@@ -17,6 +27,8 @@ const ACTIONS: Record<string, Action> = { Escape: 'pause', KeyP: 'pause', KeyR: 
 export class InputManager {
   private readonly keys = new Set<string>();
   private readonly touch = new Map<TouchButton, number>();
+  private readonly axes = new Map<TouchAxis, number>();
+  private pedal = 0;
   private prevPad: boolean[] = [];
   onAction: (a: Action) => void = () => {};
 
@@ -49,6 +61,14 @@ export class InputManager {
   clear() {
     this.keys.clear();
     this.touch.clear();
+    this.axes.clear();
+    this.pedal = 0;
+  }
+
+  /** Dedo sobre un mando con recorrido; `null` al levantarlo. */
+  slide(a: TouchAxis, value: number | null) {
+    if (value === null) this.axes.delete(a);
+    else this.axes.set(a, value);
   }
 
   /** Cada botón táctil lleva la cuenta de dedos que lo pulsan. */
@@ -62,11 +82,13 @@ export class InputManager {
     return false;
   }
 
-  read(): DriveInput {
+  /** `dt`: segundos desde la lectura anterior. */
+  read(dt: number): DriveInput {
+    this.pedal = this.held('throttle') ? Math.min(1, Math.max(BITE, this.pedal) + RISE * dt) : Math.max(0, this.pedal - FALL * dt);
     const input: DriveInput = {
-      throttle: this.held('throttle') ? 1 : 0,
-      brake: this.held('brake') ? 1 : 0,
-      steer: (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0),
+      throttle: Math.max(this.pedal, this.axes.get('throttle') ?? 0),
+      brake: Math.max(this.held('brake') ? 1 : 0, this.axes.get('brake') ?? 0),
+      steer: (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) || (this.axes.get('wheel') ?? 0),
       handbrake: this.held('handbrake'),
       shiftUp: this.held('shiftUp'),
       shiftDown: this.held('shiftDown'),

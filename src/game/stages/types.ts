@@ -78,5 +78,4 @@ export interface TrackSample {
   left: SideType;
   right: SideType;
   zone: Zone;
-  noCut: boolean;
 }

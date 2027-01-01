@@ -30,7 +30,7 @@ export default function TouchEditor() {
         </div>
         </div>
       </div>
-      <TouchControls edit press={() => {}} swap={s.touchSwap} scale={s.touchScale} manual={!s.automatic} />
+      <TouchControls edit press={() => {}} slide={() => {}} mode={s.touchMode} sens={s.touchSens} swap={s.touchSwap} scale={s.touchScale} manual={!s.automatic} />
     </div>
   );
 }

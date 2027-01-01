@@ -99,7 +99,7 @@ export class Track {
       this.samples.push({
         i, s: s[i], x, y, z, h: head[i], k: curv[i], width,
         grade: ((b[2] - a[2]) / Math.max(1, run)) * 100,
-        left: sideType(i, 0), right: sideType(i, 1), zone, noCut: false,
+        left: sideType(i, 0), right: sideType(i, 1), zone,
       });
     }
     this.length = s[n - 1];
@@ -155,7 +155,6 @@ export class Track {
           s0: l[i].s, s1: l[end].s, angle: degrees, radius,
           shape: long && second > first * 1.6 ? 'cierra' : long && first > second * 1.7 ? 'abre' : null,
         });
-        if (radius < 45) for (let j = i; j <= end; j++) l[j].noCut = true;
       }
       i = end + 1;
     }

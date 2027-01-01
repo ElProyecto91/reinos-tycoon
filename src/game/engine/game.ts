@@ -1,3 +1,4 @@
+import { keepAwake } from '../../app/awake';
 import * as THREE from 'three';
 import { getCar, type CarSpec } from '../../data/cars';
 import { upgraded } from '../../data/cars/upgrades';
@@ -202,6 +203,7 @@ export class Game {
     this.listen(document, 'visibilitychange', () => {
       if (document.hidden) this.setPaused(true, true);
     });
+    this.cleanups.push(keepAwake());
     this.listen(this.canvas, 'webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
@@ -453,6 +455,12 @@ export class Game {
   }
 
   press: InputManager['press'] = (b, p) => this.input.press(b, p);
+  slide: InputManager['slide'] = (a, v) => this.input.slide(a, v);
+
+  /** Solo en la carrera propia y si el móvil lo permite (iPhone no). */
+  private buzz(ms: number) {
+    if (!this.replay && !this.options.demo && useSettings.getState().vibration) navigator.vibrate?.(ms);
+  }
 
   /** `cut`: no la pide quien juega, la impone el dispositivo. La primera se perdona. */
   setPaused(paused: boolean, cut = false) {
@@ -521,6 +529,7 @@ export class Game {
         this.say(tr`¡YA!`, 1);
       } else if (e.type === 'impact') {
         this.audio.impact(e.strength);
+        this.buzz(20 + 160 * e.strength);
         const { body } = this.sim.vehicle;
         if (Math.abs(this.sim.vehicle.speed) > 5) this.effects.strike(body.translation(), body.rotation(), body.linvel(), e.hit, e.strength);
         this.chase.bump(0.25 + e.strength);
@@ -532,6 +541,7 @@ export class Game {
       } else if (e.type === 'damage') {
         this.say(`${tr(PART_NAMES[e.part])}: ${tr(STAGE_NAMES[wearStage(this.sim.vehicle.damage.wear[e.part])])}`);
       } else if (e.type === 'penalty') {
+        this.buzz(60);
         this.say(e.reason === 'recuperacion' ? tr`Recuperado · +${e.seconds} s` : tr`Recorte · +${e.seconds} s`);
         if (e.reason === 'recuperacion') this.chase.reset();
       } else if (e.type === 'split') {
@@ -600,7 +610,7 @@ export class Game {
     if (this.lost) return;
     const dt = Math.min(real, 0.1);
 
-    let input = this.input.read();
+    let input = this.input.read(dt);
     if (this.replay) input = { ...input, ...this.stepReplay(dt) };
     else if (!this.paused) {
       if (this.sim.session.phase === 'running') this.sim.session.telemetry.wallTime += real;

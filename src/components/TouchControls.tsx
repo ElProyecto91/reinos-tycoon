@@ -1,16 +1,18 @@
-import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type PointerEvent } from 'react';
-import type { TouchButton } from '../game/controls/input';
+import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type DOMAttributes, type PointerEvent } from 'react';
+import type { TouchAxis, TouchButton } from '../game/controls/input';
 import { useSettings } from '../stores/settings';
 import { clamp } from '../utils/math';
 import { tr } from '../i18n';
 
 type Press = (b: TouchButton, pressed: boolean) => void;
+type Slide = (a: TouchAxis, value: number | null) => void;
 
 /** Tamaño de pantalla y escala de los botones; `edit` los convierte en piezas que se arrastran. */
 const Board = createContext({ width: 1, height: 1, scale: 1, edit: false });
 const side = (width: number, height: number) => (width > height ? 'h' : 'v');
 
-function Pad({ b, press, label, className, children }: { b: TouchButton; press: Press; label: string; className: string; children: React.ReactNode }) {
+/** Botón que se coloca arrastrando; en carrera hace lo que digan sus `handlers`. */
+function Pad({ b, label, className, children, ...handlers }: { b: TouchButton | TouchAxis; label: string; className: string; children: React.ReactNode } & DOMAttributes<HTMLButtonElement>) {
   const { width, height, scale, edit } = useContext(Board);
   const layout = useSettings((s) => s.touchLayout);
   const key = side(width, height);
@@ -53,6 +55,20 @@ function Pad({ b, press, label, className, children }: { b: TouchButton; press: 
       useSettings.getState().set({ touchLayout: { ...layout, [key]: { ...layout[key], [b]: [x / width, y / height] } } });
     },
   };
+  return (
+    <button
+      ref={ref} type="button" aria-label={label}
+      {...(edit ? drag : handlers)}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`no-select race-title pointer-events-auto flex touch-none items-center justify-center border-2 border-white/35 bg-black/35 text-white backdrop-blur-sm data-[on=1]:border-ambar data-[on=1]:bg-ambar/50 ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Todo o nada. */
+function Key({ press, ...pad }: { b: TouchButton; press: Press; label: string; className: string; children: React.ReactNode }) {
   const set = (on: boolean) => (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     const el = e.currentTarget;
@@ -60,18 +76,47 @@ function Pad({ b, press, label, className, children }: { b: TouchButton; press: 
     if (on === active) return;
     el.dataset.on = on ? '1' : '';
     if (on) el.setPointerCapture?.(e.pointerId);
-    press(b, on);
+    press(pad.b, on);
   };
-  return (
-    <button
-      ref={ref} type="button" aria-label={label}
-      {...(edit ? drag : { onPointerDown: set(true), onPointerUp: set(false), onPointerCancel: set(false), onLostPointerCapture: set(false) })}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`no-select race-title pointer-events-auto flex touch-none items-center justify-center border-2 border-white/35 bg-black/35 text-white backdrop-blur-sm data-[on=1]:border-ambar data-[on=1]:bg-ambar/50 ${className}`}
-    >
-      {children}
-    </button>
-  );
+  return <Pad {...pad} onPointerDown={set(true)} onPointerUp={set(false)} onPointerCancel={set(false)} onLostPointerCapture={set(false)} />;
+}
+
+/**
+ * Con recorrido. El volante se centra donde se apoya el pulgar y ese centro lo sigue cuando se pasa del
+ * tope, para que el contravolante empiece al instante. Los pedales pisan según la altura del dedo.
+ */
+function Slider({ slide, sens = 1, ...pad }: { b: TouchAxis; slide: Slide; sens?: number; label: string; className: string; children: React.ReactNode }) {
+  const finger = useRef<{ id: number; centre: number } | null>(null);
+  const move = (e: PointerEvent<HTMLButtonElement>) => {
+    const f = finger.current;
+    if (f?.id !== e.pointerId) return;
+    const el = e.currentTarget;
+    const box = el.getBoundingClientRect();
+    let value: number;
+    if (pad.b === 'wheel') {
+      const reach = (box.width * 0.32) / sens;
+      f.centre = clamp(f.centre, e.clientX - reach, e.clientX + reach);
+      value = (e.clientX - f.centre) / reach;
+    } else value = clamp(0.25 + (0.9 * (box.bottom - e.clientY)) / box.height, 0.25, 1);
+    el.style.setProperty('--v', String(value));
+    slide(pad.b, value);
+  };
+  const end = (e: PointerEvent<HTMLButtonElement>) => {
+    if (finger.current?.id !== e.pointerId) return;
+    finger.current = null;
+    e.currentTarget.dataset.on = '';
+    e.currentTarget.style.setProperty('--v', '0');
+    slide(pad.b, null);
+  };
+  const start = (e: PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (finger.current) return;
+    finger.current = { id: e.pointerId, centre: e.clientX };
+    e.currentTarget.dataset.on = '1';
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    move(e);
+  };
+  return <Pad {...pad} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />;
 }
 
 const Arrow = ({ flip }: { flip?: boolean }) => (
@@ -96,29 +141,49 @@ const onResize = (fn: () => void) => {
   return () => window.removeEventListener('resize', fn);
 };
 
-export function TouchControls({ press, swap, scale: wanted, manual, edit = false }: { press: Press; swap: boolean; scale: number; manual: boolean; edit?: boolean }) {
+/** El pedal se llena hasta donde se pisa. */
+const LEVEL = 'bg-linear-to-t from-ambar/60 to-ambar/60 bg-no-repeat bg-bottom bg-[length:100%_calc(var(--v,0)*100%)] data-[on=1]:bg-black/35';
+
+export function TouchControls({ press, slide, mode, sens, swap, scale: wanted, manual, edit = false }: { press: Press; slide: Slide; mode: 'botones' | 'deslizar'; sens: number; swap: boolean; scale: number; manual: boolean; edit?: boolean }) {
   const width = useSyncExternalStore(onResize, () => window.innerWidth);
   const height = useSyncExternalStore(onResize, () => window.innerHeight);
   // Los dos grupos caben siempre, también con el móvil en vertical: 452 px a tamaño normal, 516 con cambio manual.
   const scale = Math.min(wanted, (width - 40) / (manual ? 516 : 452));
   const s = (v: number) => ({ zoom: v });
-  const steering = (
+  const sliding = mode === 'deslizar';
+  const steering = sliding ? (
+    <div style={s(scale)}>
+      <Slider b="wheel" slide={slide} sens={sens} label={tr`Volante`} className="relative h-24 w-51 rounded-2xl">
+        <span className="absolute inset-x-4 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/25" aria-hidden="true" />
+        <span className="h-14 w-14 translate-x-[calc(var(--v,0)*4.2rem)] rounded-full border-4 border-white/80 bg-black/40" aria-hidden="true" />
+      </Slider>
+    </div>
+  ) : (
     <div className="flex items-end gap-3" style={s(scale)}>
-      <Pad b="left" press={press} label={tr`Izquierda`} className="h-24 w-24 rounded-2xl"><Arrow /></Pad>
-      <Pad b="right" press={press} label={tr`Derecha`} className="h-24 w-24 rounded-2xl"><Arrow flip /></Pad>
+      <Key b="left" press={press} label={tr`Izquierda`} className="h-24 w-24 rounded-2xl"><Arrow /></Key>
+      <Key b="right" press={press} label={tr`Derecha`} className="h-24 w-24 rounded-2xl"><Arrow flip /></Key>
     </div>
   );
   const pedals = (
     <div className="flex items-end gap-2.5" style={s(scale)}>
       {manual && (
         <div className="flex flex-col gap-2">
-          <Pad b="shiftUp" press={press} label={tr`Subir marcha`} className="h-13 w-13 rounded-full text-2xl">+</Pad>
-          <Pad b="shiftDown" press={press} label={tr`Bajar marcha`} className="h-13 w-13 rounded-full text-2xl">−</Pad>
+          <Key b="shiftUp" press={press} label={tr`Subir marcha`} className="h-13 w-13 rounded-full text-2xl">+</Key>
+          <Key b="shiftDown" press={press} label={tr`Bajar marcha`} className="h-13 w-13 rounded-full text-2xl">−</Key>
         </div>
       )}
-      <Pad b="handbrake" press={press} label={tr`Freno de mano`} className="h-20 w-18 rounded-2xl"><Lever /></Pad>
-      <Pad b="brake" press={press} label={tr`Freno`} className="h-22 w-24 rounded-2xl"><Pedal /></Pad>
-      <Pad b="throttle" press={press} label={tr`Acelerador`} className="h-32 w-20 rounded-2xl"><Pedal long /></Pad>
+      <Key b="handbrake" press={press} label={tr`Freno de mano`} className="h-20 w-18 rounded-2xl"><Lever /></Key>
+      {sliding ? (
+        <>
+          <Slider b="brake" slide={slide} label={tr`Freno`} className={`h-32 w-24 rounded-2xl ${LEVEL}`}><Pedal /></Slider>
+          <Slider b="throttle" slide={slide} label={tr`Acelerador`} className={`h-36 w-20 rounded-2xl ${LEVEL}`}><Pedal long /></Slider>
+        </>
+      ) : (
+        <>
+          <Key b="brake" press={press} label={tr`Freno`} className="h-22 w-24 rounded-2xl"><Pedal /></Key>
+          <Key b="throttle" press={press} label={tr`Acelerador`} className="h-32 w-20 rounded-2xl"><Pedal long /></Key>
+        </>
+      )}
     </div>
   );
   return (

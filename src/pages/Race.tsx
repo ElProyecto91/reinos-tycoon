@@ -308,7 +308,7 @@ export default function Race({ stageId, demo, skip, measure, official: wantsOffi
       )}
 
       {touch && !hud.boarding && !hud.result && !hud.replay && !hud.paused && hud.phase !== 'loading' && hud.phase !== 'finished' && (
-        <TouchControls press={(b, p) => game.current?.press(b, p)} swap={settings.touchSwap} scale={settings.touchScale} manual={!settings.automatic} />
+        <TouchControls press={(b, p) => game.current?.press(b, p)} slide={(a, v) => game.current?.slide(a, v)} mode={settings.touchMode} sens={settings.touchSens} swap={settings.touchSwap} scale={settings.touchScale} manual={!settings.automatic} />
       )}
 
       {hud.paused && (

@@ -1,4 +1,4 @@
-import type { CarSpec } from '.';
+import { REAR_GRIP, type CarSpec } from '.';
 import { Damage, type Wear } from '../../game/vehicles/damage';
 import { clamp } from '../../utils/math';
 
@@ -24,7 +24,7 @@ export function carFigures(c: CarSpec, wear: Wear): Record<Figure, number> {
   const d = new Damage(1, wear);
   const power = c.power * d.power;
   const front = c.weightFront;
-  const mu = MU * c.grip * (front * d.grip(true) + (1 - front) * d.grip(false));
+  const mu = MU * c.grip * (front * d.grip(true) + (1 - front) * REAR_GRIP[c.drive] * d.grip(false));
   const top = c.gears[c.gears.length - 1];
   const driven = c.drive === 'awd' ? 1 : c.drive === 'fwd' ? front - 0.08 : 1 - front + 0.08;
   let v = 0;

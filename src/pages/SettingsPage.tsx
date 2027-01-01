@@ -24,6 +24,7 @@ export default function SettingsPage() {
           </div>
           <Choice label={tr`Cámara`} value={s.camera} options={CAMERA_MODES.map((m) => [m, tr(CAMERA_NAMES[m])])} onChange={(camera) => s.set({ camera })} />
           <Toggle label={tr`Vibración y efectos de velocidad (quítalo si te mareas)`} value={s.cameraShake} onChange={(cameraShake) => s.set({ cameraShake })} />
+          {'vibrate' in navigator && <Toggle label={tr`El móvil vibra en los golpes y las penalizaciones`} value={s.vibration} onChange={(vibration) => s.set({ vibration })} />}
           <Toggle label={tr`Ver a la tripulación subir al coche en la primera salida`} value={s.boarding} onChange={(boarding) => s.set({ boarding })} />
           <Toggle label={tr`Coche fantasma (tu mejor tiempo)`} value={s.ghost} onChange={(ghost) => s.set({ ghost })} />
         </Panel>
@@ -36,6 +37,13 @@ export default function SettingsPage() {
           <Toggle label={tr`Voz del copiloto`} value={s.voice} onChange={(voice) => s.set({ voice })} />
           <Toggle label={tr`El público grita y te llama por tu nombre`} value={s.crowd} onChange={(crowd) => s.set({ crowd })} />
           <Choice label={tr`Botones táctiles`} value={s.touch} options={[['auto', tr`Auto`], ['si', tr`Siempre`], ['no', tr`Nunca`]]} onChange={(touch) => s.set({ touch })} />
+          <Choice label={tr`Mandos táctiles`} value={s.touchMode} options={[['botones', tr`Botones`], ['deslizar', tr`Deslizar`]]} onChange={(touchMode) => s.set({ touchMode })} />
+          {s.touchMode === 'deslizar' && (
+            <>
+              <p className="-mt-3 mb-4 text-xs text-white/50">{tr`Apoya el pulgar en la franja y muévelo a los lados para girar. En los pedales, cuanto más arriba, más pisas.`}</p>
+              <Choice label={tr`Sensibilidad del volante`} value={s.touchSens} options={[[0.7, tr`Suave`], [1, tr`Normal`], [1.4, tr`Rápida`]]} onChange={(touchSens) => s.set({ touchSens })} />
+            </>
+          )}
           <Choice label={tr`Lado del volante`} value={s.touchSwap ? 1 : 0} options={[[0, tr`Izquierda`], [1, tr`Derecha`]]} onChange={(v) => s.set({ touchSwap: v === 1 })} />
           <Choice label={tr`Tamaño de botones`} value={s.touchScale} options={[[0.85, tr`Pequeño`], [1, tr`Normal`], [1.2, tr`Grande`]]} onChange={(touchScale) => s.set({ touchScale })} />
           <Button tone="ghost" className="mb-4 !px-5 !py-2" onClick={() => go('botones')}>{tr`Colocar los botones`}</Button>

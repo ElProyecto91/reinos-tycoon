@@ -164,6 +164,25 @@ await (async () => {
     const to = await brake.boundingBox();
     assert(Math.abs(to.x - from.x + 30) < 2 && Math.abs(to.y - from.y + 60) < 2, `${name}: el freno sale donde se dejó (${Math.round(to.x - from.x)}, ${Math.round(to.y - from.y)})`);
     assert(await blankFrames(page) === 0, `${name}: cambiar el tamaño de la pantalla no deja ningún fotograma en negro`);
+    // Mandos deslizantes: volante y gas con recorrido, a la vez.
+    await page.evaluate(() => {
+      const k = 'rc:v1:settings';
+      localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), touchMode: 'deslizar', touchLayout: { h: {}, v: {} } }));
+    });
+    await page.goto(base + '?d=1#carrera/valleseco-artenara');
+    await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 * SLOW });
+    const wheel = page.getByRole('button', { name: 'Volante' });
+    const pedal = page.getByRole('button', { name: 'Acelerador' });
+    const [w, p] = [await wheel.boundingBox(), await pedal.boundingBox()];
+    const fingers = (x, y) => [{ id: 1, x: w.x + w.width / 2 + x, y: w.y + w.height / 2 }, { id: 2, x: p.x + p.width / 2, y: p.y + p.height * y }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(0, 0.9) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(-w.width * 0.16, 0.5) });
+    const level = (b) => b.evaluate((el) => Number(el.style.getPropertyValue('--v')));
+    const [turn, gasLevel] = [await level(wheel), await level(pedal)];
+    await page.screenshot({ path: out + name + '-deslizar.png' });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert(Math.abs(turn + 0.5) < 0.1 && gasLevel > 0.5 && gasLevel < 0.95, `${name}: volante y gas a medio recorrido (${turn.toFixed(2)}, ${gasLevel.toFixed(2)})`);
+    assert((await level(wheel)) === 0 && (await level(pedal)) === 0, `${name}: al levantar los dedos se sueltan`);
     await ctx.close();
   }
   if (part === 'movil') {
@@ -213,7 +232,7 @@ await (async () => {
   const middle = await at();
   assert(middle > stop + 30, `la repetición salta al momento elegido (${middle} s)`);
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(800);
+  await page.waitForFunction((t) => Number(document.querySelector('input[type=range]').value) > t, middle, { timeout: 10000 * SLOW }).catch(() => {});
   assert((await at()) > middle, 'las flechas mueven la barra de la repetición');
   for (const camera of ['Lateral', 'Helicóptero', 'Coche', 'Televisión']) {
     await page.getByRole('button', { name: camera }).click();

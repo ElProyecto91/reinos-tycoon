@@ -3,7 +3,7 @@ import { CARS } from '../data/cars';
 import type { CameraMode } from '../game/cameras/chaseCamera';
 import type { QualityName } from '../game/engine/quality';
 import type { Condition, Tyre } from '../game/physics/surfaces';
-import type { TouchButton } from '../game/controls/input';
+import type { TouchAxis, TouchButton } from '../game/controls/input';
 import type { Hour } from '../game/world/hours';
 import type { CarLook } from '../game/vehicles/carModel';
 import type { Language } from '../i18n';
@@ -16,7 +16,7 @@ export const ASSIST: Record<AssistLevel, number> = { altas: 1, medias: 0.6, ning
 /** En ligas y campeonatos se corre sin ayudas, igual para todos; por libre decide cada piloto. */
 export const assistFor = (level: AssistLevel, official = false) => (official ? 0 : ASSIST[level]);
 
-export type TouchLayout = Partial<Record<TouchButton, [number, number]>>;
+export type TouchLayout = Partial<Record<TouchButton | TouchAxis, [number, number]>>;
 
 export interface Settings {
   language: Language;
@@ -40,6 +40,8 @@ export interface Settings {
   quality: QualityName | 'auto';
   camera: CameraMode;
   cameraShake: boolean;
+  /** El móvil vibra en los golpes y las penalizaciones. */
+  vibration: boolean;
   /** Antes de la primera salida de cada sesión se ve a la tripulación subir al coche. */
   boarding: boolean;
   volume: number;
@@ -51,6 +53,10 @@ export interface Settings {
   crowd: boolean;
   ghost: boolean;
   touch: 'auto' | 'si' | 'no';
+  /** Botones de todo o nada, o volante y pedales con recorrido. */
+  touchMode: 'botones' | 'deslizar';
+  /** Cuánto gira el volante deslizante con el mismo gesto. */
+  touchSens: number;
   touchSwap: boolean;
   touchScale: number;
   /** Cuánto se ha movido cada botón desde su sitio, en fracción de pantalla; aparte en horizontal y en vertical. */
@@ -99,6 +105,7 @@ const DEFAULTS: Settings = {
   quality: 'auto',
   camera: 'media',
   cameraShake: true,
+  vibration: true,
   boarding: true,
   volume: 0.7,
   voiceVolume: 1,
@@ -107,6 +114,8 @@ const DEFAULTS: Settings = {
   crowd: true,
   ghost: true,
   touch: 'auto',
+  touchMode: 'botones',
+  touchSens: 1,
   touchSwap: false,
   touchScale: 1,
   touchLayout: { h: {}, v: {} },
