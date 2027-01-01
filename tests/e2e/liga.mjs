@@ -598,7 +598,7 @@ try {
     await a.waitForTimeout(800);
     await a.screenshot({ path: `${out}liga-hoy.png`, fullPage: true });
 
-    await tab(a, 'Taller');
+    await tab(a, 'Taller de Maxi');
     await a.getByRole('heading', { name: 'Qué reparar' }).waitFor();
     await button(a, 'Reparar · 60 min').waitFor();
     await a.waitForTimeout(3500);
@@ -668,7 +668,7 @@ try {
     db.advance('61 minutes');
     const again = await person(1);
     await reopen(again, league);
-    await tab(again, 'Taller');
+    await tab(again, 'Taller de Maxi');
     await again.getByText('Este coche está como nuevo.').waitFor();
     ok(true, 'la reparación terminó con el juego cerrado');
     await tab(again, 'Calendario');

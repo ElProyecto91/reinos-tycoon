@@ -200,7 +200,7 @@ export function CarStage({ spec, look, wear, working = null, pending, minutes, p
         {failed ? <p className="grid h-64 place-items-center p-6 text-center text-white/60">{tr`Este navegador no puede dibujar el taller en 3D. Todo lo demás funciona igual.`}</p> : (
           <canvas ref={canvas} tabIndex={0} data-testid="coche-liga" data-vista={view} className={`block h-[clamp(17rem,48svh,26rem)] w-full cursor-grab touch-pan-y outline-offset-[-3px] transition-opacity duration-500 active:cursor-grabbing lg:h-[clamp(24rem,64svh,42rem)] ${ready && !veil ? 'opacity-100' : 'opacity-0'}`} style={veil ? { transitionDuration: '180ms' } : undefined} aria-label={tr`Vista 3D de ${spec.name}. Arrastra para girarlo.`} />
         )}
-        {!ready && !failed && <p className="race-label pointer-events-none absolute inset-0 grid place-items-center text-sm text-white/50">{tr`Abriendo el taller…`}</p>}
+        {!ready && !failed && <p className="race-label pointer-events-none absolute inset-0 grid place-items-center text-sm text-white/50">{tr`Abriendo el Taller de Maxi…`}</p>}
         {onPart && !failed && PARTS.map((p) => (wearStage(wear[p]) > 0 || p === part || working?.includes(p)) && (
           <button key={p} ref={(b) => { dots.current[p] = b; }} type="button" onClick={() => pick(p)} title={tr(PART_NAMES[p])} aria-pressed={p === part} aria-label={tr`${tr(PART_NAMES[p])}: ${percent(wear[p])} % de daño`}
             className="group absolute top-0 left-0 grid h-11 w-11 place-items-center opacity-0" style={{ color: wearColor(wear[p]) }}>

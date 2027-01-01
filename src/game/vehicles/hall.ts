@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Quality } from '../engine/quality';
 import type { Box } from './orbit';
+import { floorSign, wallSign } from './workshopSigns';
 
 /** Nave de asistencia hecha con tools/blender/taller.py: la luz ya viene calculada en sus láminas. */
 interface Index {
@@ -187,8 +188,10 @@ export async function loadHall(renderer: THREE.WebGLRenderer, quality: Quality):
   around.wrapS = THREE.RepeatWrapping;
   const group = new THREE.Group();
   const dial = wallClock();
-  group.add(dial.mesh);
-  const trash: { dispose(): void }[] = [around, ...maps.slice(0, 3), dial];
+  const sign = wallSign();
+  const paint = floorSign();
+  group.add(dial.mesh, sign.mesh, paint.mesh);
+  const trash: { dispose(): void }[] = [around, ...maps.slice(0, 3), dial, sign, paint];
   const light = lightFrom(renderer, around);
   trash.push(light);
 

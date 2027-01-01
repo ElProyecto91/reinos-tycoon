@@ -138,8 +138,8 @@ export function Figures({ carId, levels, wear, next = null }: { carId: string; l
 
 const LOG = (e: api.LogEntry) =>
   e.kind === 'dano' ? tr`Jornada ${e.detail.day}: vuelve con daños en ${PARTS.filter((p) => (e.detail.wear?.[p] ?? 0) > 10).map((p) => tr(PART_NAMES[p]).toLowerCase()).join(', ') || tr`nada importante`}`
-    : e.kind === 'taller' ? tr`Entra al taller ${e.detail.minutes} min: ${e.detail.parts!.map((p) => tr(PART_NAMES[p]).toLowerCase()).join(', ')}`
-      : e.kind === 'reparado' ? tr`Sale del taller: ${e.detail.parts!.map((p) => tr(PART_NAMES[p]).toLowerCase()).join(', ')}`
+    : e.kind === 'taller' ? tr`Entra al Taller de Maxi ${e.detail.minutes} min: ${e.detail.parts!.map((p) => tr(PART_NAMES[p]).toLowerCase()).join(', ')}`
+      : e.kind === 'reparado' ? tr`Sale del Taller de Maxi: ${e.detail.parts!.map((p) => tr(PART_NAMES[p]).toLowerCase()).join(', ')}`
         : tr`Mejora: ${tr(getUpgrade(e.detail.item!).name).toLowerCase()}, nivel ${e.detail.level}`;
 
 /** Lo que le ha pasado a un coche, de lo último a lo primero. */
@@ -277,7 +277,7 @@ export function Workshop({ state, carId, reload, now, locked, openGarage }: { st
               ))}</ul>
               <p className="mt-3 text-sm text-white/60">{tr`Puedes cerrar el juego: el reloj es el del servidor.${other && tr` Mientras tanto, corre con el ${getCar(other.car_id).name}.`}`}</p>
             </div>
-          ) : !hurt.length ? <><h2 className="race-title text-2xl">{tr`Taller`}</h2><p className="mt-1 text-white/60">{tr`Este coche está como nuevo.`}</p></> : (
+          ) : !hurt.length ? <><h2 className="race-title text-2xl">{tr`Taller de Maxi`}</h2><p className="mt-1 text-white/60">{tr`Este coche está como nuevo.`}</p></> : (
             <>
               <h2 className="race-title text-2xl">{tr`Qué reparar`}</h2>
               <p className="mb-1 text-sm text-white/60">{tr`Reparar no cuesta créditos, cuesta tiempo. Las piezas se arreglan a la vez: cuenta la que más tarde.`}</p>

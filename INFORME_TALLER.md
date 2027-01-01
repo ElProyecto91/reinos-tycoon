@@ -5,6 +5,7 @@ Rediseño del taller y del garaje de las ligas como nave de asistencia en 3D. La
 ## Qué se ve ahora
 
 - **Nave completa:** chapa, estructura, portón abierto al parque de asistencia con carpas y banderas, suelo pintado con reflejos, focos y fluorescentes, estanterías de ruedas, panel de herramientas, banco, carros, compresor, elevador, rótulos y dos carteles de semitua.com. El reloj de la pared marca la hora real.
+- **Nombre:** se llama «Taller de Maxi» en el menú, en el rótulo del fondo, en la caja de quien dirige y pintado en el suelo del box.
 - **El coche, protagonista:** reflejos de la propia nave en pintura y cristales, sombra de las lámparas y sombra de contacto. Limpio si está sano; barro y abolladuras según los daños.
 - **Mecánicos que trabajan en lo que se repara:** uno inclinado sobre el motor con el capó abierto, otros agachados en la rueda con la pistola neumática, otro lijando o amolando la chapa (con chispas) y otro tumbado bajo el coche en una camilla. El jefe de equipo sigue el trabajo desde su mesa. Sin reparación, el equipo espera junto al banco.
 - **Daños:** el coche se ve limpio, con puntos pequeños solo donde hay daño. Al tocar uno, la cámara se acerca, la pieza brilla por dentro con el color de su gravedad y sale su ficha: nombre, porcentaje, efecto y minutos de reparación.
@@ -19,7 +20,7 @@ Rediseño del taller y del garaje de las ligas como nave de asistencia en 3D. La
 | Nave (Blender) | `tools/blender/taller.py` → `public/taller/nave.*`, `suelo`, `sala`, `utillaje`, `entorno` |
 | Gestos de trabajo | `tools/blender/faenas.py`, `tools/blender/gente.py` → `public/taller/gestos.bin`, `mecanico_*`, `jefe*` |
 | Sonido | `tools/sonido/taller.py` → `public/sonidos/taller.*`; `src/game/audio/workshopSound.ts` |
-| Escena | `src/game/vehicles/`: `workshop.ts`, `hall.ts`, `orbit.ts`, `workshopCrew.ts`, `partsMap.ts`, `engineBay.ts`, `body/cut.ts`, `repair.ts`, `carModel.ts`, `interior.ts`; `src/game/world/workwear.ts`, `crowd.ts` |
+| Escena | `src/game/vehicles/`: `workshop.ts`, `hall.ts`, `orbit.ts`, `workshopCrew.ts`, `partsMap.ts`, `engineBay.ts`, `body/cut.ts`, `repair.ts`, `carModel.ts`, `interior.ts`, `workshopSigns.ts`; `src/game/world/workwear.ts`, `crowd.ts` |
 | Interfaz | `src/pages/online/`: `CarStage.tsx`, `LeagueGarage.tsx`, `LeaguePage.tsx`; `src/components/ui.tsx` |
 | Pruebas y visor | `tests/workshop.test.ts`, `tools/visor/nave/` |
 | Retirado | `src/game/vehicles/workshopSet.ts`, el decorado anterior, sustituido por la nave |
@@ -56,7 +57,7 @@ Medido con tres mecánicos trabajando:
 - 973 pruebas unitarias pasadas, con las nuevas de cámara, puestos de trabajo, ficheros de la nave y sonido.
 - Liga completa en navegador contra una base de datos local: gestión (garaje, taller, reparación, premios), invitación por enlace, revisión y carrera. 51 comprobaciones, sin errores de consola.
 - Resto del juego en navegador: móvil, botones, escritorio, subida y actualización. 43 comprobaciones, todas pasadas. La parte de escritorio agotó primero su límite de tiempo; repetida entera con más margen, pasó.
-- No probado contra el servidor real: este rediseño no está publicado.
+- Publicado. En el servidor real solo se ha comprobado que los ficheros se sirven bien; no se ha jugado una liga allí.
 
 ## Pendiente
 

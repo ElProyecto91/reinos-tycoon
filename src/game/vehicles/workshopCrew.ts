@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { crowdFocus, loadCast, person, type Cast } from '../world/crowd';
 import { cap, TOOLS, type Tool } from '../world/workwear';
 import { wearStage, type Part, type Wear } from './damage';
+import { caseSign } from './workshopSigns';
 
 /** Orden de los gestos en public/taller/gestos.bin (tools/blender/gente.py y faenas.py). */
 const MOVES = { agachado: 0, hablar: 1, mirar: 2, apuntar: 3, rueda: 4, motor: 5, chapa: 6, bajos: 7 } as const;
@@ -87,6 +88,10 @@ function desk() {
   }
   for (const y of [0.14, 0.62, DESK - 0.01]) for (const k of [z - d / 2, z + d / 2]) add(new THREE.BoxGeometry(w + 0.02, 0.022, 0.022), edge, 0, y, k);
   for (const y of [0.14, 0.62, DESK - 0.01]) for (const x of [-w / 2, w / 2]) add(new THREE.BoxGeometry(0.022, 0.022, d), edge, x, y, z);
+  const plate = caseSign();
+  plate.mesh.position.set(0, 0.38, z + d / 2 + 0.004);
+  group.add(plate.mesh);
+  trash.push(plate);
   // Hoja de ruta bajo las manos y portátil al lado, con el trazado del tramo.
   add(new THREE.BoxGeometry(0.42, 0.003, 0.3), paper, -0.02, DESK + 0.002, z - 0.08).rotation.y = 0.12;
   add(new THREE.BoxGeometry(0.34, 0.016, 0.23), grey, 0.3, DESK + 0.008, z + 0.1);

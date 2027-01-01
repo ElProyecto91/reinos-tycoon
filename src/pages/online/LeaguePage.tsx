@@ -30,7 +30,7 @@ import { locale, ordinal, tr, trOptions } from '../../i18n';
 
 const time = (ms: number) => formatTime(ms / 1000);
 const ATTEMPT = { en_curso: 'Sin terminar', valido: 'Válido', revision: 'En revisión', no_valido: 'No válido', no_terminado: 'No terminado', abandono: 'Abandono', anulado: 'Devuelto' } as Record<string, string>;
-const TABS = [['hoy', 'Hoy'], ['general', 'General'], ['garaje', 'Garaje'], ['taller', 'Taller'], ['premios', 'Premios'], ['calendario', 'Calendario']] as const;
+const TABS = [['hoy', 'Hoy'], ['general', 'General'], ['garaje', 'Garaje'], ['taller', 'Taller de Maxi'], ['premios', 'Premios'], ['calendario', 'Calendario']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** Hora del servidor, segundo a segundo: la del dispositivo puede estar mal puesta. */
