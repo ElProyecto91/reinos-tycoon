@@ -33,6 +33,7 @@ import { AIR_LIGHT } from '../world/hours';
 import { environmentMap, fogAt } from '../world/sky';
 import { loadPlants } from '../world/billboard';
 import { crowdFocus } from '../world/crowd';
+import { Drone } from '../world/drone';
 import { plantsIn } from '../world/vegetation';
 import { buildStageScene, dressStage, loadStageAssets, type Scenery, type StageAssets, type StageScene } from '../world/stageScene';
 import { WHEEL_OUT } from '../vehicles/vehicleSim';
@@ -110,6 +111,7 @@ export class Game {
   private film = '';
   private sun!: THREE.DirectionalLight;
   private headlights: Headlights | null = null;
+  private drone!: Drone;
   private rain: Rain | null = null;
   private effects!: Effects;
   private assets!: StageAssets;
@@ -403,6 +405,8 @@ export class Game {
     this.renderer.setup(this.scene, this.chase.camera, this.stage.backdrop, this.effectScene);
 
     this.newCar();
+    this.drone = new Drone(this.data, this.quality.shadows && !atm.night);
+    this.scene.add(this.drone.group);
     if (atm.night) {
       this.headlights = new Headlights(this.quality, 2.15);
       this.headlights.attach(this.car.group);
@@ -754,6 +758,7 @@ export class Game {
     this.reach += Math.min(dt * 0.08, Math.max(-dt * 0.08, reach - this.reach));
     this.stage.update(this.chase.camera, this.clock, this.reach);
     const air = [this.clock, this.chase.camera.position, this.onBoard ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3(), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat)] as const;
+    this.drone.update(frozen ? 0 : dt * (this.replay?.speed ?? 1), this.replay ? this.replay.path.distanceAt(this.replay.time) : this.sim.session.s, v.speed);
     this.rain?.update(...air);
     this.motes?.update(...air);
     this.effects.update(frozen ? 0 : dt * (this.replay?.speed ?? 1), v, pos, quat, !frozen);
@@ -773,6 +778,7 @@ export class Game {
       const crowd = this.crowdNear(pos);
       const { position } = this.chase.camera;
       this.audio.listen(position, this.chase.camera.getWorldDirection(new THREE.Vector3()));
+      this.audio.hover(this.drone.group.position);
       this.crowd.update(this.clock, { phase: this.sim.session.retired ? 'running' : phase, position: pos, velocity: new THREE.Vector3(lv.x, lv.y, lv.z), speed: Math.abs(v.speed), skid: v.skid });
       const by = this.replay ? null : this.passing.update(this.sim.session.s, pos.x, pos.z);
       if (by) {
@@ -903,6 +909,7 @@ export class Game {
     this.audio.dispose();
     this.stage?.dispose();
     this.effects?.dispose();
+    this.drone?.dispose();
     this.rain?.dispose();
     this.motes?.dispose();
     this.headlights?.dispose();

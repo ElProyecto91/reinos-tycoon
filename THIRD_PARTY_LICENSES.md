@@ -65,6 +65,6 @@ Los textos completos están en la carpeta `node_modules/<paquete>/` de cada depe
 
 ## Marcas
 
-Las marcas de las pancartas y vallas (Gofio El Alisio, Neumáticos Malpaís, etc.) son inventadas para el juego.
+Las marcas de las pancartas y vallas (Gofio El Alisio, Neumáticos Malpaís, etc.) son inventadas para el juego. Las de Semitua (`public/carteles/semitua.webp`) las ha aportado el dueño del juego y son el 30 % de los carteles.
 
 Los coches recuerdan a modelos reales con el nombre alterado y sin logotipos. No hay relación con ningún fabricante ni organizador. Alterar el nombre reduce el riesgo legal, no lo elimina: conviene revisarlo antes de una publicación abierta o comercial.

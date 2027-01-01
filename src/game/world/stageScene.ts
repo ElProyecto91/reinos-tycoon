@@ -6,7 +6,7 @@ import { fetchBuffer, stageUrl } from '../stages/files';
 import { SAMPLE_SPACING } from '../stages/track';
 import type { StageMeta } from '../stages/types';
 import { buildCliffs } from './cliffs';
-import { buildAds } from './ads';
+import { buildAds, loadSponsor } from './ads';
 import { buildCrowd, loadPeople, performers, type Cast } from './crowd';
 import { buildGround, buildRoad, groundMaterial } from './ground';
 import type { Sector } from './instancing';
@@ -29,6 +29,7 @@ export interface StageAssets {
   /** Se rellenan al saber qué crece en el tramo. */
   plants: Plants;
   people: Cast;
+  sponsor: HTMLImageElement;
 }
 
 /** Imágenes y relieve lejano: solo hacen falta para dibujar. */
@@ -40,15 +41,16 @@ export async function loadStageAssets(id: string, fondo: StageMeta['fondo'], con
     t.anisotropy = 8;
     return t;
   };
-  const [satellite, islandTexture, isla, lejos, lib, people] = await Promise.all([
+  const [satellite, islandTexture, isla, lejos, lib, people, sponsor] = await Promise.all([
     image(stageUrl(id, 'satelite.jpg')),
     image(stageUrl('islas', `${fondo.isla}.jpg`)),
     fetchBuffer(stageUrl('islas', `${fondo.isla}.bin`)),
     fondo.lejos ? fetchBuffer(stageUrl('islas', `${fondo.lejos}.bin`)) : null,
     loadLibrary(atmosphere(condition, hour, fondo.isla).sky.image, quality.name === 'bajo' ? 4 : 8),
     loadPeople(quality),
+    loadSponsor(),
   ]);
-  return { satellite, islandTexture, isla: new Int16Array(isla), lejos: lejos && new Int16Array(lejos), lib, plants: {}, people };
+  return { satellite, islandTexture, isla: new Int16Array(isla), lejos: lejos && new Int16Array(lejos), lib, plants: {}, people, sponsor };
 }
 
 /** Lo propio de la isla para un tramo ya generado. */
@@ -95,7 +97,7 @@ export function buildStageScene(data: StageData, scenery: Scenery, assets: Stage
   const sectors: Sector[] = [
     ...land.sectors,
     ...buildRoad(data, assets.lib, look, climate, quality, condition, keep),
-    ...[...buildStructures(data, assets.lib, look, flora, quality, atm.night, keep), ...buildAds(data.props, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
+    ...[...buildStructures(data, assets.lib, look, flora, quality, atm.night, keep), ...buildAds(data.props, assets.sponsor, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
   ];
   for (const s of sectors) {
     group.add(s.near);

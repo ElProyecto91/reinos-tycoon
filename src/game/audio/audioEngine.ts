@@ -213,10 +213,34 @@ export class AudioEngine {
     tone.start();
     this.gears = { gain, tone };
 
+    // Zumbido del dron, colocado donde vuela: dos hélices casi a la par y el aire que mueven.
+    this.drone = ctx.createPanner();
+    this.drone.panningModel = 'equalpower';
+    this.drone.refDistance = 7;
+    this.drone.rolloffFactor = 1.5;
+    this.drone.connect(this.world);
+    const hum = this.filter('lowpass', 900, 0.6);
+    const level = ctx.createGain();
+    level.gain.value = 0.045;
+    hum.connect(level).connect(this.drone);
+    for (const f of [109, 113.5]) {
+      const blade = ctx.createOscillator();
+      blade.type = 'sawtooth';
+      blade.frequency.value = f;
+      blade.connect(hum);
+      blade.start();
+    }
+    const air = ctx.createBufferSource();
+    air.buffer = this.noise;
+    air.loop = true;
+    air.connect(this.filter('bandpass', 700, 0.8)).connect(level);
+    air.start();
+
     await Promise.all([this.loadVoice(), this.loadSounds(ctx)].map((p) => p.catch((e: unknown) => console.warn('Sonido no disponible', e))));
   }
 
   private voiceIn!: AudioNode;
+  private drone: PannerNode | null = null;
 
   private filter(type: BiquadFilterType, freq: number, q: number) {
     const f = this.ctx!.createBiquadFilter();
@@ -420,6 +444,15 @@ export class AudioEngine {
     }
   }
 
+  /** Dónde está el dron. */
+  hover(at: Point) {
+    const t = this.ctx?.currentTime;
+    if (t === undefined || !this.drone) return;
+    this.drone.positionX.setTargetAtTime(at.x, t, 0.03);
+    this.drone.positionY.setTargetAtTime(at.y, t, 0.03);
+    this.drone.positionZ.setTargetAtTime(at.z, t, 0.03);
+  }
+
   /** Alguien grita desde un punto del mundo. Devuelve false si ya hay demasiadas voces a la vez. */
   shout(buffer: AudioBuffer, from: number, length: number, at: Point, pitch: number, pitchEnd: number, delay: number): boolean {
     const ctx = this.ctx;
@@ -588,6 +621,7 @@ export class AudioEngine {
     this.pull = [];
     this.coast = [];
     this.crowd = null;
+    this.drone = null;
     this.talking = [];
     this.voiceClips = null;
   }

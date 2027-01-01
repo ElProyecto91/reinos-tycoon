@@ -6,7 +6,7 @@ import { windTime } from './billboard';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import { texture } from './textures';
 
-/** Marcas inventadas para el juego: ninguna pretende ser una empresa real. */
+/** Marcas inventadas para el juego: ninguna pretende ser una empresa real. La única publicidad de verdad es la de SPONSOR. */
 interface Brand {
   name: string;
   line: string;
@@ -29,6 +29,19 @@ const BRANDS: Brand[] = [
 
 const W = 1024;
 const H = 216;
+/** Cada uno de los dos carteles de Semitua, en su proporción original, debajo de las marcas inventadas. */
+const SPONSOR = 384;
+const SHEET = H * 4 + SPONSOR;
+/** Parte de los carteles que son de Semitua. */
+export const SPONSOR_SHARE = 0.3;
+
+export const loadSponsor = () => new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}carteles/semitua.webp`);
+
+/** Qué carteles son de Semitua, repartidos por igual a lo largo del tramo y siempre los mismos. */
+export function sponsored(ads: Prop[]): Set<Prop> {
+  const nth = (i: number) => Math.round(i * SPONSOR_SHARE);
+  return new Set([...ads].sort((a, b) => a.s - b.s).filter((_, i) => nth(i + 1) > nth(i)));
+}
 
 function drawIcon(g: CanvasRenderingContext2D, icon: Brand['icon'], x: number, y: number, r: number, a: string, b: string) {
   g.save();
@@ -117,12 +130,13 @@ function drawIcon(g: CanvasRenderingContext2D, icon: Brand['icon'], x: number, y
   g.restore();
 }
 
-/** Lámina de 2×4 pancartas de lona, con sus arrugas, ollaos y polvo de carretera. */
-function brandSheet() {
+/** Lámina de 2×4 pancartas de lona, con sus arrugas, ollaos y polvo de carretera, y los dos carteles de Semitua. */
+function brandSheet(sponsor: HTMLImageElement) {
   const c = document.createElement('canvas');
   c.width = W * 2;
-  c.height = H * 4;
+  c.height = SHEET;
   const g = c.getContext('2d')!;
+  g.drawImage(sponsor, 0, H * 4, W * 2, SPONSOR);
   BRANDS.forEach((b, i) => {
     const x = (i % 2) * W;
     const y = Math.floor(i / 2) * H;
@@ -209,24 +223,35 @@ export function clothMaterial(map: THREE.Texture) {
   return mat;
 }
 
-/** Módulo de la lámina: 0-7. */
-function brandPlane(w: number, h: number, y: number, brand: number) {
+/** Cartel de `w`×`h` metros centrado a la altura `y`, con el trozo de la lámina que va de `top` a `top + tall` en la columna `column`. */
+function panel(w: number, h: number, y: number, column: number, top: number, tall: number) {
   const g = new THREE.PlaneGeometry(w, h).translate(0, y, 0);
   const uv = g.getAttribute('uv') as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, ((brand % 2) + 0.004 + uv.getX(i) * 0.992) / 2, 1 - (Math.floor(brand / 2) + 0.01 + (1 - uv.getY(i)) * 0.98) / 4);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (column + 0.004 + uv.getX(i) * 0.992) / 2, 1 - (top + (0.01 + (1 - uv.getY(i)) * 0.98) * tall) / SHEET);
   return g;
 }
+const brandPlane = (w: number, h: number, y: number, brand: number) => panel(w, h, y, brand % 2, Math.floor(brand / 2) * H, H);
 
 /** Pancartas junto al público, vallas de carretera y mástiles con la bandera. */
-export function buildAds(props: Prop[], quality: Quality, keep: <T extends { dispose(): void }>(x: T) => T): Sector[] {
+export function buildAds(props: Prop[], sponsor: HTMLImageElement, quality: Quality, keep: <T extends { dispose(): void }>(x: T) => T): Sector[] {
   const list = props.filter((p) => p.kind === 'pancarta' || p.kind === 'valla' || p.kind === 'bandera');
   if (!list.length) return [];
-  const sheet = keep(new THREE.MeshLambertMaterial({ map: keep(texture(brandSheet())) }));
+  const sheet = keep(new THREE.MeshLambertMaterial({ map: keep(texture(brandSheet(sponsor))) }));
   const back = keep(new THREE.MeshLambertMaterial({ color: '#77736b', side: THREE.BackSide }));
   const steel = keep(new THREE.MeshLambertMaterial({ color: '#8b9196' }));
   const cloth = keep(clothMaterial(keep(flagTexture())));
   const strips = BRANDS.map((_, i) => brandPlane(4, 0.84, 0.5, i));
   const boards = BRANDS.map((_, i) => brandPlane(8, 1.7, 3.1, i));
+  // Los de Semitua conservan su proporción; junto al público son algo más altos, para que el quitamiedos no tape el nombre.
+  const large = [0, 1].map((i) => panel(6.4, 2.4, 3.1, i, H * 4, SPONSOR));
+  const small = [0, 1].map((i) => panel(3.6, 1.35, 0.9, i, H * 4, SPONSOR));
+  const paid = sponsored(list.filter((p) => p.kind !== 'bandera'));
+  const turn = new Map([...paid].map((p, i) => [p, i % 2]));
+  const face = (p: Prop) => {
+    const own = turn.get(p);
+    if (own !== undefined) return (p.kind === 'valla' ? large : small)[own];
+    return (p.kind === 'valla' ? boards : strips)[p.variant];
+  };
   const legs = keep(new THREE.BoxGeometry(0.14, 3.9, 0.14).translate(0, 1.95, -0.1));
   const stake = keep(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 5).translate(-2, 0.45, -0.03));
   const mast = keep(new THREE.CylinderGeometry(0.03, 0.045, 5.6, 7).translate(0, 2.8, 0));
@@ -240,16 +265,19 @@ export function buildAds(props: Prop[], quality: Quality, keep: <T extends { dis
       if (some.length) near.add(instanced(some, geo, mat, { rot, cast, receive: quality.shadows }));
     };
     // Los carteles del grupo van en una sola malla, sean de la marca que sean: un dibujo por delante y otro por detrás.
-    const faces = items.filter((p) => p.kind !== 'bandera').map((p) => (p.kind === 'valla' ? boards : strips)[p.variant].clone().rotateY(p.rot).translate(p.x, p.y, p.z));
+    const faces = items.filter((p) => p.kind !== 'bandera').map((p) => face(p).clone().rotateY(p.rot).translate(p.x, p.y, p.z));
     if (faces.length) {
       const all = keep(mergeGeometries(faces)!);
       const front = new THREE.Mesh(all, sheet);
       front.castShadow = front.receiveShadow = quality.shadows;
       near.add(front, new THREE.Mesh(all, back));
     }
-    add(items.filter((p) => p.kind === 'pancarta'), stake, steel, false);
+    const shift = (some: Prop[], x: number) => some.map((p) => ({ ...p, x: p.x + Math.cos(p.rot) * x, z: p.z - Math.sin(p.rot) * x }));
+    const lonas = items.filter((p) => p.kind === 'pancarta');
+    const ours = lonas.filter((p) => turn.has(p));
+    add([...lonas.filter((p) => !turn.has(p)), ...shift(ours, 0.3), ...shift(ours, 3.7)], stake, steel, false);
     const vallas = items.filter((p) => p.kind === 'valla');
-    for (const x of [-2.9, 2.9]) add(vallas.map((p) => ({ ...p, x: p.x + Math.cos(p.rot) * x, z: p.z - Math.sin(p.rot) * x })), legs, steel);
+    for (const x of [-2.9, 2.9]) add(shift(vallas, x), legs, steel);
     const flags = items.filter((p) => p.kind === 'bandera');
     add(flags, mast, steel);
     add(flags, flag, cloth, false);
