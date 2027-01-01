@@ -326,7 +326,7 @@ export default function Race({ stageId, demo, skip, measure, official: wantsOffi
         </div>
       )}
 
-      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? tr`Abandono` : tr`Meta`}{hud.retired && <div className="text-3xl text-white">{tr(RETIRE_TEXTS[hud.retired] ?? '')}<div className="mt-2 animate-pulse text-4xl text-ambar">{tr`La grúa viene en camino…`}</div></div>}</div>}
+      {hud.phase === 'finished' && !hud.result && !hud.replay && <div className={`race-title hud-shadow pop-in pointer-events-none absolute inset-x-0 top-[12%] text-center text-8xl ${hud.retired ? 'text-rojo' : 'text-ambar'}`}>{hud.retired ? tr`Abandono` : tr`Meta`}{hud.retired && <div className="text-3xl text-white">{tr(RETIRE_TEXTS[hud.retired] ?? '')}<div className="mt-2 text-4xl text-ambar">{tr`La grúa viene en camino…`}</div></div>}</div>}
       {hud.replay && <ReplayBar title={getStage(stageId).name} control={(p) => game.current?.replayControl(p)} onExit={() => game.current?.endReplay()} exit={tr`Volver a los resultados`} />}
       {hud.meter && <Measured report={hud.meter} />}
       {!hud.replay && <Results onRestart={restart} onReplay={() => game.current?.playReplay()} home={home} />}
