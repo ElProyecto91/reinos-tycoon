@@ -86,13 +86,18 @@ export const circle = (x: number, y: number, r: number, ry = r, rot = 0): Path2D
 /** Óptica redonda del frontal, para darle volumen después. */
 export interface Lamp { x: number; y: number; r: number; on: boolean }
 
+/** Boca del frontal que se abre en la chapa, con su rejilla detrás. */
+export interface Mouth { pts: Pt[]; kind: 'panal' | 'lamas' | 'barras'; step: number }
+
 export class Sheet {
   readonly lamps: Lamp[] = [];
+  readonly mouths: Mouth[] = [];
   /** Color+recorte, material (barniz/rugosidad/metal), relieve y luz. */
   private readonly ctx: CanvasRenderingContext2D[];
   private readonly factor: number[];
 
-  constructor(quality: number) {
+  /** `deep`: abre las bocas del frontal en vez de pintarlas. */
+  constructor(quality: number, readonly deep = false) {
     this.factor = [quality, quality / 2, quality / 2, quality / 2];
     this.ctx = this.factor.map((f) => {
       const c = document.createElement('canvas');
@@ -171,12 +176,14 @@ export class Sheet {
 
   /** Abre un hueco en la chapa (pasos de rueda). */
   cut(path: Path2D) {
-    for (const chart of ['left', 'right'] as const) {
-      this.each(chart, { c: '#000' }, (g) => {
-        g.globalCompositeOperation = 'destination-out';
-        g.fill(path);
-      });
-    }
+    for (const chart of ['left', 'right'] as const) this.open(chart, path);
+  }
+
+  open(chart: Chart, path: Path2D) {
+    this.each(chart, { c: '#000' }, (g) => {
+      g.globalCompositeOperation = 'destination-out';
+      g.fill(path);
+    });
   }
 
   linear(chart: Chart, a: [number, number], b: [number, number], stops: [number, string][]): CanvasGradient {

@@ -367,6 +367,8 @@ export class Game {
     this.car = createCarMesh(this.carSpec, this.look(), false, detail);
     this.scene.add(this.car.group);
     this.chase.mounts = this.car.mounts;
+    const { sunDir, sunIntensity, night } = this.stage.atmosphere;
+    if (!this.quality.shadows && !night) this.car.setSun(sunDir, sunIntensity / (sunIntensity + 3.2));
     this.dented = false;
   }
 
@@ -711,9 +713,7 @@ export class Game {
     this.car.group.quaternion.copy(quat);
     v.wheels.forEach((w, i) => {
       const mesh = this.car.wheels[i];
-      // Extensión de la suspensión = longitud de rayo menos compresión y radio.
-      const drop = w.contact ? 0.34 - w.compression : 0.34;
-      mesh.position.set(w.local.x * WHEEL_OUT, w.local.y - drop, w.local.z);
+      mesh.position.set(w.local.x * WHEEL_OUT, w.local.y - w.drop, w.local.z);
       mesh.rotation.set(w.spin % (Math.PI * 2), w.steerAngle, 0);
     });
     this.car.setBrake(input.brake > 0);

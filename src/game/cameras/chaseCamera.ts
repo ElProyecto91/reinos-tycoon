@@ -81,7 +81,7 @@ export class ChaseCamera {
   }
 
   update(dt: number, target: THREE.Vector3, quat: THREE.Quaternion, speed: number, velocity: THREE.Vector3, groundY: (x: number, z: number) => number) {
-    const near = this.inside || this.closeup ? NEAR_INSIDE : NEAR;
+    const near = this.inside || this.mode === 'capo' || this.closeup ? NEAR_INSIDE : NEAR;
     if (this.camera.near !== near) {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();

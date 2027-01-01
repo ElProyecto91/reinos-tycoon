@@ -1,5 +1,5 @@
-import type { BodyShape, Loft } from './loft';
-import { circle, line, poly, type Ink, type Pt, type Sheet } from './sheet';
+import { PLATE, type BodyShape, type Curve, type Loft, type Rib } from './loft';
+import { circle, line, poly, type Ink, type Mouth, type Pt, type Sheet } from './sheet';
 
 export interface Look {
   body: string;
@@ -24,6 +24,9 @@ export interface Pen {
   look: Look;
 }
 
+/** Dibujo de la llanta. */
+export type Spokes = 'cinco' | 'seis' | 'ocho' | 'diez' | 'doce' | 'estrella' | 'minilite' | 'bbs';
+
 export interface BodyDef {
   shape: BodyShape;
   /** Base y coronación del parabrisas y de la luneta (z). */
@@ -40,7 +43,7 @@ export interface BodyDef {
   scoop: boolean;
   mirror: [number, number];
   exhaust: { x: number; y: number; twin?: boolean }[];
-  spokes: 'cinco' | 'diez' | 'bbs';
+  spokes: Spokes;
   /** Toma de aire sobre el capó (z del labio). */
   hoodScoop?: number;
   /** Nombre (sin logotipos) para portón y matrícula. */
@@ -63,6 +66,15 @@ export const RED_ON: Ink = { c: '#d81a14', r: 0.08, m: 0.2, cc: 1, h: 0.6, e: '#
 export const LAMP: Ink = { c: '#23292e', r: 0.06, m: 0.7, cc: 1, h: 0.44 };
 export const DRL: Ink = { c: '#ffffff', r: 0.1, m: 0, cc: 1, h: 0.62, e: '#f4f8ff' };
 
+/** Nervio del costado: arista a una altura, con la chapa de encima de vuelta a su sitio. */
+export const ridge = (at: Curve, out: Curve, above = 0.045): Rib[] => [{ at, out }, { at: at.map(([z, y]) => [z, y + above]), out: [[0, 0]] }];
+
+/** Moldura de cantos vivos entre dos alturas, de una z a otra; bajo el dorsal se interrumpe para no doblarlo. */
+export const moulding = (y0: number, y1: number, out: number, from: number, to: number): Rib[] => {
+  const run: Curve = [[from - 0.02, 0], [from, out], [-0.09, out], [-0.07, 0], [0.43, 0], [0.45, out], [to, out], [to + 0.02, 0]];
+  return [[y0, [[0, 0]]], [y0 + 0.009, run], [y1 - 0.009, run], [y1, [[0, 0]]]].map(([y, o]) => ({ at: [[0, y as number]], out: o as Curve }));
+};
+
 /** Ventana lateral: aristas inferiores dadas; la superior sigue la línea del techo. */
 export function pane(l: Loft, frontBase: number, frontTop: number, rearTop: number, rearBase: number, inset = 0.045, sill = 0.025): Pt[] {
   const pts: Pt[] = [[rearBase, l.belt(rearBase) + sill, 0.02], [frontBase, l.belt(frontBase) + sill, 0.012]];
@@ -82,7 +94,8 @@ export function lens(sh: Sheet, x: number, y: number, r: number, on = true, ry =
 }
 
 /** Malla de panal o lamas dentro de un hueco negro. */
-export function grille(sh: Sheet, shape: Path2D, box: [number, number, number, number], kind: 'panal' | 'lamas' | 'barras', step: number) {
+export function grille(sh: Sheet, pts: Pt[], radius: number, box: [number, number, number, number], kind: Mouth['kind'], step: number) {
+  const shape = poly(pts, radius);
   sh.fill('front', shape, { ...BLACK, h: 0.12 });
   const [x0, y0, x1, y1] = box;
   const ink: Ink = { c: '#23262a', r: 0.5, m: 0.2, cc: 0, h: 0.46 };
@@ -95,6 +108,11 @@ export function grille(sh: Sheet, shape: Path2D, box: [number, number, number, n
     }
   }
   sh.stroke('front', p, kind === 'panal' ? step * 0.12 : step * 0.3, ink, shape);
+  // Las bocas grandes se abren de verdad: detrás va la rejilla con su fondo (mouth.ts).
+  if (sh.deep && box[3] - box[1] > 0.075) {
+    sh.mouths.push({ pts, kind, step });
+    sh.open('front', shape);
+  }
 }
 
 /** Decoración, común a todos los modelos y elegible en el garaje. */
@@ -309,16 +327,15 @@ export function paintBody(def: BodyDef, pen: Pen, wheelY: number) {
     }
   });
 
-  // Matrícula y suciedad de carretera.
-  const tag = look.plate?.trim() || `GC ${1000 + look.number * 37} RC`;
-  for (const [c, y] of [['rear', def.shape.bottom[0][1] + 0.3], ['front', def.shape.bottom[def.shape.bottom.length - 1][1] + 0.16]] as const) {
-    if (c === 'front') continue;
-    sh.fill(c, poly([[-0.26, y - 0.055], [0.26, y - 0.055], [0.26, y + 0.055], [-0.26, y + 0.055]], 0.01), { c: '#f1f1ec', r: 0.4, m: 0, h: 0.6 });
-    sh.fill(c, poly([[0.225, y - 0.055], [0.26, y - 0.055], [0.26, y + 0.055], [0.225, y + 0.055]]), { c: '#1b3f94' });
-    sh.text(c, tag, -0.015, y, Math.min(0.085, 0.8 / Math.max(1, tag.length)), { c: '#131517' });
-  }
+  // Suciedad de carretera y, encima, la matrícula.
   const dust = sh.linear('left', [0, 0.16], [0, 0.5], [[0, 'rgba(74,62,48,0.62)'], [1, 'rgba(74,62,48,0)']]);
   const low = poly([[-3, 0], [3, 0], [3, 0.5], [-3, 0.5]]);
   for (const c of ['left', 'right', 'rear'] as const) sh.fill(c, low, { c: dust });
+  const tag = look.plate?.trim() || `GC ${1000 + look.number * 37} RC`;
+  const [y, w, h] = [PLATE.at, PLATE.w + 0.01, PLATE.h + 0.01];
+  sh.fill('rear', poly([[-w, y - h], [w, y - h], [w, y + h], [-w, y + h]]), { c: '#f1f1ec', r: 0.4, m: 0, h: 0.5 });
+  sh.fill('rear', poly([[0.225, y - h], [w, y - h], [w, y + h], [0.225, y + h]]), { c: '#1b3f94' });
+  sh.stroke('rear', poly([[-0.256, y - 0.051], [0.256, y - 0.051], [0.256, y + 0.051], [-0.256, y + 0.051]], 0.008), 0.004, { c: '#22252a' });
+  sh.text('rear', tag, -0.015, y, Math.min(0.085, 0.8 / Math.max(1, tag.length)), { c: '#131517', h: 0.56 });
   for (const z of [wb, -wb]) sh.cut(circle(z, wheelY, def.shape.arch.r));
 }

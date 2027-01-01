@@ -7,9 +7,11 @@ import { dent } from './body/dent';
 import { flareGeometry, loft, shellGeometry, type Loft } from './body/loft';
 import { BODIES } from './body/models';
 import { cutDoor } from './body/door';
-import { Sheet, type Lamp } from './body/sheet';
+import { mouthGeometry } from './body/mouth';
+import { Sheet, type Lamp, type Mouth } from './body/sheet';
 import { paintBody, type BodyDef, type Look } from './body/types';
 import { cabinLight, cabinOf, cabinTrim, lining, type CabinKind } from './cabin';
+import { groundShadow } from './groundShadow';
 import { loadCrew, type Crew } from './interior';
 import { WHEEL_RADIUS } from './vehicleSim';
 import { createWheels } from './wheel';
@@ -30,6 +32,8 @@ export interface CarMesh {
   dent(x: number, z: number, dx: number, dz: number, depth: number): void;
   /** Segundo de la subida al coche (puerta y tripulación), o `null` para dejarlo listo para correr. Falso si aún no hay tripulación. */
   board(t: number | null, light?: number): boolean;
+  /** Sombra del sol sin mapa de sombras: dirección hacia el sol y cuánto oscurece. */
+  setSun(dir: THREE.Vector3, strength: number): void;
   /** Deja ver a través del coche con una trama (1 = entero). Solo en los que acompañan en una repetición. */
   fade(amount: number): void;
   dispose(): void;
@@ -151,11 +155,13 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   let glass: THREE.MeshPhysicalMaterial | undefined;
   let disposed = false;
   let lamps: Lamp[] = [];
+  let mouths: Mouth[] = [];
   let crew: Crew | undefined;
   if (!ghost) {
-    const atlas = new Sheet(detail);
+    const atlas = new Sheet(detail, !mate);
     paintBody(def, { sh: atlas, l, look }, WHEEL_RADIUS);
     lamps = atlas.lamps;
+    mouths = atlas.mouths;
     const [map, surface, relief, glow] = atlas.textures().map(track);
     Object.assign(paint, {
       map, alphaTest: mate ? 0 : 0.5, roughnessMap: surface, metalnessMap: surface, clearcoatMap: surface, roughness: 1, metalness: 1,
@@ -233,7 +239,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
 
   const { shape } = def;
   const wb = shape.wheelbase / 2;
-  const skin = add(shellGeometry(l), paint);
+  const skin = add(shellGeometry(l, detail >= 1 && !mate && !ghost), paint);
   if (glass) {
     const panes = new THREE.Mesh(skin.geometry, glass);
     panes.renderOrder = 2;
@@ -251,6 +257,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   }
   const flares = flareGeometry(l, WHEEL_RADIUS);
   const sheet = [skin];
+  if (mouths.length) sheet.push(add(mouthGeometry(l, mouths), std('#ffffff', { roughness: 0.5, metalness: 0.1, vertexColors: true, side: THREE.DoubleSide })));
   if (flares.getAttribute('position').count) sheet.push(add(flares, paint));
 
   // Pasos de rueda: medio cilindro oscuro cerrado por dentro, y fondo plano.
@@ -381,30 +388,29 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   const strap = std('#d21f1a', { roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   add(new THREE.TorusGeometry(0.035, 0.008, 6, 14, Math.PI * 1.5), strap, 0.4, l.bottom(l.z0) + 0.13, l.z0 - 0.03).rotation.y = Math.PI / 2;
 
-  if (!ghost) {
-    // Oclusión bajo el coche.
-    const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 256;
-    const g = c.getContext('2d')!;
-    g.filter = 'blur(12px)';
-    g.fillStyle = 'rgba(0,0,0,0.75)';
-    g.beginPath();
-    g.roundRect(22, 22, 84, 212, 34);
-    g.fill();
-    const blot = track(new THREE.MeshBasicMaterial({ map: track(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
-    veils.push({ m: blot, full: 1 });
-    const shadow = add(
-      new THREE.PlaneGeometry(2.4, l.z1 - l.z0 + 0.55),
-      blot,
-      0, 0.05, (l.z0 + l.z1) / 2,
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.castShadow = shadow.receiveShadow = false;
+  // Lo que no se mueve ni se abolla va junto: un dibujo por material en vez de uno por pieza.
+  for (const m of [dark, carbon, accent]) {
+    const parts = shell.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.material === m && !o.name && !sheet.includes(o));
+    if (parts.length < 2) continue;
+    const flat = parts.map((o) => {
+      o.updateMatrix();
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      return g.applyMatrix4(o.matrix);
+    });
+    add(mergeGeometries(flat), m);
+    flat.forEach((g) => g.dispose());
+    shell.remove(...parts);
   }
 
   const { wheels, rubber, rim } = createWheels(def.spokes, look.rims, ghost, std, track);
   group.add(...wheels);
+  const shade = ghost ? null : groundShadow(l, spec.wheelbase, [def.screen[0] - 2.3, def.screen[0] - 0.35], shell.position.z, wheels);
+  if (shade) {
+    track(shade.mesh.geometry);
+    veils.push({ m: track(shade.material), full: 1 });
+    group.add(shade.mesh);
+  }
 
   let hits = 0;
   const strike: CarMesh['dent'] = (x, z, dx, dz, depth) => {
@@ -430,9 +436,11 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
 
   // Ojos del piloto (el habitáculo se ajusta a cada techo), base del parabrisas, morro y aleta delantera izquierda.
   const roof = (l.top(header - 0.35) - 0.02) / 1.41;
+  // A medio capó, por delante de la toma de aire si la hay: se ve el morro y nada de lo que hay debajo.
+  const hoodAt = Math.max(cowl + (l.z1 - cowl) * 0.4, (def.hoodScoop ?? -9) + 0.2);
   const mounts: Mounts = {
     eye: new THREE.Vector3((0.36 * l.rail(header - 0.3)) / 0.6, 1.135 * roof, header - 0.2 - 0.25),
-    hood: new THREE.Vector3(0, l.top(cowl + 0.1) + 0.2, cowl + 0.1),
+    hood: new THREE.Vector3(0, l.top(hoodAt) + 0.24, hoodAt),
     bumper: new THREE.Vector3(0, 0.55, l.z1 + 0.12),
     side: new THREE.Vector3(l.half(-wb + 0.5) + 0.5, 0.62, -wb + 0.55),
   };
@@ -483,7 +491,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     veil = amount;
     for (const { m, full } of veils) m.opacity = full * amount;
   };
-  return { group, wheels, mounts, setDirt, fade, board, get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
+  return { group, wheels, mounts, setDirt, fade, board, setSun: (dir, strength) => shade?.setSun(dir, strength), get crew() { return crew; }, setBrake: (on) => { brake.value = on ? 1 : 0; }, dent: strike, dispose: () => {
     disposed = true;
     open?.done();
     disposables.forEach((d) => d.dispose());

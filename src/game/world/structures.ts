@@ -280,7 +280,7 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
   }
   keep(profile);
   const postGeo = keep(new THREE.BoxGeometry(0.07, 0.78, 0.1).translate(0, 0.36, -0.42));
-  const steel = keep(new THREE.MeshStandardMaterial({ color: '#aab2b9', metalness: 0.85, roughness: 0.42, side: THREE.DoubleSide }));
+  const steel = keep(new THREE.MeshStandardMaterial({ color: '#8f979e', metalness: 0.55, roughness: 0.62, envMapIntensity: 0.7, side: THREE.DoubleSide }));
   const stone = keep(new THREE.MeshStandardMaterial({ map: lib.tex.muro, normalMap: lib.tex.muro_n, normalScale: new THREE.Vector2(1.4, 1.4), color: look.masonry, roughness: 0.95 }));
   stone.color.multiplyScalar(1.7);
   const barrierOpts = { scale: (b: Barrier): [number, number, number] => [1, 1, b.len], rot: (b: Barrier): [number, number] => [b.rot, b.pitch] };

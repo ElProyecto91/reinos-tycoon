@@ -180,15 +180,26 @@ function shade(g: THREE.BufferGeometry, from: number, to: number) {
   g.setAttribute('color', new THREE.BufferAttribute(out, 3));
 }
 
+/** Cuánto sobresale el buje según el hundimiento de los radios. */
+const HUB: Record<BodyDef['spokes'], number> = { cinco: 0.04, seis: 0.044, ocho: 0.034, diez: 0.036, doce: 0.05, estrella: 0.042, minilite: 0.064, bbs: 0.05 };
+
 function rimGeometry(kind: BodyDef['spokes']) {
   const pieces: THREE.BufferGeometry[] = [];
   // Labio, garganta y buje, torneados.
   pieces.push(lathe([[RIM - 0.026, 0.05], [RIM - 0.02, 0.082], [RIM - 0.012, 0.094], [RIM - 0.002, 0.1], [RIM + 0.004, 0.106], [RIM + 0.003, 0.111], [RIM - 0.006, 0.112], [RIM - 0.014, 0.106], [RIM - 0.03, 0.02], [RIM - 0.034, -0.09]].reverse() as [number, number][], 48));
-  const hub = kind === 'bbs' ? 0.05 : kind === 'cinco' ? 0.04 : 0.036;
+  const hub = HUB[kind];
   pieces.push(lathe([[0.062, 0.02], [0.064, hub + 0.008], [0.058, hub + 0.014], [0.034, hub + 0.012], [0.03, hub + 0.004], [0.0001, hub + 0.004]], 24));
   const turn = Math.PI * 2;
-  if (kind === 'cinco') for (let i = 0; i < 5; i++) pieces.push(spoke((i / 5) * turn, 0, 0.03, 0.024, 0.045));
+  const even = (n: number, w0: number, w1: number, dish: number) => { for (let i = 0; i < n; i++) pieces.push(spoke((i / n) * turn, 0, w0, w1, dish)); };
+  if (kind === 'cinco') even(5, 0.03, 0.024, 0.045);
+  else if (kind === 'seis') even(6, 0.021, 0.03, 0.04);
+  else if (kind === 'ocho') even(8, 0.0145, 0.013, 0.05);
+  else if (kind === 'doce') even(12, 0.0085, 0.0095, 0.034);
+  // Radios cortos y anchos que se abren hacia la llanta, casi sin hundir.
+  else if (kind === 'minilite') even(8, 0.013, 0.031, 0.018);
   else if (kind === 'diez') for (let i = 0; i < 5; i++) for (const k of [-1, 1]) pieces.push(spoke((i / 5) * turn + k * 0.13, k * 0.06, 0.012, 0.0105, 0.046));
+  // Cinco brazos que se parten en dos.
+  else if (kind === 'estrella') for (let i = 0; i < 5; i++) for (const k of [-1, 1]) pieces.push(spoke((i / 5) * turn + k * 0.02, k * 0.27, 0.014, 0.011, 0.042));
   else for (let i = 0; i < 15; i++) for (const k of [-1, 1]) pieces.push(spoke((i / 15) * turn, k * 0.42, 0.0055, 0.0055, 0.04));
   const g = mergeGeometries(pieces)!;
   pieces.forEach((p) => p.dispose());
@@ -230,7 +241,7 @@ export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: b
   const bolt = std('#b4bac0', { roughness: 0.25, metalness: 0.95 });
   const black = std('#131417', { roughness: 0.5, metalness: 0.3 });
   const red = std('#a3140f', { roughness: 0.35, metalness: 0.2, clearcoat: 0.6 });
-  const face = spokes === 'bbs' ? 0.064 : spokes === 'cinco' ? 0.054 : 0.05;
+  const face = HUB[spokes] + 0.014;
 
   const wheels: THREE.Group[] = [];
   for (let i = 0; i < 4; i++) {

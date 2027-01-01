@@ -35,6 +35,8 @@ export interface WheelState {
   front: boolean;
   contact: boolean;
   compression: number;
+  /** Del anclaje al eje (m), sin contar los baches: la carretera que se ve es lisa. */
+  drop: number;
   load: number;
   slip: number;
   surface: Surface;
@@ -164,7 +166,7 @@ export class Vehicle {
     const staticComp = (m * G) / 4 / spec.spring;
     const ay = REST + WHEEL_RADIUS - staticComp - spec.cogHeight;
     const mk = (x: number, z: number, front: boolean): WheelState => ({
-      local: v(x, ay, z), front, contact: false, compression: 0, load: 0, slip: 0, surface: 'asfalto', spin: 0, steerAngle: 0, omega: 0, kappa: 0, rough: 0,
+      local: v(x, ay, z), front, contact: false, compression: 0, drop: REST, load: 0, slip: 0, surface: 'asfalto', spin: 0, steerAngle: 0, omega: 0, kappa: 0, rough: 0,
     });
     // Orden: delantera izq, delantera der, trasera izq, trasera der.
     this.wheels = [mk(hx, a, true), mk(-hx, a, true), mk(hx, -b, false), mk(-hx, -b, false)];
@@ -383,10 +385,12 @@ export class Vehicle {
       w.contact = !!hit && up.y > 0.2;
       if (!hit || !w.contact) {
         w.compression = 0;
+        w.drop = REST;
         w.load = 0;
         return null;
       }
       const toi = hit.timeOfImpact - RAY_LIFT;
+      w.drop = Math.min(REST, toi - WHEEL_RADIUS);
       // Las irregularidades del firme entran por la rueda; la malla de la carretera es lisa.
       const foot = add(origin, mul(down, toi));
       w.compression = Math.max(0, maxToi - toi + ((w.rough += ((this.env.rough?.(w.surface) ?? 0) - w.rough) * Math.min(1, dt * 20)) * bumps(foot.x, foot.z)));

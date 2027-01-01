@@ -619,6 +619,21 @@ Medido con el motor real, sin ayudas. «Con botones» es un conductor simulado q
 
 ---
 
+### Estado de la fase 3
+
+Hecha y probada en local. No se ha publicado.
+
+| Código | Qué se ha hecho | Cómo se ha comprobado |
+|---|---|---|
+| M6 | El coche tiene sombra de contacto en todas las calidades y, en «bajo», también la del sol, todo en un solo dibujo que sigue al firme. Las ruedas ya no se hunden en el asfalto: se dibujaban con el bache incluido sobre una carretera lisa | Capturas antes y después en «bajo», «medio» y «alto», de día, nublado y al atardecer |
+| E4 | Guardarraíl con acero galvanizado mate y más oscuro | Tres puntos de Valleseco–Artenara al amanecer. En ninguno de ellos se quemaba ya antes; la mejora es pequeña |
+| E5 | La cámara de capó sube y se adelanta: se ve el morro y nada del interior | Los 16 coches, uno a uno |
+| E1 | Los **16** coches (se pedían 4) tienen costado propio: líneas de carrocería con arista, nervios de capó, paragolpes con escalón, aletas redondas o cuadradas y molduras. Las bocas del frontal están abiertas, con rejilla detrás. Ocho dibujos de llanta en vez de tres. Matrícula en placa aparte. Sombras y fotos del garaje rehechas | `tests/bodies.test.ts` (49 pruebas): mallas sanas, ningún costado repetido y peso máximo en calidad baja |
+
+Carga en «bajo», mismo punto y misma cámara: de 293 a **265** dibujos y de 317.000 a **309.000** triángulos. Las piezas fijas del coche se juntan ahora por material.
+
+Lo que sigue igual: la altura del techo y la posición del parabrisas son muy parecidas entre los compactos. La oclusión ambiental de pantalla en «alto» no se ha añadido: la sombra de contacto y la horneada ya cubren lo que pedía M6, y costaría fluidez.
+
 ## 18. Estimación de dificultad
 
 | Fase | Dificultad | Riesgo de romper algo | Necesita a una persona |
