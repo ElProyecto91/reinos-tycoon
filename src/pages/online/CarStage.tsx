@@ -207,7 +207,7 @@ export function CarStage({ spec, look, wear, working = null, pending, minutes, p
             <span className={`block rounded-full border-2 border-current bg-black/55 transition-all ${p === part ? 'h-5 w-5 bg-current' : 'h-3 w-3 group-hover:h-4 group-hover:w-4'} ${working?.includes(p) ? 'animate-pulse' : ''}`} />
           </button>
         ))}
-        {children && <div className="pointer-events-none absolute inset-x-0 top-0 bg-linear-to-b from-black/80 via-black/40 to-transparent p-3 pb-10 sm:p-4 sm:pb-12">{children}</div>}
+        {children && <div className="pointer-events-none absolute top-0 left-0 max-w-full bg-[radial-gradient(100%_100%_at_0_0,rgb(0_0_0/0.85),rgb(0_0_0/0.5)_55%,transparent)] p-3 pr-20 pb-10 sm:p-4 sm:pr-24 sm:pb-14">{children}</div>}
         <button type="button" aria-pressed={ambience} aria-label={tr`Sonido del taller`} title={tr`Sonido del taller`} onClick={() => useSettings.getState().set({ workshopSound: !ambience })} className="absolute top-2 right-2 grid h-11 w-11 place-items-center bg-black/55 hover:bg-black/80">
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor" />{ambience ? <path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" /> : <path d="M15.500 9.500l5 5m0-5l-5 5" />}</svg>
         </button>

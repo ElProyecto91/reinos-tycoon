@@ -10,7 +10,7 @@ function signboard(width: number, size: [number, number], light: string, paint: 
   const c = canvas.getContext('2d')!;
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  map.anisotropy = 8;
   const text = (s: string, x: number, y: number, px: number, color: string, most: number) => {
     c.font = `italic 800 ${px}px "Barlow Condensed", sans-serif`;
     c.textAlign = 'center';
@@ -26,19 +26,31 @@ function signboard(width: number, size: [number, number], light: string, paint: 
   return { mesh: new THREE.Mesh(geometry, material), dispose: () => { geometry.dispose(); material.dispose(); map.dispose(); } };
 }
 
-/** El rótulo grande del fondo, encima del que trae la nave horneado y del mismo tamaño. */
-export function wallSign() {
-  const made = signboard(6.4, [2048, 300], '#ffffff', (c, text) => {
-    const band = (color: string, ...[a, b, d, e]: number[]) => { c.fillStyle = color; c.beginPath(); c.moveTo(a, 0); c.lineTo(b, 0); c.lineTo(d, 300); c.lineTo(e, 300); c.fill(); };
-    band('#101214', 0, 2048, 2048, 0);
-    band('#c8201a', 0, 330, 230, 0);
-    band('#f2b705', 330, 390, 290, 230);
-    text('01', 135, 228, 220, '#ffffff', 220);
-    text(WORKSHOP_NAME.toUpperCase(), 1190, 206, 230, '#ffffff', 1600);
-    text('RALLY CANARIAS  ·  PARQUE DE ASISTENCIA', 1190, 276, 60, '#f2b705', 1600);
+/** El rótulo luminoso con el nombre, colgado de la cercha y girado hacia la entrada: se lee entero en la vista con que se abre la nave. */
+export function hangingSign() {
+  const [w, h] = [4.6, 0.86];
+  const face = signboard(w, [2048, 383], '#ffffff', (c, text) => {
+    const band = (color: string, a: number, b: number) => { c.fillStyle = color; c.beginPath(); c.moveTo(a + 62, 0); c.lineTo(b + 62, 0); c.lineTo(b - 62, 383); c.lineTo(a - 62, 383); c.fill(); };
+    c.fillStyle = '#0d0e10';
+    c.fillRect(0, 0, 2048, 383);
+    band('#d4231c', -140, 130);
+    band('#f2b705', 130, 186);
+    text(WORKSHOP_NAME.toUpperCase(), 1110, 312, 350, '#ffffff', 1690);
   });
-  made.mesh.position.set(0.3, 4, -6.83);
-  return made;
+  // Es una caja de luz: más viva que lo que la rodea.
+  face.mesh.material.color.setScalar(1.9);
+  face.mesh.position.z = 0.066;
+  const dark = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.5, metalness: 0.4 });
+  const glow = new THREE.MeshBasicMaterial({ color: '#f2b705' });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, h + 0.06, 0.12), dark);
+  const line = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.025, 0.02), glow);
+  line.position.set(0, -h / 2 - 0.035, 0.05);
+  const cable = new THREE.CylinderGeometry(0.008, 0.008, 1.4, 6);
+  const mesh = new THREE.Group();
+  mesh.add(face.mesh, body, line, ...[-0.4, 0.4].map((k) => { const o = new THREE.Mesh(cable, dark); o.position.set(w * k, h / 2 + 0.7, 0); return o; }));
+  mesh.position.set(-3.15, 3.3, -5.6);
+  mesh.rotation.y = 0.2;
+  return { mesh, dispose: () => { for (const d of [face, dark, glow, body.geometry, line.geometry, cable]) d.dispose(); } };
 }
 
 /** Plancha con el nombre para la caja de quien dirige. */

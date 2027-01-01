@@ -18,15 +18,15 @@ export type View = 'giro' | 'frente' | 'trasera' | 'lateral' | 'interior';
 export interface Mark { x: number; y: number; seen: number }
 
 const SHOTS: Record<Exclude<View, 'interior'>, Shot> = {
-  giro: { at: [0, 0.62, 0], turn: 0.72, tilt: 0.14, far: 5.9 },
-  frente: { at: [0, 0.6, 0.2], turn: 0.14, tilt: 0.1, far: 5.6 },
+  giro: { at: [0, 1.02, 0], turn: 0.72, tilt: 0.075, far: 5.9 },
+  frente: { at: [0, 0.95, 0.2], turn: 0.14, tilt: 0.05, far: 5.6 },
   trasera: { at: [0, 0.62, -0.2], turn: Math.PI - 0.24, tilt: 0.13, far: 5.1 },
   lateral: { at: [0, 0.6, 0], turn: Math.PI / 2, tilt: 0.06, far: 5 },
 };
 /** En obra, desde donde se ve trabajar en cada puesto. */
 const WORKING: Record<string, Shot> = {
-  motor: { at: [0.1, 0.85, 1.5], turn: 0.98, tilt: 0.17, far: 4.3 }, delante: { at: [0.5, 0.62, 0.9], turn: 0.86, tilt: 0.14, far: 4.1 },
-  detras: { at: [0.5, 0.62, -0.7], turn: 2.3, tilt: 0.14, far: 4.1 }, bajos: { at: [-0.4, 0.5, 0], turn: -0.95, tilt: 0.07, far: 4.3 }, chapa: { at: [0.5, 0.75, 0.2], turn: 0.7, tilt: 0.12, far: 4.3 },
+  motor: { at: [0.1, 1.1, 1.5], turn: 0.76, tilt: 0.11, far: 4.3 }, delante: { at: [0.5, 0.95, 0.9], turn: 0.8, tilt: 0.08, far: 4.1 },
+  detras: { at: [0.5, 0.62, -0.7], turn: 2.3, tilt: 0.14, far: 4.1 }, bajos: { at: [-0.4, 0.5, 0], turn: -0.95, tilt: 0.07, far: 4.3 }, chapa: { at: [0.5, 1, 0.2], turn: 0.7, tilt: 0.07, far: 4.3 },
 };
 /** Segundos sin tocar hasta que la cámara vuelve a pasear. */
 const REST = 7;
