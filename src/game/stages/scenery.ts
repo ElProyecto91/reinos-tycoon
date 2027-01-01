@@ -1,4 +1,5 @@
 import { rng } from '../../utils/math';
+import { standOn, type Volume } from './footing';
 import type { Terrain } from './terrain';
 import { SHOULDER, type Track } from './track';
 import type { TrackSample } from './types';
@@ -42,6 +43,8 @@ export interface House {
   rot: number;
   s: number;
   variant: number;
+  /** Lo que se dibuja: uno o varios cuerpos asentados en la ladera. */
+  parts: Volume[];
 }
 
 const BARRIER_STEP = 2; // muestras
@@ -122,7 +125,8 @@ export function buildHouses(track: Track, terrain: Terrain): House[] {
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       y = Math.min(y, terrain.height(x + (a * c * w) / 2 + (b * s * d) / 2, z - (a * s * w) / 2 + (b * c * d) / 2));
     }
-    out.push({ x, y, z, w, d, h: Math.max(2.8, h), rot, s: track.samples[q.index].s, variant: (i * 7 + Math.round(x)) & 7 });
+    const parts = standOn({ x, z, w, d, rot }, Math.max(2.8, h), terrain);
+    out.push({ x, y, z, w, d, h: Math.max(...parts.map((p) => p.roof)) - y, rot, s: track.samples[q.index].s, variant: (i * 7 + Math.round(x)) & 7, parts });
   });
   return out;
 }

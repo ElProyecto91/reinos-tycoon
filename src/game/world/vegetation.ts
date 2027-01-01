@@ -73,10 +73,10 @@ export function plantsIn(props: Prop[]): PlantName[] {
 export function buildVegetation(props: Prop[], lib: Library, photos: Plants, tone: Tone, rock: THREE.Color, quality: Quality, keep: Keep): Sector[] {
   const low = quality.name === 'bajo';
   const high = quality.name === 'alto';
-  // Peñascos escaneados, en dos niveles de detalle.
-  const rocks = (['pena_a', 'pena_b'] as const).map((name) => ({
+  // Peñascos escaneados, en dos niveles de detalle. En «bajo» solo dos clases: cada una es un dibujo más por zona.
+  const rocks = (low ? (['pena_a', 'pena_c'] as const) : (['pena_a', 'pena_b', 'pena_c', 'pena_d'] as const)).map((name) => ({
     geometries: lib.rocks[name].map((r) => keep(rockGeometry(r))),
-    material: keep(rockMaterial(lib.tex[name], low ? null : lib.tex[`${name}_n`], 0.105, tone, rock)),
+    material: keep(rockMaterial(lib.tex[name], low ? null : lib.tex[`${name}_n`], 0.115, tone, rock)),
   }));
 
   const sectors: Sector[] = [];
@@ -108,7 +108,7 @@ export function buildVegetation(props: Prop[], lib: Library, photos: Plants, ton
       let detail: number | undefined;
       if (kind === 'roca') {
         rocks.forEach(({ geometries: [fine, coarse], material }, v) => {
-          const subset = items.filter((p) => p.variant % 2 === v);
+          const subset = items.filter((p) => p.variant % rocks.length === v);
           if (!subset.length) return;
           const mesh = (geo: THREE.BufferGeometry) => instanced(subset, geo, material, { ...opts, cast: quality.shadows, receive: quality.shadows });
           near.add(mesh(low ? coarse : fine));

@@ -16,17 +16,23 @@ interface Cliff extends Placed {
   tint: number;
 }
 
-/** Medidas de cada risco escaneado: largo, alto y hasta dónde sobresale su frente. */
+/** Medidas de cada risco: largo, alto, hasta dónde sobresale su frente, textura, cuánto tiene que subir el talud y cuánto color toma del terreno. */
 const MODELS = [
-  { name: 'risco_a', length: 19, height: 6.6, front: 2.1, mean: 0.1 },
-  { name: 'risco_b', length: 8, height: 4.4, front: 0.75, mean: 0.1 },
+  { name: 'risco_a', length: 19, height: 6.6, front: 2.1, tex: 'risco_a', mean: 0.1, from: 3.4, local: 0.55 },
+  { name: 'risco_b', length: 8, height: 4.4, front: 0.75, tex: 'risco_b', mean: 0.1, from: 0, local: 0.55 },
+  // Lajas dentadas.
+  { name: 'risco_c', length: 10, height: 8.8, front: 0.65, tex: 'risco_c', mean: 0.113, from: 4, local: 0.55 },
+  // Colada de basalto en columnas.
+  { name: 'risco_d', length: 9, height: 4.6, front: 1.2, tex: 'asfalto_gastado', mean: 0.226, from: 2.8, local: 0.2 },
 ] as const;
+/** Metros de carretera con la misma clase de roca: una ladera no cambia de geología a cada paso. */
+const SEAM = 85;
 
 /** Roca escaneada que toma el tono del terreno donde está, según el satélite. */
-export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null, mean: number, tone: Tone, tint: THREE.Color): THREE.MeshStandardMaterial {
+export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null, mean: number, tone: Tone, tint: THREE.Color, local = 0.55): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.95, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { satMap: { value: tone.map }, satRect: { value: tone.rect }, mean: { value: mean }, dark: { value: tint } });
+    Object.assign(shader.uniforms, { satMap: { value: tone.map }, satRect: { value: tone.rect }, mean: { value: mean }, local: { value: local }, dark: { value: tint } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D satMap; uniform vec4 satRect; varying vec3 vSat;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -34,9 +40,9 @@ export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null
         vSat = textureLod(satMap, vec2(suv.x, 1.0 - suv.y), 2.0).rgb;
         vSat = mix(vec3(dot(vSat, vec3(0.2126, 0.7152, 0.0722))), vSat, 0.7);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float mean; uniform vec3 dark; varying vec3 vSat;')
+      .replace('#include <common>', '#include <common>\nuniform float mean; uniform float local; uniform vec3 dark; varying vec3 vSat;')
       .replace('#include <map_fragment>', `vec3 stone = texture2D(map, vMapUv).rgb / mean;
-        diffuseColor.rgb *= stone * mix(vec3(0.17, 0.155, 0.14), vSat * 0.85 + 0.02, 0.55) * dark;`);
+        diffuseColor.rgb *= stone * mix(vec3(0.17, 0.155, 0.14), vSat * 0.85 + 0.02, local) * dark;`);
   };
   mat.customProgramCacheKey = () => 'roca';
   return mat;
@@ -46,6 +52,12 @@ export function rockMaterial(map: THREE.Texture, normalMap: THREE.Texture | null
 export function placeCliffs({ track, terrain, houses }: StageData, shapes: Record<string, RockShape[]>): Cliff[][] {
   const out: Cliff[][] = MODELS.map(() => []);
   const rand = rng(track.seed * 17 + 3);
+  // En malpaís y costa seca mandan las columnas; en las medianías, los riscos partidos.
+  const geology = (s: number, sgn: number, zone: string) => {
+    const roll = rng(Math.floor(s / SEAM) * 31 + track.seed * 7 + sgn)();
+    const columns = zone === 'volcan' || zone === 'seco' ? 0.35 : 0.16;
+    return roll < columns ? 3 : roll < columns + 0.33 ? 2 : 0;
+  };
   for (const sgn of [-1, 1]) {
     let next = 0;
     for (const p of track.samples) {
@@ -62,7 +74,8 @@ export function placeCliffs({ track, terrain, houses }: StageData, shapes: Recor
         next = p.s + 4;
         continue;
       }
-      const v = top > 3.4 && rand() < 0.7 ? 0 : 1;
+      const seam = geology(p.s, sgn, p.zone);
+      const v = top > MODELS[seam].from && rand() < (seam ? 0.9 : 0.7) ? seam : 1;
       const m = MODELS[v];
       const tall = Math.min(1.25, (top / m.height) * (0.8 + rand() * 0.35));
       const scale = Math.max(0.55, tall * (0.75 + rand() * 0.6));
@@ -101,9 +114,11 @@ export function buildCliffs(data: StageData, lib: Library, tone: Tone, tint: THR
   const low = quality.name === 'bajo';
   const sectors: Sector[] = [];
   placeCliffs(data, lib.rocks).forEach((list, v) => {
-    const { name, mean } = MODELS[v];
+    if (!list.length) return;
+    const { name, tex, mean, local } = MODELS[v];
+    const relief = lib.tex[`${name === 'risco_d' ? 'roca' : name}_n`];
     const [fine, coarse] = lib.rocks[name].map((r) => keep(rockGeometry(r)));
-    const mat = keep(rockMaterial(lib.tex[name], lib.tex[`${name}_n`], mean, tone, tint));
+    const mat = keep(rockMaterial(lib.tex[tex], relief, mean, tone, tint, local));
     for (const items of bySector(list, 90).values()) {
       const make = (geo: THREE.BufferGeometry) => instanced(items, geo, mat, {
         scale: (c) => [c.scale, c.tall, c.scale], rot: (c) => [c.rot, 0], tint: (c) => c.tint, cast: quality.shadows, receive: quality.shadows,

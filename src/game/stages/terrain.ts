@@ -35,6 +35,7 @@ export interface TerrainChunk extends TerrainGrid {
 export class Terrain {
   readonly dem: Dem;
   private readonly cache = new Map<number, number>();
+  private near: Set<string> | null = null;
 
   constructor(readonly track: Track) {
     this.dem = new Dem(track.files);
@@ -50,15 +51,21 @@ export class Terrain {
   }
 
   /** Altura del suelo tal como se dibuja: la malla de 4 m, cuyos vértices hay que calcular de todos modos. */
-  surface(x: number, z: number): number {
-    const i = Math.floor(x / NEAR_CELL);
-    const j = Math.floor(z / NEAR_CELL);
-    const u = x / NEAR_CELL - i;
-    const v = z / NEAR_CELL - j;
-    const at = (a: number, b: number) => this.height((i + a) * NEAR_CELL, (j + b) * NEAR_CELL);
+  surface(x: number, z: number, cell = NEAR_CELL): number {
+    const i = Math.floor(x / cell);
+    const j = Math.floor(z / cell);
+    const u = x / cell - i;
+    const v = z / cell - j;
+    const at = (a: number, b: number) => this.height((i + a) * cell, (j + b) * cell);
     const [b, c] = [at(1, 0), at(0, 1)];
     if (u + v <= 1) return at(0, 0) * (1 - u - v) + b * u + c * v;
     return at(1, 1) * (u + v - 1) + b * (1 - v) + c * (1 - u);
+  }
+
+  /** Lo mismo en cualquier punto: lejos de la carretera la malla es la del relieve, de celdas más grandes. */
+  drawn(x: number, z: number): number {
+    this.near ??= new Set(this.nearChunks().map(([a, b]) => `${a},${b}`));
+    return this.near.has(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`) ? this.surface(x, z) : this.surface(x, z, this.track.files.meta.relieve.cell);
   }
 
   private compute(x: number, z: number): number {

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../engine/quality';
 import type { StageData } from '../engine/world';
-import type { Barrier, House, Prop } from '../stages/scenery';
+import type { Barrier, Prop } from '../stages/scenery';
+import { CORNERS, STOREY, type Volume } from '../stages/footing';
 import { archHalf } from '../stages/track';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import type { Library } from './materials';
@@ -79,51 +80,58 @@ function facadeMaterial(lib: Library, joinery: string, night: boolean) {
 }
 
 /** Casas sobre las huellas reales: azotea con pretil o tejado canario a dos aguas. */
-function addHouse(h: House, look: IslandLook, walls: Mesher, tiles: Mesher, flat: Mesher) {
+function addHouse(h: Volume, variant: number, look: IslandLook, walls: Mesher, tiles: Mesher, flat: Mesher) {
   const c = Math.cos(h.rot);
   const s = Math.sin(h.rot);
-  const at = (a: number, y: number, b: number) => new THREE.Vector3(h.x + c * a + s * b, h.y + y, h.z - s * a + c * b);
-  const color = new THREE.Color(look.walls[h.variant]);
+  const at = (a: number, y: number, b: number) => new THREE.Vector3(h.x + c * a + s * b, y, h.z - s * a + c * b);
+  const color = new THREE.Color(look.walls[variant]);
   const plinth = color.clone().multiplyScalar(0.5).lerp(new THREE.Color('#6b6257'), 0.4);
   const hw = h.w / 2;
   const hd = h.d / 2;
-  const corners: [number, number][] = [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]];
+  const corners = CORNERS.map(([a, b]) => [a * hw, b * hd]);
   for (let i = 0; i < 4; i++) {
     const [a0, b0] = corners[i];
     const [a1, b1] = corners[(i + 1) % 4];
     const len = Math.hypot(a1 - a0, b1 - b0);
     const u = Math.max(1, Math.round(len / 3)) / 4;
     // El entero no cambia el dibujo (se repite); de noche distingue unas casas de otras.
-    const u0 = ((h.variant * 3 + i * 5) % 4) / 4 + ((Math.abs(Math.round(h.x * 7 + h.z * 13)) + i) % 23) * 4;
-    flat.quad([at(a0, -4, b0), at(a1, -4, b1), at(a1, 0, b1), at(a0, 0, b0)], [[0, 0], [1, 0], [1, 1], [0, 1]], plinth);
-    const floors = Math.max(1, Math.round(h.h / 3));
+    const u0 = ((variant * 3 + i * 5) % 4) / 4 + ((Math.abs(Math.round(h.x * 7 + h.z * 13)) + i) % 23) * 4;
+    const tall = h.roof - h.base[i];
+    // Medianera: donde no cabe una planta a la vista, pared ciega.
+    const blind = tall < STOREY;
+    const foot = blind ? h.roof : h.base[i];
+    // Un palmo de zócalo es piedra; un muro entero asomando por la ladera va encalado como la casa.
+    const bare = foot - h.bottom > 5.2;
+    flat.quad([at(a0, h.bottom, b0), at(a1, h.bottom, b1), at(a1, foot, b1), at(a0, foot, b0)], [[0, 0], [1, 0], [1, 1], [0, 1]], blind || bare ? color : plinth);
+    if (blind) continue;
+    const floors = Math.max(1, Math.round(tall / 3));
     for (let f = 0; f < floors; f++) {
-      const [y0, y1] = [(h.h * f) / floors, (h.h * (f + 1)) / floors];
+      const [y0, y1] = [foot + (tall * f) / floors, foot + (tall * (f + 1)) / floors];
       const v = f ? 0.5 : 0;
       const su = u0 + (f % 2) * 0.5;
       walls.quad([at(a0, y0, b0), at(a1, y0, b1), at(a1, y1, b1), at(a0, y1, b0)], [[su, v], [su + u, v], [su + u, v + 0.5], [su, v + 0.5]], color);
     }
   }
   const uvs: [number, number][] = [[0, 0], [h.w / 3, 0], [h.w / 3, h.d / 3], [0, h.d / 3]];
-  if (look.tiled && h.variant % (look.tiled + 1) === 0 && Math.min(h.w, h.d) > 4) {
+  if (look.tiled && variant % (look.tiled + 1) === 0 && Math.min(h.w, h.d) > 4) {
     const rise = Math.min(1.7, h.d * 0.24);
     const o = 0.25;
-    const ridge0 = at(-hw, h.h + rise, 0);
-    const ridge1 = at(hw, h.h + rise, 0);
+    const ridge0 = at(-hw, h.roof + rise, 0);
+    const ridge1 = at(hw, h.roof + rise, 0);
     const white = new THREE.Color('#ffffff');
-    tiles.quad([at(-hw - o, h.h - 0.05, hd + o), at(hw + o, h.h - 0.05, hd + o), ridge1, ridge0], uvs, white);
-    tiles.quad([at(hw + o, h.h - 0.05, -hd - o), at(-hw - o, h.h - 0.05, -hd - o), ridge0, ridge1], uvs, white);
+    tiles.quad([at(-hw - o, h.roof - 0.05, hd + o), at(hw + o, h.roof - 0.05, hd + o), ridge1, ridge0], uvs, white);
+    tiles.quad([at(hw + o, h.roof - 0.05, -hd - o), at(-hw - o, h.roof - 0.05, -hd - o), ridge0, ridge1], uvs, white);
     for (const side of [-1, 1]) {
-      const tri = [at(side * hw, h.h, side * hd), at(side * hw, h.h, -side * hd), at(side * hw, h.h + rise, 0)];
+      const tri = [at(side * hw, h.roof, side * hd), at(side * hw, h.roof, -side * hd), at(side * hw, h.roof + rise, 0)];
       flat.quad([tri[0], tri[1], tri[2], tri[2]], [[0, 0], [1, 0], [0.5, 1], [0.5, 1]], color);
     }
   } else {
-    const roof = color.clone().multiplyScalar(0.55).lerp(new THREE.Color(look.tiled ? '#8d5a45' : '#d8d2c4'), h.variant % 2 ? 0.55 : 0.15);
-    flat.quad([at(-hw, h.h - 0.02, hd), at(hw, h.h - 0.02, hd), at(hw, h.h - 0.02, -hd), at(-hw, h.h - 0.02, -hd)], uvs, roof);
+    const roof = color.clone().multiplyScalar(0.55).lerp(new THREE.Color(look.tiled ? '#8d5a45' : '#d8d2c4'), variant % 2 ? 0.55 : 0.15);
+    flat.quad([at(-hw, h.roof - 0.02, hd), at(hw, h.roof - 0.02, hd), at(hw, h.roof - 0.02, -hd), at(-hw, h.roof - 0.02, -hd)], uvs, roof);
     for (let i = 0; i < 4; i++) {
       const [a0, b0] = corners[i];
       const [a1, b1] = corners[(i + 1) % 4];
-      flat.quad([at(a0, h.h - 0.05, b0), at(a1, h.h - 0.05, b1), at(a1, h.h + 0.45, b1), at(a0, h.h + 0.45, b0)], uvs, color);
+      flat.quad([at(a0, h.roof - 0.05, b0), at(a1, h.roof - 0.05, b1), at(a1, h.roof + 0.45, b1), at(a0, h.roof + 0.45, b0)], uvs, color);
     }
   }
 }
@@ -251,7 +259,7 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
     const walls = new Mesher();
     const tiles = new Mesher();
     const flat = new Mesher();
-    items.forEach((h) => addHouse(h, look, walls, tiles, flat));
+    for (const h of items) h.parts.forEach((p, i) => addHouse(p, (h.variant + i * 3) & 7, look, walls, tiles, flat));
     const group = new THREE.Group();
     for (const [mesher, mat] of [[walls, wallMat], [tiles, tileMat], [flat, flatMat]] as const) {
       const geo = mesher.build();

@@ -634,6 +634,20 @@ Carga en «bajo», mismo punto y misma cámara: de 293 a **265** dibujos y de 31
 
 Lo que sigue igual: la altura del techo y la posición del parabrisas son muy parecidas entre los compactos. La oclusión ambiental de pantalla en «alto» no se ha añadido: la sombra de contacto y la horneada ya cubren lo que pedía M6, y costaría fluidez.
 
+### Estado de la fase 4
+
+Hecha y probada en local. No se ha publicado.
+
+| Código | Qué se ha hecho | Cómo se ha comprobado |
+|---|---|---|
+| M5 | Era mucho peor de lo que decía la auditoría: de las 38.759 casas a menos de 90 m de la carretera, **36.842 tenían la planta baja enterrada** más de medio metro y la mitad, casi dos metros. Ahora cada fachada arranca en el suelo que pisa: la de abajo enseña una planta más y los edificios largos bajan escalonados | `tests/houses.test.ts` recorre todas las casas de los 61 tramos (de ellos salen los 97 cortos) metro a metro: ninguna puerta ni ventana tapada |
+| E3 | Dos riscos nuevos (lajas dentadas y columnas de basalto) y dos peñascos más. Cada tipo de roca dura 85 m de ladera, en vez de cambiar a cada paso; en malpaís y costa hay más columnas | Capturas en seis puntos de cinco tramos |
+
+- **La física no cambia.** El terreno no se ha tocado: los 61 tramos se terminan igual que antes.
+- **Carga en «bajo»:** entre 0 y 3 dibujos más, según el punto; prácticamente igual.
+- **Descarga:** unos 0,6 MB más por las rocas.
+- **No se ha hecho:** tramos de tierra y saltos, que el plan dejaba como opcionales.
+
 ## 18. Estimación de dificultad
 
 | Fase | Dificultad | Riesgo de romper algo | Necesita a una persona |
