@@ -56,6 +56,9 @@ const assert = (c, m) => { if (!c) throw new Error('FALLO: ' + m); console.log('
 
 await (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  // Sin tarjeta gráfica cada fotograma puede tardar más de un segundo: se espera más, no se exige menos.
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await open(o); c.setDefaultTimeout(120000); return c; };
   const errors = [];
   if (part === 'version') {
     // Una aplicación instalada que nunca se cierra: al volver a ella tiene que encontrar la versión nueva.
@@ -175,7 +178,7 @@ await (async () => {
   await page.goto(base + '?k=1#carrera/valleseco-artenara');
   await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
   await page.keyboard.down('ArrowUp');
-  await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 30, null, { timeout: 60000 }).catch(() => {});
+  await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 30, null, { timeout: 180000 }).catch(() => {});
   const speed = await page.evaluate(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]));
   assert(speed > 30, `teclado acelera (${speed} km/h)`);
   await page.keyboard.up('ArrowUp');

@@ -28,6 +28,7 @@ const choose = async (p, name) => { await button(p, name).first().click(); await
 const tab = (p, name) => p.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name, exact: true }).click();
 async function visitor(options = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block', ...options });
+  ctx.setDefaultTimeout(120000);
   // La compilación apunta a un puerto; cada mitad tiene su propio servidor.
   if (port !== 54321) await ctx.route('http://localhost:54321/**', (r) => r.continue({ url: r.request().url().replace(':54321', `:${port}`) }));
   const page = await ctx.newPage();
