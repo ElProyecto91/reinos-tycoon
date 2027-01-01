@@ -743,9 +743,11 @@ No se ha hecho a propósito: once claves que apuntan al catálogo de coches y tr
 
 Liga completa en navegador: enlace, gestión, revisión, carrera, abandono, administración, avisos e idioma, 8 de 8.
 
+**Un fallo sin explicar.** La prueba de escritorio se quedó una vez sin arrancar el tramo sin conexión. No se ha repetido en 21 arranques dedicados ni en otras cuatro pasadas completas, con la máquina cargada, así que no se conoce la causa. Si vuelve a ocurrir, la prueba ya guarda lo que había en pantalla.
+
 #### Para publicar, en este orden
 
-1. Comprobar, solo leyendo, que no hay ninguna liga en juego: cambia la física.
+1. Comprobar, solo leyendo, que no hay ninguna liga en juego: cambia la física. El 1 de enero de 2027 había dos abiertas, con tres intentos corridos en total.
 2. Publicar la web.
 3. Aplicar `20261231001100`, `…1200`, `…1300` y `…1400`. Después de la web: al revés, los tiempos de quien siga con la versión anterior irían a revisión.
 4. Volver a desplegar la función `cuentas`.
