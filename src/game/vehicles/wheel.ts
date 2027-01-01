@@ -224,6 +224,7 @@ export interface Wheels {
   /** Goma y llanta, para ensuciarlas. */
   rubber: THREE.MeshPhysicalMaterial;
   rim: THREE.MeshPhysicalMaterial;
+  steel: THREE.MeshPhysicalMaterial;
 }
 
 /** Cuatro ruedas completas. Cada grupo gira con la rueda; la pinza deshace el giro y se queda en su sitio. */
@@ -275,5 +276,5 @@ export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: b
     }
     wheels.push(wheel);
   }
-  return { wheels, rubber: tyre, rim };
+  return { wheels, rubber: tyre, rim, steel };
 }

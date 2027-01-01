@@ -9,7 +9,8 @@ import { getCar, CARS } from '../../src/data/cars';
 import { Game } from '../../src/game/engine/game';
 import { QUALITY, type QualityName } from '../../src/game/engine/quality';
 import type { Prop } from '../../src/game/stages/scenery';
-import type { CarLook } from '../../src/game/vehicles/carModel';
+import { showWear, type CarLook } from '../../src/game/vehicles/carModel';
+import { noWear, type Wear } from '../../src/game/vehicles/damage';
 import { parkedCar } from '../../src/game/vehicles/showroom';
 import { windTime } from '../../src/game/world/billboard';
 import { buildCrowd, crowdFocus, loadPeople, PEOPLE, performers, type Performer } from '../../src/game/world/crowd';
@@ -43,6 +44,8 @@ interface View {
   desde?: [number, number, number];
   /** Suciedad 0–1. */
   polvo?: number;
+  /** Daño de cada pieza, 0–1. */
+  averias?: Partial<Wear>;
   /** Sin fondo ni asfalto, solo el coche y su sombra: para las miniaturas (scripts/miniaturas.mjs). */
   recorte?: boolean;
   /** Solo el habitáculo, sin carrocería. */
@@ -97,6 +100,7 @@ async function ver(v: View) {
     for (let i = 0; i < 80 && !car.crew; i++) await new Promise((r) => setTimeout(r, 50));
     await new Promise((r) => setTimeout(r, 300));
     if (v.polvo) car.setDirt(v.polvo);
+    if (v.averias) showWear(car, { ...noWear(), ...v.averias });
     if (v.pose) car.crew?.pose(...v.pose);
     if (v.subida !== undefined) car.board(v.subida);
     if (v.abierto && car.crew) {

@@ -510,6 +510,7 @@ export class Game {
       this.scene.remove(this.car.group);
       const old = this.car;
       this.newCar();
+      this.showWear();
       this.headlights?.attach(this.car.group);
       old.dispose();
     }
@@ -541,6 +542,8 @@ export class Game {
           this.dented = true;
         }
       } else if (e.type === 'damage') {
+        this.car.wreck(this.sim.vehicle.damage.wear);
+        this.dented = true;
         this.say(`${tr(PART_NAMES[e.part])}: ${tr(STAGE_NAMES[wearStage(this.sim.vehicle.damage.wear[e.part])])}`);
       } else if (e.type === 'penalty') {
         this.buzz(60);

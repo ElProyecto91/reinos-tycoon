@@ -248,7 +248,7 @@ await (async () => {
   await page.reload();
   assert((await page.getByLabel('Copiloto').inputValue()) === 'Nira Medina' && (await page.getByLabel('Matrícula').inputValue()) === 'TF 1234 AB', 'la tripulación y la matrícula se guardan');
   await page.getByRole('button', { name: 'BMV M3 E30', exact: false }).first().click();
-  await page.getByRole('button', { name: /Marcar como favorito/ }).click();
+  await page.getByRole('button', { name: '☆ Favorito' }).click();
   await page.goto(base + '?h=1#inicio');
   await page.getByText('Tu favorito').waitFor();
   assert((await page.getByTestId('coche-portada').getAttribute('data-coche')) === 'bmv-m3-e30', 'la portada enseña el coche favorito');

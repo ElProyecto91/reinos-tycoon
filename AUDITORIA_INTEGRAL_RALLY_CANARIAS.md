@@ -617,8 +617,6 @@ Medido con el motor real, sin ayudas. «Con botones» es un conductor simulado q
 - **Antes de publicar:** comprobar que no hay ninguna liga abierta. Cambiar la física a mitad de una jornada sería injusto con quien ya corrió.
 - **Falta una persona:** que cinco personas conduzcan con el móvil y digan si se siente bien.
 
----
-
 ### Estado de la fase 3
 
 Hecha y probada en local. No se ha publicado.
@@ -647,6 +645,23 @@ Hecha y probada en local. No se ha publicado.
 - **Carga en «bajo»:** entre 0 y 3 dibujos más, según el punto; prácticamente igual.
 - **Descarga:** unos 0,6 MB más por las rocas.
 - **No se ha hecho:** tramos de tierra y saltos, que el plan dejaba como opcionales.
+
+### Estado de la fase 5
+
+Hecha y probada en local. Sin publicar.
+
+| Punto | Qué había | Qué hay ahora | Comprobado |
+|---|---|---|---|
+| E7 · Garaje | El coche quedaba debajo de la lista de 16 y desaparecía al bajar a pintarlo | El coche se queda fijo a la vista: arriba en vertical, al lado en apaisado y en ordenador. Se gira con el dedo. Nombre y favorito, siempre con él | 390×844, 844×390 y 1280×720, sin desbordes |
+| Daños por pieza | Solo chapa hundida, igual para casi todo | Cada una de las diez piezas cambia algo: parabrisas estrellado, faros rotos, rueda caída o torcida, goma sin aire, discos quemados, escape y labio descolgados, retrovisor perdido. Los arañazos ya no son cuadrados y los faros se hunden con su chapa | `tests/wreck.test.ts`: las diez se notan, reparar deja el coche como salió y un roce leve no tuerce nada |
+| Charcos | No había | Refrigerante y aceite en el suelo del taller si el radiador, el motor o la caja pierden | Prueba y capturas |
+| Taller | Dos mecánicos junto a un coche quieto | El coche sube a borriquetas, se sueltan las ruedas que tocan y quedan en el suelo con el disco a la vista; chispas al enderezar chapa; al terminar se monta y baja | Secuencia completa en capturas. Con «reducir movimiento» se salta la animación |
+
+Todo es visual: la física de los daños no cambia, ni los tiempos.
+
+Límites: la prueba en móvil se ha hecho en un navegador con pantalla y dedos de móvil simulados, no en un teléfono real. Las ruedas se sueltan solo en el lado de los mecánicos.
+
+---
 
 ## 18. Estimación de dificultad
 

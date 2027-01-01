@@ -29,9 +29,23 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
     ring.position.y = 0.005;
     const turn = new THREE.Group();
     turn.rotation.y = 0.9;
+    const canvas = ref.current!;
+    let held = false;
+    let from = 0;
+    const down = (e: PointerEvent) => { held = true; from = e.clientX; canvas.setPointerCapture(e.pointerId); };
+    const move = (e: PointerEvent) => {
+      if (!held) return;
+      turn.rotation.y += (e.clientX - from) * 0.009;
+      from = e.clientX;
+    };
+    const up = () => { held = false; };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
     scene.add(floor, ring, turn);
     holder.current = turn;
-    room.onFrame = (dt) => { turn.rotation.y += dt * 0.45; };
+    room.onFrame = (dt) => { if (!held) turn.rotation.y += dt * 0.35; };
     room.onResize = (aspect) => {
       // En pantallas estrechas se aleja para que el coche quepa entero.
       const d = Math.max(6.6, 9.4 / aspect);
@@ -39,6 +53,7 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
       camera.lookAt(0, 0.6, 0);
     };
     return () => {
+      for (const [type, f] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] as const) canvas.removeEventListener(type, f as EventListener);
       floor.geometry.dispose();
       ring.geometry.dispose();
       room.dispose();
@@ -56,7 +71,7 @@ function Preview({ spec, look }: { spec: CarSpec; look: CarLook }) {
     };
   }, [spec, look]);
 
-  return <canvas ref={ref} className="h-60 w-full sm:h-80" aria-label={tr`Vista 3D de ${spec.name}`} />;
+  return <canvas ref={ref} data-testid="coche-garaje" className="h-[26vh] max-h-80 min-h-32 w-full touch-pan-y sm:h-[52vh]" aria-label={tr`Vista 3D de ${spec.name}. Arrastra para girarlo.`} />;
 }
 
 function Swatches({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {
@@ -106,15 +121,23 @@ export default function Garage() {
 
   return (
     <Screen title={tr`Garaje`} kicker={tr`Selección de vehículo`}>
-      <CarPicker label={tr`Coche`} value={s.carId} onChange={(carId) => s.set({ carId })} wide={8} />
-      <button type="button" aria-pressed={s.favorite === spec.id} onClick={() => s.set({ favorite: s.favorite === spec.id ? null : spec.id })} className={`cut race-label mb-4 px-4 py-2 text-base transition ${s.favorite === spec.id ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>
-        {s.favorite === spec.id ? tr`★ Es tu favorito: sale en la portada` : tr`☆ Marcar como favorito`}
-      </button>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Panel>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {/* El coche se queda a la vista mientras se elige y se pinta: arriba en vertical, al lado en apaisado. */}
+        <section className="sticky top-0 z-10 -mx-4 self-start border-b border-line bg-panel px-4 pt-2 pb-3 sm:mx-0 sm:border">
           <Preview spec={spec} look={shown} />
-          <div className="race-label text-ambar">{tr(spec.category)} · {tr(DRIVES[spec.drive])}</div>
-          <h2 className="race-title text-3xl">{spec.name}</h2>
+          <div className="flex items-end gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="race-label truncate text-sm text-ambar">{tr(spec.category)} · {tr(DRIVES[spec.drive])}</div>
+              <h2 className="race-title truncate text-2xl sm:text-3xl">{spec.name}</h2>
+            </div>
+            <button type="button" aria-pressed={s.favorite === spec.id} title={tr`El favorito sale en la portada`} onClick={() => s.set({ favorite: s.favorite === spec.id ? null : spec.id })} className={`cut race-label shrink-0 px-3 py-2 text-base transition ${s.favorite === spec.id ? 'bg-ambar text-black' : 'bg-white/8 hover:bg-white/15'}`}>
+              {s.favorite === spec.id ? tr`★ Favorito` : tr`☆ Favorito`}
+            </button>
+          </div>
+        </section>
+        <div className="grid min-w-0 content-start gap-4">
+        <CarPicker label={tr`Coche`} value={s.carId} onChange={(carId) => s.set({ carId })} wide="lado" />
+        <Panel>
           <p className="mb-3 text-sm text-white/70">{tr(spec.description)}</p>
           <p className="race-label mb-3 text-sm">{Math.round(spec.power / 1000)} kW · {spec.mass} kg · {Math.round(spec.gears[spec.gears.length - 1] * 3.6)} km/h</p>
           {Object.entries(stats).map(([k, v]) => (
@@ -144,6 +167,7 @@ export default function Garage() {
           <Swatches label={tr`Casco`} value={helmet} onChange={(c) => s.set({ helmet: c })} />
           <p className="text-xs text-white/50">{tr`Los coches están disponibles desde el principio. Algunas decoraciones y detalles se ganan jugando; no hay compras.`}</p>
         </Panel>
+        </div>
       </div>
     </Screen>
   );

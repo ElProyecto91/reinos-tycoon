@@ -18,7 +18,7 @@ const TEXTS: Record<string, string> = {
 
   // Garaje y coches
   'Selección de vehículo': 'Car selection', Coche: 'Car', 'Vista 3D de {0}': '3D view of {0}', 'Detalles ganados': 'Extras earned',
-  '★ Es tu favorito: sale en la portada': '★ Your favourite: shown on the home screen', '☆ Marcar como favorito': '☆ Mark as favourite',
+  '★ Favorito': '★ Favourite', '☆ Favorito': '☆ Favourite', 'El favorito sale en la portada': 'Your favourite is shown on the home screen',
   Aceleración: 'Acceleration', Punta: 'Top speed', Frenada: 'Braking', Agarre: 'Grip', Carrocería: 'Bodywork', Detalles: 'Accent', Llantas: 'Wheels', Decoración: 'Livery', Detalle: 'Extra',
   Lisa: 'Plain', Franjas: 'Stripes', Diagonal: 'Diagonal', Bicolor: 'Two-tone', Ajedrez: 'Chequered', Alisios: 'Trade winds', Volcán: 'Volcano',
   Calima: 'Calima', 'Bandera canaria': 'Canarian flag', Pintadera: 'Pintadera', Rayo: 'Lightning',

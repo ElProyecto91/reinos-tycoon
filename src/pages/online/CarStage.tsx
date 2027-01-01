@@ -4,6 +4,7 @@ import { wearColor } from '../../components/CarWear';
 import type { CarSpec } from '../../data/cars';
 import { showWear, type CarLook, type CarMesh } from '../../game/vehicles/carModel';
 import { PART_NAMES, PARTS, wearStage, type Part, type Wear } from '../../game/vehicles/damage';
+import { puddles, RepairBay } from '../../game/vehicles/repair';
 import { createShowroom, parkedCar } from '../../game/vehicles/showroom';
 import { workshopSet } from '../../game/vehicles/workshopSet';
 import { tr, trOptions } from '../../i18n';
@@ -24,8 +25,11 @@ export function CarStage({ spec, look, wear, working = null, onPart }: { spec: C
   const marks = useRef<Partial<Record<Part, HTMLButtonElement | null>>>({});
   const [view, setView] = useState<View>('giro');
   const [ready, setReady] = useState(false);
-  const stage = useRef<{ turn: THREE.Group; car: CarMesh | null; view: View; angle: number } | null>(null);
+  const stage = useRef<{ turn: THREE.Group; car: CarMesh | null; bay: RepairBay | null; view: View; angle: number } | null>(null);
   const busy = !!working;
+  // Las últimas piezas en obra y cuánto está desmontado: al acabar la reparación, el coche vuelve a montarse y baja.
+  const job = useRef<{ parts: Part[]; wear: Wear; up: number }>({ parts: [], wear, up: 0 });
+  const jobKey = working?.join() ?? '';
 
   useEffect(() => {
     const el = canvas.current!;
@@ -34,11 +38,13 @@ export function CarStage({ spec, look, wear, working = null, onPart }: { spec: C
     const { scene, camera } = room;
     const set = workshopSet(busy);
     const turn = new THREE.Group();
-    turn.rotation.y = ANGLE.giro;
+    // En obra, de cara al lado donde trabajan.
+    const first = busy ? -0.85 : ANGLE.giro;
+    turn.rotation.y = job.current.up > 0 && !busy ? -0.85 : first;
     // Quien trabaja en el coche gira con él: siempre está junto a su pieza.
     scene.add(set.group, turn);
     turn.add(set.crew);
-    const state = { turn, car: null as CarMesh | null, view: 'giro' as View, angle: ANGLE.giro };
+    const state = { turn, car: null as CarMesh | null, bay: null as RepairBay | null, view: 'giro' as View, angle: first };
     stage.current = state;
     let dragging = false;
     let from = 0;
@@ -50,6 +56,12 @@ export function CarStage({ spec, look, wear, working = null, onPart }: { spec: C
     room.onResize = (a) => { aspect = a; };
     room.onFrame = (dt) => {
       set.tick(dt);
+      if (state.bay) {
+        const j = job.current;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        j.up = still ? Number(busy) : Math.min(1, Math.max(0, j.up + (busy ? dt / 4.5 : -dt / 3)));
+        state.bay.update(dt, j.up, busy && j.up > 0.95 && !still);
+      }
       if (state.view === 'giro' && !dragging && !busy) state.angle += dt * 0.16;
       const inside = state.view === 'interior' && state.car;
       const goal = inside ? 0 : state.angle;
@@ -105,6 +117,8 @@ export function CarStage({ spec, look, wear, working = null, onPart }: { spec: C
     const state = stage.current;
     if (!state) return;
     let car: CarMesh | null = null;
+    let bay: RepairBay | null = null;
+    const spills = puddles(wear);
     let gone = false;
     void document.fonts.load('italic 800 80px "Barlow Condensed"').catch(() => undefined).then(() => {
       if (gone) return;
@@ -112,18 +126,30 @@ export function CarStage({ spec, look, wear, working = null, onPart }: { spec: C
       showWear(car, wear);
       car.setDirt(0.1 + 0.5 * wear.carroceria, new THREE.Color('#7a5a42'));
       state.car = car;
-      state.turn.add(car.group);
+      state.turn.add(car.group, spills);
+      if (busy) Object.assign(job.current, { parts: jobKey.split(',') as Part[], wear });
+      if (busy || job.current.up > 0) {
+        bay = state.bay = new RepairBay(car, job.current.parts, job.current.wear, spec.track);
+        bay.update(0, job.current.up, false);
+        state.turn.add(bay.group);
+      }
       setReady(true);
     });
     return () => {
       gone = true;
+      spills.dispose();
       if (car) {
-        state.turn.remove(car.group);
+        if (bay) {
+          state.turn.remove(bay.group);
+          bay.dispose();
+          if (state.bay === bay) state.bay = null;
+        }
+        state.turn.remove(car.group, spills);
         if (state.car === car) state.car = null;
         car.dispose();
       }
     };
-  }, [spec, look, wear, busy]);
+  }, [spec, look, wear, busy, jobKey]);
 
   const show = (v: View) => {
     setView(v);
