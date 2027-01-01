@@ -31,12 +31,13 @@ jobs:
   # Cada parte en su máquina: dos navegadores dibujando sin tarjeta gráfica se ahogan en una sola.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         parte: [movil, escritorio, ligas]
     env:
+      ESPERA: 6
       DIST: /tmp/liga
       POSTGREST: /tmp/postgrest
     steps:

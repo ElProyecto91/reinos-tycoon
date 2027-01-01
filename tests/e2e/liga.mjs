@@ -16,6 +16,8 @@ const server = spawn('python3', ['-I', '-m', 'http.server', String(port + 5), '-
 const base = `http://localhost:${port + 5}/`;
 // Los avisos necesitan el Chromium completo: la versión reducida los da siempre por bloqueados.
 const browser = await chromium.launch({ ...(PART === 'avisos' && { channel: 'chromium' }), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// Sin tarjeta gráfica y con pocos núcleos todo tarda varias veces más: ESPERA alarga los límites, no rebaja lo que se exige.
+const SLOW = Number(process.env.ESPERA) || 1;
 const t0 = Date.now();
 const ok = (c, label) => {
   if (!c) throw new Error(`FALLO ${label}`);
@@ -28,11 +30,10 @@ const choose = async (p, name) => { await button(p, name).first().click(); await
 const tab = (p, name) => p.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name, exact: true }).click();
 async function visitor(options = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block', ...options });
-  ctx.setDefaultTimeout(120000);
   // La compilación apunta a un puerto; cada mitad tiene su propio servidor.
   if (port !== 54321) await ctx.route('http://localhost:54321/**', (r) => r.continue({ url: r.request().url().replace(':54321', `:${port}`) }));
   const page = await ctx.newPage();
-  page.setDefaultTimeout(30000);
+  page.setDefaultTimeout(30000 * SLOW);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('dialog', (d) => void d.accept());
@@ -48,7 +49,7 @@ async function person(n, options) {
   return page;
 }
 async function until(test, seconds) {
-  for (let i = 0; i < seconds * 2; i++) {
+  for (let i = 0; i < seconds * 2 * SLOW; i++) {
     if (test()) return;
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -63,16 +64,16 @@ async function race(p, label, { offline = false } = {}) {
   const at = p.url().split('#')[1];
   const length = Number(db.sql(`select length_m from public.sprints where id = '${at.split('/')[1].split('?')[0]}'`));
   await reopen(p, `${at}&skip=${length - 90}`);
-  await p.getByText('Oficial', { exact: true }).waitFor({ timeout: 60000 });
+  await p.getByText('Oficial', { exact: true }).waitFor({ timeout: 60000 * SLOW });
   // El servidor apunta la salida real; desde ahí pasa el tiempo que se ha saltado el piloto automático.
   await until(() => db.sql("select count(*) from public.league_attempts where status = 'en_curso' and went_at is not null") === '1', 60);
   db.advance('48 seconds');
   if (offline) {
     await p.context().setOffline(true);
-    await p.getByText(/Resultado oficial pendiente de envío/).waitFor({ timeout: 180000 });
+    await p.getByText(/Resultado oficial pendiente de envío/).waitFor({ timeout: 180000 * SLOW });
     await p.context().setOffline(false);
   }
-  await p.getByText(/Resultado oficial recibido/).waitFor({ timeout: 180000 });
+  await p.getByText(/Resultado oficial recibido/).waitFor({ timeout: 180000 * SLOW });
 }
 const quick = (n, day, car, ms, wear = '{}') => db.as(n, `
   do $$ declare a jsonb; begin
@@ -287,7 +288,7 @@ try {
     await reopen(player, 'carrera/la-salemera');
     await until(() => db.sql(`select count(*) from app.play_days d join public.profiles p on p.id = d.user_id where p.display_name = 'Nira' and d.runs = 1`) === '1', 100);
     ok(true, 'la salida de una carrera por libre queda contada');
-    await boss.getByTestId('ahora').getByText(/^Corriendo La Salemera/).waitFor({ timeout: 40000 });
+    await boss.getByTestId('ahora').getByText(/^Corriendo La Salemera/).waitFor({ timeout: 40000 * SLOW });
     ok(true, 'y el panel lo enseña solo, sin recargar');
     await boss.waitForTimeout(500);
     await boss.screenshot({ path: `${out}admin-1-ahora.png`, fullPage: true });
@@ -433,14 +434,14 @@ try {
     await p.getByRole('heading', { name: 'Settings' }).waitFor();
     const { lengthM } = JSON.parse(readFileSync('src/data/stages/tramos.json')).find((s) => s.id === 'la-salemera');
     await reopen(p, `carrera/la-salemera?skip=${lengthM - 330}`);
-    await p.waitForFunction(() => document.querySelector('[data-testid=copiloto]')?.textContent.length > 3, null, { timeout: 120000 });
+    await p.waitForFunction(() => document.querySelector('[data-testid=copiloto]')?.textContent.length > 3, null, { timeout: 120000 * SLOW });
     await p.waitForTimeout(6000);
     const note = await p.getByTestId('copiloto').textContent();
     ok(/Left|Right|Hairpin|Crest|Finish/.test(note), `el copiloto canta en inglés: ${note}`);
-    await p.screenshot({ path: `${out}en-carrera.png`, timeout: 90000 });
-    await p.getByText('Driving', { exact: true }).waitFor({ timeout: 240000 });
+    await p.screenshot({ path: `${out}en-carrera.png`, timeout: 90000 * SLOW });
+    await p.getByText('Driving', { exact: true }).waitFor({ timeout: 240000 * SLOW });
     await p.waitForTimeout(1500);
-    await p.screenshot({ path: `${out}en-resultado.png`, timeout: 90000 });
+    await p.screenshot({ path: `${out}en-resultado.png`, timeout: 90000 * SLOW });
     throw 'fin';
   }
 
@@ -469,19 +470,19 @@ try {
     await reopen(a, league);
     await button(a, 'Correr intento 1 de 3').click();
     await a.waitForURL(/#carrera\//);
-    await a.waitForFunction(() => JSON.parse(localStorage.getItem('rc:v1:official'))?.started, null, { timeout: 90000 });
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem('rc:v1:official'))?.started, null, { timeout: 90000 * SLOW });
     ok(await a.getByTestId('danos').getByText('68 %').count(), 'la silueta sale con los daños que traía el coche');
     await a.waitForTimeout(5000);
     // Con recorte: pedir la captura del elemento espera a que esté quieto, y con gráficos por software no llega.
     await a.screenshot({ path: `${out}liga-silueta.png`, clip: await a.getByTestId('danos').boundingBox() });
     await a.keyboard.down('ArrowUp');
     await a.keyboard.down('ArrowRight');
-    await a.getByText('Abandono', { exact: false }).first().waitFor({ timeout: 90000 });
+    await a.getByText('Abandono', { exact: false }).first().waitFor({ timeout: 90000 * SLOW });
     await a.screenshot({ path: `${out}liga-abandono.png` });
     await a.keyboard.up('ArrowUp');
     await a.keyboard.up('ArrowRight');
     ok(true, 'el accidente deja el coche parado en el tramo');
-    await a.getByText(/Resultado oficial recibido: abandono anotado/).waitFor({ timeout: 60000 });
+    await a.getByText(/Resultado oficial recibido: abandono anotado/).waitFor({ timeout: 60000 * SLOW });
     await a.screenshot({ path: `${out}liga-abandono-resumen.png` });
     await button(a, 'Volver a la liga').click();
     await a.getByTestId('intentos').getByText(/Abandono · /).waitFor();
@@ -513,7 +514,7 @@ try {
 
     await button(b, 'Correr intento 2 de 3').click();
     await b.waitForURL(/#carrera\//);
-    await b.waitForFunction(() => JSON.parse(localStorage.getItem('rc:v1:official'))?.started, null, { timeout: 90000 });
+    await b.waitForFunction(() => JSON.parse(localStorage.getItem('rc:v1:official'))?.started, null, { timeout: 90000 * SLOW });
     await b.reload();
     await b.getByText(/ya tomó la salida/).waitFor();
     await reopen(b, league);
@@ -538,14 +539,14 @@ try {
     await reopen(b, league);
     await button(b, 'Ver a todos a la vez').click();
     const board = b.getByRole('list', { name: 'Seguir a' });
-    await board.getByRole('button').nth(1).waitFor({ timeout: 90000 });
+    await board.getByRole('button').nth(1).waitFor({ timeout: 90000 * SLOW });
     ok((await board.getByRole('button').count()) === 2 && (await board.getByRole('button', { pressed: true }).textContent()).includes('Nira'), 'salen los dos a la vez y empieza siguiendo a quien la mira');
     await board.getByText('Sin repetición: Dácil').waitFor();
     await board.getByRole('button', { pressed: false }).dispatchEvent('click');
     await b.waitForFunction(() => document.querySelector('ol [aria-pressed=true]')?.textContent.includes('Yeray'));
     await button(b, 'Helicóptero').dispatchEvent('click');
     await b.waitForTimeout(3000);
-    await b.screenshot({ path: `${out}liga-todos.png`, timeout: 90000 });
+    await b.screenshot({ path: `${out}liga-todos.png`, timeout: 90000 * SLOW });
     ok(true, 'tocar un nombre lleva la cámara a su coche');
   } else {
     for (const ms of [54210, 53050, 55500]) quick(2, 1, 'peugiot-208-r4', ms, '{"frenos_del":35}');

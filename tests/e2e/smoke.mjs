@@ -9,6 +9,8 @@ import { chromium, devices } from 'playwright';
 
 const out = 'screenshots/tmp/';
 mkdirSync(out, { recursive: true });
+// Sin tarjeta gráfica y con pocos núcleos todo tarda varias veces más: ESPERA alarga los límites, no rebaja lo que se exige.
+const SLOW = Number(process.env.ESPERA) || 1;
 const part = process.env.PARTE;
 const port = { movil: '4175', subida: '4176', version: '4177' }[part] ?? '4174';
 const base = `http://localhost:${port}/`;
@@ -46,7 +48,7 @@ async function blankFrames(page) {
   for (const less of [30, 0]) {
     await page.setViewportSize({ width, height: height - less });
     await page.evaluate(() => { window.__from = window.__seen.length; });
-    await page.waitForFunction(() => window.__seen.length > window.__from + 4, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__seen.length > window.__from + 4, null, { timeout: 30000 * SLOW });
   }
   const seen = await page.evaluate(() => window.__seen);
   // Un fotograma vacío antes del primero dibujado no cuenta: el lienzo aún no se ha pintado tras empezar a mirar.
@@ -56,9 +58,8 @@ const assert = (c, m) => { if (!c) throw new Error('FALLO: ' + m); console.log('
 
 await (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  // Sin tarjeta gráfica cada fotograma puede tardar más de un segundo: se espera más, no se exige menos.
   const open = browser.newContext.bind(browser);
-  browser.newContext = async (o) => { const c = await open(o); c.setDefaultTimeout(120000); return c; };
+  browser.newContext = async (o) => { const c = await open(o); c.setDefaultTimeout(30000 * SLOW); return c; };
   const errors = [];
   if (part === 'version') {
     // Una aplicación instalada que nunca se cierra: al volver a ella tiene que encontrar la versión nueva.
@@ -67,10 +68,10 @@ await (async () => {
     const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     const mark = () => page.evaluate(() => { window.__same = true; });
     const same = () => page.evaluate(() => !!window.__same);
-    const renewed = () => page.waitForFunction(() => !window.__same && navigator.serviceWorker.controller, null, { timeout: 120000 });
+    const renewed = () => page.waitForFunction(() => !window.__same && navigator.serviceWorker.controller, null, { timeout: 120000 * SLOW });
     await page.goto(base);
     await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true, boarding: false })));
-    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 });
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 * SLOW });
     await mark();
     await back();
     await page.waitForTimeout(3000);
@@ -80,7 +81,7 @@ await (async () => {
     await renewed();
     assert(true, 'volver al juego con versión nueva la instala y recarga solo');
     await page.evaluate(() => { location.hash = 'carrera/valleseco-artenara'; });
-    await page.getByTestId('reloj').waitFor({ timeout: 120000 });
+    await page.getByTestId('reloj').waitFor({ timeout: 120000 * SLOW });
     await mark();
     release++;
     const before = lookups;
@@ -110,18 +111,18 @@ await (async () => {
     await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', muted: true })));
     await page.goto(base + '?s=1#carrera/valleseco-artenara');
     const skip = page.getByRole('button', { name: /Saltar/ });
-    await skip.waitFor({ timeout: 120000 });
+    await skip.waitFor({ timeout: 120000 * SLOW });
     assert(!(await page.getByTestId('reloj').count()), 'mientras suben no hay cronómetro ni cuenta atrás');
-    await page.getByTestId('reloj').waitFor({ timeout: 180000 });
+    await page.getByTestId('reloj').waitFor({ timeout: 180000 * SLOW });
     assert(!(await skip.count()), 'la subida termina sola y empieza la cuenta atrás');
     await page.evaluate(() => { location.hash = 'inicio'; });
     await page.waitForTimeout(500);
     await page.evaluate(() => { location.hash = 'carrera/valleseco-artenara'; });
-    await page.getByTestId('reloj').waitFor({ timeout: 120000 });
+    await page.getByTestId('reloj').waitFor({ timeout: 120000 * SLOW });
     assert(!(await skip.count()), 'en la segunda salida ya no se repite');
     await page.goto(base + '?s=2#carrera/valleseco-artenara');
-    await skip.click({ timeout: 120000, force: true });
-    await page.getByTestId('reloj').waitFor({ timeout: 60000 });
+    await skip.click({ timeout: 120000 * SLOW, force: true });
+    await page.getByTestId('reloj').waitFor({ timeout: 60000 * SLOW });
     assert(true, 'se puede saltar');
     assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
     return browser.close();
@@ -135,15 +136,15 @@ await (async () => {
     await page.screenshot({ path: out + name + '-inicio.png' });
     await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', boarding: false })));
     await page.goto(base + '?m=1#carrera/valleseco-artenara');
-    await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
-    await page.waitForFunction(() => !/^0:00\.000/.test(document.body.innerText.trim()), null, { timeout: 120000 });
+    await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 * SLOW });
+    await page.waitForFunction(() => !/^0:00\.000/.test(document.body.innerText.trim()), null, { timeout: 120000 * SLOW });
     // Acelerar pulsando el botón táctil GAS con un dedo real (CDP).
     const gas = await page.getByRole('button', { name: 'Acelerador' }).boundingBox();
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: gas.x + gas.width / 2, y: gas.y + gas.height / 2 }] });
     // Con gráficos por software el juego va a cámara lenta: se espera por velocidad, no por reloj.
     const kmh = () => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 20;
-    await page.waitForFunction(kmh, null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(kmh, null, { timeout: 60000 * SLOW }).catch(() => {});
     const speed = await page.evaluate(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]));
     await page.screenshot({ path: out + name + '-carrera.png' });
     assert(speed > 20, `${name}: el botón táctil acelera (${speed} km/h)`);
@@ -159,7 +160,7 @@ await (async () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.screenshot({ path: out + name + '-botones.png' });
     await page.goto(base + '?m=2#carrera/valleseco-artenara');
-    await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
+    await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 * SLOW });
     const to = await brake.boundingBox();
     assert(Math.abs(to.x - from.x + 30) < 2 && Math.abs(to.y - from.y + 60) < 2, `${name}: el freno sale donde se dejó (${Math.round(to.x - from.x)}, ${Math.round(to.y - from.y)})`);
     assert(await blankFrames(page) === 0, `${name}: cambiar el tamaño de la pantalla no deja ningún fotograma en negro`);
@@ -176,9 +177,9 @@ await (async () => {
   await page.goto(base);
   await page.evaluate(() => localStorage.setItem('rc:v1:settings', JSON.stringify({ quality: 'bajo', boarding: false })));
   await page.goto(base + '?k=1#carrera/valleseco-artenara');
-  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
+  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 * SLOW });
   await page.keyboard.down('ArrowUp');
-  await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 30, null, { timeout: 180000 }).catch(() => {});
+  await page.waitForFunction(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]) > 30, null, { timeout: 60000 * SLOW }).catch(() => {});
   const speed = await page.evaluate(() => Number(document.body.innerText.match(/(\d+)\s*\n?\s*km\/h/i)?.[1]));
   assert(speed > 30, `teclado acelera (${speed} km/h)`);
   await page.keyboard.up('ArrowUp');
@@ -194,13 +195,13 @@ await (async () => {
   const t3 = await page.evaluate(() => document.body.innerText.match(/\d:\d\d\.\d{3}/)[0]);
   assert(t3 === '0:00.000', `R reinicia el tramo (${t3})`);
   await page.goto(base + '?f=1#carrera/las-palmas?demo&skip=2950');
-  await page.getByText('Demostración: este tiempo no se guarda.').waitFor({ timeout: 120000 });
+  await page.getByText('Demostración: este tiempo no se guarda.').waitFor({ timeout: 120000 * SLOW });
   await page.screenshot({ path: out + 'meta.png' });
   assert(true, 'la pantalla de meta aparece');
   assert(await page.evaluate(() => getComputedStyle(document.querySelector('.wipe')).visibility) === 'hidden', 'el barrido entre pantallas no se queda puesto');
   await page.getByRole('button', { name: 'Ver repetición' }).click();
   const at = () => page.getByLabel('Momento de la carrera').inputValue().then(Number);
-  await page.waitForFunction(() => Number(document.querySelector('input[type=range]')?.value) > 2, null, { timeout: 60000 });
+  await page.waitForFunction(() => Number(document.querySelector('input[type=range]')?.value) > 2, null, { timeout: 60000 * SLOW });
   await page.getByRole('button', { name: 'Detener' }).click();
   await page.waitForTimeout(300);
   const stop = await at();
@@ -208,7 +209,7 @@ await (async () => {
   assert((await at()) === stop, `la repetición avanza y se detiene (${stop} s)`);
   const bar = await page.getByLabel('Momento de la carrera').boundingBox();
   await page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
-  await page.waitForFunction((t) => Number(document.querySelector('input[type=range]').value) > t + 30, stop, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction((t) => Number(document.querySelector('input[type=range]').value) > t + 30, stop, { timeout: 10000 * SLOW }).catch(() => {});
   const middle = await at();
   assert(middle > stop + 30, `la repetición salta al momento elegido (${middle} s)`);
   await page.keyboard.press('ArrowRight');
@@ -243,14 +244,14 @@ await (async () => {
   await page.goto(base + '?d=1#mapa');
   await page.getByRole('button', { name: 'Isla de Lanzarote' }).click();
   await page.getByRole('button', { name: /sin conexión/i }).click();
-  await page.getByText('Este rally ya se puede correr sin conexión.').waitFor({ timeout: 90000 });
+  await page.getByText('Este rally ya se puede correr sin conexión.').waitFor({ timeout: 90000 * SLOW });
   await ctx.setOffline(true);
   await page.goto(base + '?off=1#carrera/valleseco-artenara').catch(() => {});
   await page.reload();
-  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
+  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 * SLOW });
   assert(true, 'sin conexión se puede cargar y empezar el tramo');
   await page.goto(base + '?off=2#carrera/maguez-arrieta');
-  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 });
+  await page.waitForSelector('[data-testid=copiloto]', { timeout: 120000 * SLOW });
   assert(true, 'sin conexión se puede correr un rally guardado');
   assert(errors.length === 0, `sin errores de página ${errors.slice(0, 5).join(' | ')}`);
   await browser.close();
