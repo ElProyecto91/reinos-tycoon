@@ -55,6 +55,18 @@ function Gauge() {
   );
 }
 
+/** Desde dentro el salpicadero ya lleva los relojes: aquí basta una línea que no lo tape. */
+function MiniGauge() {
+  const { speed, gear, rpm } = useHud();
+  return (
+    <div className="race-title tabnum flex items-baseline gap-2 border-r-4 border-rojo bg-black/65 px-3 py-1 text-3xl not-italic" data-testid="reloj">
+      <span className={rpm > 0.93 ? 'text-rojo' : ''}>{gear === -1 ? 'R' : gear}</span>
+      <span>{Math.round(speed)}</span>
+      <span className="race-label text-xs text-white/60 not-italic">km/h</span>
+    </div>
+  );
+}
+
 /** Avance por el tramo, de la salida (abajo) a la meta (arriba). */
 function StageBar() {
   const { progress, splitMarks, remaining } = useHud();
@@ -288,9 +300,9 @@ export default function Race({ stageId, demo, skip, measure, official: wantsOffi
             <div className="race-title hud-shadow absolute top-[32%] w-full text-center text-9xl">{Math.ceil(hud.countdown)}</div>
           )}
 
-          <div className={`absolute right-3 ${touch ? 'top-20 portrait:top-48 origin-top-right scale-[0.68]' : 'bottom-4'} flex items-end gap-2`}>
+          <div className={`absolute right-3 ${touch ? 'top-20 portrait:top-48 origin-top-right scale-[0.68]' : hud.inside ? 'top-20 origin-top-right scale-75' : 'bottom-4'} flex gap-2 ${hud.inside ? 'items-start' : 'items-end'}`}>
             {hud.wear && <LiveWear wear={hud.wear} limit={RETIRE[official?.retire ?? 'no']?.limit} />}
-            <Gauge />
+            {hud.inside ? <MiniGauge /> : <Gauge />}
           </div>
         </div>
       )}

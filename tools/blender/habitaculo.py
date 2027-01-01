@@ -14,6 +14,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import salpicaderos
 import subida
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +26,8 @@ CELL = {
     'mono': (0, 0, 512, 512), 'cabeza': (512, 0, 256, 256), 'baquet': (768, 0, 256, 256), 'casco': (512, 256, 512, 256),
     'carbono': (768, 512, 256, 256), 'notas': (512, 512, 256, 256),
     'alisio': (0, 640, 256, 64), 'cumbre': (256, 640, 256, 64), 'rally': (0, 704, 256, 64), 'bandera': (256, 704, 96, 64),
+    'aro': (0, 512, 128, 64), 'claxon': (128, 512, 128, 128), 'centro': (256, 512, 128, 128), 'reloj': (384, 512, 128, 128),
+    'botones': (0, 768, 512, 64), 'rotulos': (0, 832, 512, 64), 'placa': (512, 768, 384, 58), 'puerta': (512, 832, 384, 128), 'jaula': (0, 896, 256, 48),
     'blanco': (1000, 1000, 24, 24),
 }
 V = lambda *a: np.array(a, float)
@@ -32,7 +35,18 @@ unit = lambda v: v / max(1e-9, np.linalg.norm(v))
 
 # ---------------------------------------------------------------- piezas: (vértices, caras, uv por esquina, color, mov, tipo)
 parts = []
-#: Tipos: 0 mate, 1 mono, 2 casco (barniz), 3 metal, 4 pantalla con luz propia, 5 piel.
+#: Tipos: 0 mate, 1 mono, 2 casco (barniz), 3 metal, 4 pantalla con luz propia, 5 piel, 6 flocado, 7 vinilo, 8 carbono, 9 espuma, 10 pintura, 11 cinta, 12 espejo.
+#: Cada pieza es de los tres habitáculos (−1) o de uno, y puede ser fina: esas solo se dibujan con la cámara dentro.
+TAG = dict(variant=-1, fine=False)
+
+
+def tag(variant=None, fine=None):
+    if variant is None and fine is None:
+        TAG.update(variant=-1, fine=False)
+    if variant is not None:
+        TAG.update(variant=variant, fine=False)
+    if fine is not None:
+        TAG['fine'] = fine
 
 
 def cell_uv(cell, u, v):
@@ -53,7 +67,7 @@ def add(co, faces, uv=None, cell='blanco', colour=(1, 1, 1), mov=None, kind=0, s
         w[:, BONE[rig]] = 1
     elif rig is not None:
         w[:] = rig
-    parts.append(dict(rig=w, co=co, faces=faces, uv=uv, cell=cell, colour=colour, mov=np.zeros((len(co), 3)) if mov is None else np.asarray(mov, float), kind=kind, sharp=sharp))
+    parts.append(dict(rig=w, co=co, faces=faces, uv=uv, cell=cell, colour=colour, mov=np.zeros((len(co), 3)) if mov is None else np.asarray(mov, float), kind=kind, sharp=sharp, **TAG))
 
 
 def from_blender(o, bevel=0.0, levels=0, ratio=None):
@@ -148,7 +162,7 @@ def grid(fn, nu, nv, thick=0.0, back=None, flip=False, **k):
     edge = [[rim[i], rim[(i + 1) % len(rim)], n + rim[(i + 1) % len(rim)], n + rim[i]] for i in range(len(rim))]
     if not flip:
         edge = [e[::-1] for e in edge]
-    add(np.vstack([co, behind]), [[i + n for i in q] for q in g] + edge, colour=back or k.get('colour', (1, 1, 1)), kind=k.get('kind', 0))
+    add(np.vstack([co, behind]), [[i + n for i in q] for q in g] + edge, colour=back or k.get('colour', (1, 1, 1)), kind=k.get('kind', 0), rig=k.get('rig') if isinstance(k.get('rig'), str) else None)
 
 
 # ---------------------------------------------------------------- lámina de texturas
@@ -173,7 +187,7 @@ def sheet():
     out[..., :3] = np.clip(lum[..., None] * light[..., None] * 1.25, 0, 1)  # cuello ignífugo claro
     out[..., :3] = out[..., :3] * (1 - blue[..., None]) + np.clip(cloth, 0, 1)[..., None] * blue[..., None]
     # Guantes: negros con costuras; botas: negras con ribete claro.
-    glove = np.clip(0.11 + (lum - 0.62) * 0.35, 0.05, 0.3) * light
+    glove = np.clip(0.4 + (lum - 0.62) * 0.5, 0.22, 0.55) * np.clip(light, 0.8, 1.1)
     out[..., :3] = out[..., :3] * (1 - skin[..., None]) + glove[..., None] * skin[..., None]
     boots = np.zeros((1024, 1024), bool)
     boots[750:, 200:820] = True
@@ -264,6 +278,98 @@ def sheet():
     for cell, s, bg, fg in (('alisio', 'ALISIO', (245, 245, 242, 0), (200, 26, 20, 0)), ('cumbre', 'CUMBRE LUBRICANTES', (252, 209, 22, 0), (16, 18, 22, 0)), ('rally', 'RALLY CANARIAS', (18, 20, 24, 0), (245, 245, 242, 0))):
         paint(cell, lambda c, d, w, h, k, s=s, bg=bg, fg=fg: (d.rectangle((0, 0, w, h), fill=bg), text(d, (w / 2, h / 2), s, (54 if len(s) < 8 else 36 if len(s) < 15 else 29) * k, fg)))
     paint('bandera', lambda c, d, w, h, k: [d.rectangle((w * i / 3, 0, w * (i + 1) / 3, h), fill=col) for i, col in enumerate([(245, 245, 245, 0), (7, 104, 169, 0), (252, 209, 22, 0)])])
+    # Aro: ante con costura cruzada por dentro (v = vuelta del tubo).
+    def ring(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(34, 34, 37, 0))
+        y = h * 0.5
+        d.line((0, y, w, y), fill=(14, 14, 15, 0), width=3 * k)
+        for i in range(6):
+            x = w * (i + 0.5) / 6
+            d.line((x - 5 * k, y - 4 * k, x + 5 * k, y + 4 * k), fill=(196, 36, 28, 0), width=int(1.6 * k))
+    paint('aro', ring)
+
+    def horn(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(16, 16, 17, 0))
+        d.ellipse((w * 0.06, h * 0.06, w * 0.94, h * 0.94), fill=(236, 178, 22, 0))
+        d.ellipse((w * 0.13, h * 0.13, w * 0.87, h * 0.87), outline=(18, 18, 20, 0), width=3 * k)
+        d.arc((w * 0.3, h * 0.32, w * 0.7, h * 0.72), 200, 340, fill=(18, 18, 20, 0), width=8 * k)
+        text(d, (w / 2, h * 0.68), 'RC', 26 * k, (18, 18, 20, 0))
+    paint('claxon', horn)
+
+    def boss(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(18, 18, 20, 0))
+        d.ellipse((w * 0.05, h * 0.05, w * 0.95, h * 0.95), outline=(200, 26, 20, 0), width=5 * k)
+        text(d, (w / 2, h * 0.46), 'RC', 56 * k, (240, 240, 238, 0))
+        for i, col in enumerate([(245, 245, 245, 0), (7, 104, 169, 0), (252, 209, 22, 0)]):
+            d.rectangle((w * (0.32 + i * 0.12), h * 0.73, w * (0.44 + i * 0.12), h * 0.79), fill=col)
+    paint('centro', boss)
+
+    # Reloj auxiliar: presión de aceite.
+    def gauge(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(10, 10, 11, 0))
+        r0 = w * 0.44
+        for i in range(21):
+            a = math.radians(-130 + i * 13)
+            long = i % 5 == 0
+            q = lambda r: (w / 2 + r * math.sin(a), h / 2 - r * math.cos(a))
+            d.line((*q(r0), *q(r0 * (0.76 if long else 0.86))), fill=(238, 238, 232, 0) if i < 17 else (214, 40, 28, 0), width=(4 if long else 2) * k)
+        for i, s in enumerate('02468'):
+            a = math.radians(-130 + i * 65)
+            text(d, (w / 2 + r0 * 0.56 * math.sin(a), h / 2 - r0 * 0.56 * math.cos(a)), s, 17 * k, (238, 238, 232, 0))
+        a = math.radians(28)
+        d.line((w / 2 - 8 * k * math.sin(a), h / 2 + 8 * k * math.cos(a), w / 2 + r0 * 0.84 * math.sin(a), h / 2 - r0 * 0.84 * math.cos(a)), fill=(255, 106, 24, 0), width=4 * k)
+        d.ellipse((w * 0.43, h * 0.43, w * 0.57, h * 0.57), fill=(40, 40, 43, 0))
+        text(d, (w / 2, h * 0.74), 'BAR', 12 * k, (190, 190, 184, 0))
+    paint('reloj', gauge)
+
+    # Dibujos de los pulsadores: luces, faros auxiliares, limpia, ventilador, bomba, intermitencia, bocina y arranque.
+    def keys(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(20, 20, 22, 0))
+        ink, lw = (232, 232, 226, 0), 4 * k
+        for i in range(8):
+            cx, cy, r = h * (i + 0.5), h / 2, h * 0.3
+            e = lambda x0, y0, x1, y1: (cx + x0 * r, cy + y0 * r, cx + x1 * r, cy + y1 * r)
+            if i in (0, 1):
+                d.pieslice(e(-0.9, -0.7, 0.5, 0.7), 270, 90, outline=ink, width=lw)
+                for y in (-0.5, 0, 0.5):
+                    d.line(e(-0.35, y, -1.05, y + (0.25 if i else 0)), fill=ink, width=lw)
+            elif i == 2:
+                d.arc(e(-1, -0.6, 1, 1.4), 200, 340, fill=ink, width=lw)
+                d.line(e(0, 0.8, 0.55, -0.45), fill=ink, width=lw)
+            elif i == 3:
+                for a in range(3):
+                    t = math.radians(a * 120)
+                    x, y = math.sin(t) * 0.55, -math.cos(t) * 0.55
+                    d.ellipse(e(x - 0.36, y - 0.36, x + 0.36, y + 0.36), outline=ink, width=lw)
+                d.ellipse(e(-0.16, -0.16, 0.16, 0.16), fill=ink)
+            elif i == 4:
+                d.rectangle(e(-0.6, -0.8, 0.2, 0.9), outline=ink, width=lw)
+                d.line(e(-0.4, -0.35, 0, -0.35), fill=ink, width=lw)
+                d.arc(e(0.05, -0.5, 0.8, 0.7), 270, 90, fill=ink, width=lw)
+            elif i == 5:
+                d.polygon([(cx, cy - r), (cx + r, cy + r * 0.75), (cx - r, cy + r * 0.75)], outline=(226, 48, 34, 0), width=lw)
+                d.polygon([(cx, cy - r * 0.35), (cx + r * 0.45, cy + r * 0.45), (cx - r * 0.45, cy + r * 0.45)], outline=(226, 48, 34, 0), width=lw)
+            elif i == 6:
+                d.polygon([(cx - r * 0.9, cy - r * 0.2), (cx - r * 0.3, cy - r * 0.2), (cx + r * 0.6, cy - r * 0.8), (cx + r * 0.6, cy + r * 0.8), (cx - r * 0.3, cy + r * 0.2), (cx - r * 0.9, cy + r * 0.2)], outline=ink, width=lw)
+            else:
+                d.ellipse(e(-1.05, -1.05, 1.05, 1.05), outline=(226, 48, 34, 0), width=lw)
+                text(d, (cx, cy), 'START', 13 * k, ink)
+    paint('botones', keys)
+
+    def words(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(14, 14, 15, 0))
+        for j, row in enumerate((('LUCES', 'FAROS', 'LIMPIA', 'VENT', 'BOMBA', 'BAT'), ('MAPA', 'INTER', 'BOCINA', 'LUNETA', 'AUX', 'ARR'))):
+            for i, s in enumerate(row):
+                text(d, (w * (i + 0.5) / 6, h * (0.25 + j * 0.5)), s, 21 * k, (236, 236, 230, 0) if s not in ('BAT', 'ARR') else (240, 60, 44, 0))
+    paint('rotulos', words)
+
+    def plate(c, d, w, h, k):
+        d.rectangle((0, 0, w, h), fill=(22, 22, 24, 0))
+        d.rectangle((3 * k, 3 * k, w - 3 * k, h - 3 * k), outline=(150, 150, 152, 0), width=2 * k)
+        text(d, (w * 0.42, h / 2), 'RALLY CANARIAS', 34 * k, (238, 238, 234, 0))
+        for i, col in enumerate([(245, 245, 245, 0), (7, 104, 169, 0), (252, 209, 22, 0)]):
+            d.rectangle((w * (0.84 + i * 0.04), h * 0.28, w * (0.88 + i * 0.04), h * 0.72), fill=col)
+    paint('placa', plate)
     # Alfa 255 = color propio; 100 = se tiñe con el mono o el casco elegidos (nunca 0, que borraría el color).
     im.putalpha(im.getchannel('A').point(lambda a: 255 - a * 155 // 255))
     im.save(OUT / 'interior.webp', quality=86, alpha_quality=80, method=6, exact=True)
@@ -377,9 +483,9 @@ def skin(co, weights, pose):
 SEATS = {'piloto': (0.36, 0), 'copiloto': (-0.36, 1)}
 HIP = V(0, 0.415, -0.1)
 LEAN = 0.33
-WHEEL = V(0.36, 0.815, 0.24)
+WHEEL = V(0.36, 0.79, 0.25)
 WHEEL_TILT = 0.42  # el aro mira hacia el piloto y algo hacia arriba
-WHEEL_R = 0.17
+WHEEL_R = 0.166
 AXIS = V(0, math.sin(WHEEL_TILT), -math.cos(WHEEL_TILT))
 NOTES = V(-0.36, 0.665, 0.2)
 NECK = {}
@@ -648,7 +754,7 @@ def kit(name, x, idx, p, tree, pts, cloth):
         co = np.array(co).reshape(26, 3, 3)
         co[1:-1] = (co[:-2] + 2 * co[1:-1] + co[2:]) / 4
         fc = [[i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3] for i in range(25) for j in range(2)]
-        add(co.reshape(-1, 3), fc + [q_[::-1] for q_ in fc], colour=RED, sharp=1.2, rig=rig)
+        add(co.reshape(-1, 3), fc + [q_[::-1] for q_ in fc], colour=RED, sharp=1.2, rig=rig, kind=11)
         return co
     sh = p.head('Bip01 Neck')
     for s, k in (('L', 1), ('R', -1)):
@@ -663,7 +769,7 @@ def kit(name, x, idx, p, tree, pts, cloth):
             if h is not None and i > 5:
                 co[i] = h
         fc = [[i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2] for i in range(11)]
-        add(co, fc + [z[::-1] for z in fc], colour=RED, sharp=1.2, rig='cierre' if drive else None)
+        add(co, fc + [z[::-1] for z in fc], colour=RED, sharp=1.2, rig='cierre' if drive else None, kind=11)
         m = onto(tree, V(x + k * 0.08, 0.74, 0.3), V(0, -0.2, -1), 0.024)
         if m is not None:
             box(m, (0.062, 0.03, 0.006), (0.5, 0.5, 0.52), tilt=-0.35, kind=3, rig=belt)
@@ -697,7 +803,8 @@ def kit(name, x, idx, p, tree, pts, cloth):
 
 
 # ---------------------------------------------------------------- habitáculo
-BLACK, DARK, GREY, ALU, RED = (0.012, 0.012, 0.014), (0.028, 0.029, 0.032), (0.06, 0.061, 0.066), (0.42, 0.43, 0.45), (0.5, 0.02, 0.014)
+SCREENS = []
+BLACK, DARK, GREY, ALU, RED = (0.02, 0.02, 0.022), (0.05, 0.051, 0.055), (0.06, 0.061, 0.066), (0.42, 0.43, 0.45), (0.5, 0.02, 0.014)
 
 
 def cabin():
@@ -721,69 +828,18 @@ def cabin():
             w = wing[i] * (1 - k) + wing[i + 1] * k
             r = max(0, abs(s) - 0.5) / 0.5
             return q + V(1, 0, 0) * math.copysign(min(abs(s) * 1.25, 1), s) * h - nrm * w * r ** 1.7
-        grid(seat, 13, 26, thick=0.022, cell='baquet', back=(0.022, 0.022, 0.025))
+        grid(seat, 13, 26, thick=0.022, cell='baquet', back=(0.022, 0.022, 0.025), kind=6)
         box((x, 0.27, -0.06), (0.42, 0.05, 0.4), GREY, bevel=0.008)
-    # Volante de competición: aro de ante, tres radios de aluminio, botones y marca de centro.
-    e1, e2 = V(1, 0, 0), V(0, math.cos(WHEEL_TILT), math.sin(WHEEL_TILT))
-    on = lambda a, r, h=0.0: WHEEL + r * (math.sin(a) * e1 + math.cos(a) * e2) + AXIS * h
-    st = [1, 0, 0]
-    ring = [on(a, WHEEL_R * (0.985 if abs(abs(a) - math.pi) < 0.6 else 1)) for a in np.linspace(-math.pi, math.pi, 40, endpoint=False)]
-    tube(ring, 0.0155, (0.016, 0.016, 0.017), n=8, closed=True, mov=st)
-    tube([on(a, WHEEL_R) for a in np.linspace(-0.09, 0.09, 5)], 0.0162, (0.75, 0.5, 0.02), n=8, mov=st)
-    for a in (1.57, -1.57, math.pi):
-        for d in (-0.16, 0.16):
-            tube([on(a + d * 1.8, 0.04, -0.035), on(a + d * 0.55, WHEEL_R - 0.008, -0.002)], 0.006, (0.03, 0.03, 0.033), n=6, kind=3, mov=st)
-        box_c = on(a, 0.1, -0.02)
-        tube([on(a, 0.045, -0.03), on(a, WHEEL_R - 0.01, -0.003)], [0.014, 0.01], (0.03, 0.03, 0.033), n=6, kind=3, mov=st)
-    tube([WHEEL + AXIS * -0.055, WHEEL + AXIS * -0.018], 0.05, (0.02, 0.02, 0.022), n=18, mov=st)
-    tube([WHEEL + AXIS * -0.018, WHEEL + AXIS * -0.012], 0.028, (0.1, 0.1, 0.11), n=16, kind=3, mov=st)
-    for i, col in enumerate([(0.6, 0.02, 0.01), (0.02, 0.35, 0.06), (0.75, 0.5, 0.02), (0.02, 0.12, 0.55)]):
-        a = (1.22, 1.92, -1.22, -1.92)[i]
-        tube([on(a, 0.085, -0.028), on(a, 0.085, -0.008)], 0.01, col, n=10, mov=st)
-    tube(curve([WHEEL + AXIS * -0.05, WHEEL + AXIS * -0.35 + V(0, -0.01, 0), V(0.36, 0.55, 0.78)], 5), 0.022, GREY, n=10)
-    # Levas detrás del aro.
-    for k in (1, -1):
-        a = k * 1.3
-        tube([on(a, 0.05, -0.05), on(a, 0.125, -0.045), on(a + k * 0.02, 0.15, -0.04)], [0.006, 0.012, 0.009], (0.03, 0.03, 0.03), n=6, mov=st)
-
-    # Salpicadero: perfil curvo de lado a lado, flocado en negro para no reflejar en el parabrisas.
-    prof = curve([(0.52, 0.9), (0.44, 0.945), (0.36, 0.935), (0.335, 0.88), (0.36, 0.79), (0.42, 0.72), (0.5, 0.69)], 15)
-
-    def dash(u, v):
-        i = v * 14
-        k = min(int(i), 13)
-        z, y = prof[k] * (1 - i + k) + prof[k + 1] * (i - k)
-        s = (u - 0.5) * 2
-        hump = 0.03 * math.exp(-((s * 0.7 - 0.36) / 0.17) ** 2) * np.clip((y - 0.72) / 0.18, 0, 1)
-        return V(s * 0.7, y + hump, z + 0.05 * s * s)
-    grid(dash, 23, 15, colour=(0.014, 0.014, 0.015), flip=False)
-    box((0, 0.83, 0.6), (1.38, 0.24, 0.26), BLACK, bevel=0.03)
-    # Pantalla del piloto, cronómetro del copiloto y placa de interruptores.
-    def panel(c, w, h, cell, tilt, yaw=0.0, kind=4):
-        m = rot((0, 1, 0), yaw) @ rot((1, 0, 0), tilt)
-        q = [m @ V(sx * w / 2, sy * h / 2, 0) + V(*c) for sx, sy in ((1, -1), (-1, -1), (-1, 1), (1, 1))]
-        add(q, [[0, 1, 2, 3]], uv=[[(0, 0), (1, 0), (1, 1), (0, 1)]], cell=cell, kind=kind)
-        return m
-    box((0.36, 0.955, 0.375), (0.22, 0.115, 0.03), BLACK, tilt=0.25, bevel=0.008)
-    for i in range(9):
-        box((0.36 + (i - 4) * 0.02, 1.018, 0.372), (0.011, 0.007, 0.012), [(0.01, 0.12, 0.03), (0.2, 0.12, 0.01), (0.15, 0.01, 0.01)][min(2, abs(i - 4) // 2)])
-    box((-0.3, 0.955, 0.375), (0.15, 0.08, 0.035), BLACK, tilt=0.25, bevel=0.008)
-    m = panel((0, 0.83, 0.335), 0.24, 0.13, 'carbono', 0.12, kind=2)
-    for j in range(2):
-        for i in range(6):
-            c = V((i - 2.5) * 0.036, 0.855 - j * 0.05, 0.333 - j * 0.004)
-            tube([c, c + V(0, 0.004, -0.012)], 0.008, ALU, n=8, kind=3)
-            tube([c + V(0, 0.004, -0.01), c + V(0, 0.012 if (i + j) % 3 else -0.006, -0.03)], [0.0035, 0.005], ALU if (i * j) % 4 else RED, n=6, kind=3)
-    # Palanca secuencial, freno de mano hidráulico, consola, pedales y reposapiés.
-    box((0, 0.33, 0.12), (0.16, 0.18, 0.62), DARK, bevel=0.02)
-    tube(curve([V(0.05, 0.42, 0.2), V(0.075, 0.6, 0.18), V(0.1, 0.77, 0.15)], 6), [0.012, 0.011, 0.01, 0.009, 0.009, 0.009], ALU, n=8, kind=3)
-    tube([V(0.1, 0.755, 0.152), V(0.106, 0.79, 0.148), V(0.107, 0.812, 0.147)], [0.012, 0.022, 0.012], BLACK, n=10)
-    tube(curve([V(-0.01, 0.42, 0.1), V(0.0, 0.58, 0.08), V(0.01, 0.75, 0.03)], 6), 0.011, RED, n=8)
-    tube([V(0.005, 0.66, 0.055), V(0.011, 0.77, 0.025)], 0.016, BLACK, n=8)
+    # Lo propio de cada habitáculo: salpicadero, volante, mandos y puertas.
+    SCREENS[:] = salpicaderos.build(dict(add=add, tube=tube, grid=grid, box=box, curve=curve, rot=rot, tag=tag, parts=parts, WHEEL=WHEEL, WHEEL_R=WHEEL_R, WHEEL_TILT=WHEEL_TILT, AXIS=AXIS))
+    # Pedales y reposapiés.
+    tag(fine=True)
     for x in (0.27, 0.36, 0.45):
         box((x, 0.36, 0.76), (0.055, 0.1, 0.012), ALU, tilt=-0.5, kind=3)
         tube([V(x, 0.38, 0.77), V(x, 0.56, 0.84)], 0.008, GREY, n=6, kind=3)
     box((-0.36, 0.34, 0.77), (0.4, 0.22, 0.012), ALU, tilt=-0.7, kind=3)
+    box((0.36, 0.25, 0.62), (0.44, 0.008, 0.34), ALU, tilt=-0.12, kind=3)
+    tag()
     # Libro de notas abierto en manos del copiloto.
     n = rot((1, 0, 0), 0.62)
     SAT['copiloto']['notas'] = {'centro': NOTES, 'giro': n}
@@ -797,7 +853,7 @@ def cabin():
     tube([NOTES + n @ V(0, y, -0.004) for y in np.linspace(-0.108, 0.108, 9)], 0.005, ALU, n=6, kind=3)
     # Suelo, mamparo, extintor, caja de intercomunicador, cableado, rueda de repuesto y paneles de puerta.
     box((0, 0.235, -0.3), (1.34, 0.02, 2.3), DARK)
-    box((0, 0.52, 0.95), (1.3, 0.56, 0.02), DARK)
+    box((0, 0.55, 0.97), (1.36, 0.62, 0.02), DARK)
     box((0, 0.46, -1.0), (1.2, 0.46, 0.02), GREY)
     tube([V(-0.2, 0.33, -0.62), V(-0.19, 0.33, -0.62), V(0.2, 0.33, -0.62), V(0.24, 0.33, -0.62), V(0.27, 0.33, -0.62)], [0.03, 0.068, 0.068, 0.04, 0.018], (0.5, 0.014, 0.01), n=16, kind=2)
     for x in (-0.1, 0.1):
@@ -805,34 +861,25 @@ def cabin():
     box((0, 0.9, -0.52), (0.14, 0.09, 0.05), RED, bevel=0.008)
     for k in (1, -1):
         tube(curve([V(k * 0.05, 0.86, -0.5), V(k * 0.12, 0.7, -0.42), V(k * 0.22, 0.82, -0.44), V(k * 0.33, 0.98, -0.42)], 14), 0.006, BLACK, n=5)
-    for i in range(3):
-        tube(curve([V(-0.1 + i * 0.02, 0.72, 0.42), V(-0.05 + i * 0.03, 0.55, 0.36), V(-0.06 + i * 0.015, 0.4, 0.28), V(-0.055 + i * 0.012, 0.42, -0.1), V(-0.05 + i * 0.012, 0.28, -0.4)], 14), 0.005, [(0.35, 0.02, 0.015), (0.5, 0.35, 0.02), BLACK][i], n=5)
     tube([V(0, 0.42 + d, -1.35) for d in (0, 0.02, 0.17, 0.19)], [0.24, 0.31, 0.31, 0.24], (0.014, 0.014, 0.015), n=26)
     tube([V(0, 0.6, -1.35), V(0, 0.615, -1.35)], 0.2, ALU, n=20, kind=3)
-    for k in (1, -1):
-        own = 'puerta' if k > 0 else None
-
-        def door(u, v, k=k):
-            return V(k * (0.71 - 0.02 * math.sin(v * math.pi)), 0.28 + v * 0.52, -0.55 + u * 1.15)
-        grid(door, 7, 5, cell='carbono', flip=k < 0, kind=2, back=(0.02, 0.02, 0.02), thick=0.01, rig=own)
-        box((k * 0.675, 0.66, 0.02), (0.03, 0.05, 0.3), DARK, bevel=0.012, rig=own)
-        tube(curve([V(k * 0.69, 0.75, 0.3), V(k * 0.655, 0.7, 0.24), V(k * 0.69, 0.64, 0.2)], 7), 0.007, RED, n=6, rig=own)
-
 
 # ---------------------------------------------------------------- unir, hornear y guardar
-def join():
+def join(pick):
+    """Une las piezas elegidas; devuelve el objeto y a qué pieza pertenece cada cara."""
     me = bpy.data.meshes.new('interior')
-    co = np.vstack([p['co'] for p in parts])
+    some = [parts[i] for i in pick]
+    co = np.vstack([p['co'] for p in some])
     faces, base = [], 0
-    for p in parts:
+    for p in some:
         faces += [[i + base for i in f] for f in p['faces']]
         base += len(p['co'])
     me.from_pydata(co.tolist(), [], faces)
-    owner = np.concatenate([[i] * len(p['faces']) for i, p in enumerate(parts)]).astype(int)
+    owner = np.concatenate([[i] * len(p['faces']) for i, p in zip(pick, some)]).astype(int)
     lay = me.uv_layers.new(name='uv').uv
     colour = me.color_attributes.new('col', 'FLOAT_COLOR', 'CORNER')
     uvs, cols = [], []
-    for p in parts:
+    for p in some:
         for i, f in enumerate(p['faces']):
             for j in range(len(f)):
                 u, v = p['uv'][i][j] if p['uv'] else (0.5, 0.5)
@@ -863,15 +910,40 @@ def join():
     return o, owner
 
 
-def save(o, owner):
+def shell():
+    """Carrocería para el cálculo de luz: techo, montantes, costados, trasera y vano motor, con sus ventanas abiertas."""
+    out = []
+
+    def quad(*q):
+        me = bpy.data.meshes.new('casco')
+        me.from_pydata([Vector(v) for v in q], [], [[0, 1, 2, 3]])
+        o = bpy.data.objects.new('casco', me)
+        bpy.context.scene.collection.objects.link(o)
+        out.append(o)
+    quad((-0.62, 1.42, 0.2), (0.62, 1.42, 0.2), (0.62, 1.4, -1.25), (-0.62, 1.4, -1.25))
+    quad((-0.62, 1.42, 0.2), (0.62, 1.42, 0.2), (0.62, 1.36, 0.27), (-0.62, 1.36, 0.27))
+    quad((-0.78, 0.92, 0.97), (0.78, 0.92, 0.97), (0.78, 0.9, 1.6), (-0.78, 0.9, 1.6))
+    quad((-0.78, 0.2, 1.0), (0.78, 0.2, 1.0), (0.78, 0.92, 1.0), (-0.78, 0.92, 1.0))
+    quad((-0.78, 0.2, -1.75), (0.78, 0.2, -1.75), (0.7, 0.98, -1.75), (-0.7, 0.98, -1.75))
+    quad((-0.78, 0.2, -1.8), (0.78, 0.2, -1.8), (0.78, 0.2, 1.1), (-0.78, 0.2, 1.1))
+    for k in (1, -1):
+        quad((k * 0.76, 0.2, -1.8), (k * 0.76, 0.2, 1.1), (k * 0.755, 0.92, 1.1), (k * 0.755, 0.92, -1.8))
+        quad((k * 0.755, 0.92, 0.97), (k * 0.755, 0.92, 0.82), (k * 0.62, 1.42, 0.12), (k * 0.62, 1.42, 0.27))
+        quad((k * 0.755, 0.92, -0.45), (k * 0.755, 0.92, -0.6), (k * 0.62, 1.42, -0.6), (k * 0.62, 1.42, -0.45))
+        quad((k * 0.755, 0.92, -1.3), (k * 0.755, 0.92, -1.8), (k * 0.62, 1.42, -1.25), (k * 0.62, 1.42, -1.0))
+    return out
+
+
+def bake(variant):
+    """Luz de cada habitáculo: cuánto cielo llega a cada punto por las ventanas. Devuelve filas por esquina y triángulos."""
+    pick = [i for i, p in enumerate(parts) if p['variant'] in (-1, variant)]
+    o, owner = join(pick)
+    walls = shell()
     sc = bpy.context.scene
-    for c, s in (((0, 1.42, -0.5), (1.2, 0.02, 1.4)), ((0.78, 0.55, -0.3), (0.02, 0.7, 2.4)), ((-0.78, 0.55, -0.3), (0.02, 0.7, 2.4))):
-        bpy.ops.mesh.primitive_cube_add(size=1, location=c)
-        bpy.context.object.scale = s
     sc.render.engine = 'CYCLES'
-    sc.cycles.samples = 48
-    sc.world = bpy.data.worlds.new('w')
-    sc.world.light_settings.distance = 0.45
+    sc.cycles.samples = 96
+    sc.world = sc.world or bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = 4
     me = o.data
     ao = me.color_attributes.new('ao', 'FLOAT_COLOR', 'CORNER')
     me.color_attributes.active_color = ao
@@ -891,33 +963,60 @@ def save(o, owner):
     vi = np.empty(n, np.int32)
     me.loops.foreach_get('vertex_index', vi)
     pos = np.array([v.co for v in me.vertices])[vi]
-    # La luz cae menos en los rincones, pero la media por vértice evita manchas de triángulo.
+    # La media por vértice evita manchas de triángulo.
     acc = np.zeros(len(me.vertices)); cnt = np.zeros(len(me.vertices))
     np.add.at(acc, vi, occ); np.add.at(cnt, vi, 1)
     occ = (acc / np.maximum(cnt, 1))[vi]
-    mov = np.vstack([p['mov'] for p in parts])[vi]
-    rig = np.vstack([p['rig'] for p in parts])[vi]
+    some = [parts[i] for i in pick]
+    mov = np.vstack([p['mov'] for p in some])[vi]
+    rig = np.vstack([p['rig'] for p in some])[vi]
     best = np.argsort(-rig, axis=1, kind='stable')[:, :4]
     load = np.take_along_axis(rig, best, 1)
     load = (load / np.maximum(load.sum(1, keepdims=True), 1e-6) * 255).round()
     best[load == 0] = 0
-    kinds = np.array([p['kind'] for p in parts])
-    loopface = np.repeat(np.arange(len(me.polygons)), [len(p.vertices) for p in me.polygons])
-    kind = kinds[owner[loopface]]
+    face = np.repeat(np.arange(len(me.polygons)), [len(p.vertices) for p in me.polygons])
+    who = owner[face]
+    kind = np.array([p['kind'] for p in parts])[who]
+    tris = np.array([t.loops[:] for t in me.loop_triangles])
+    for q in (o, *walls):
+        bpy.data.objects.remove(q)
+    return dict(pos=pos, nor=nor, uv=uv, col=col, occ=occ, mov=mov, kind=kind, best=best, load=load, tris=tris, who=who)
+
+
+def save():
+    lit = [bake(v) for v in range(3)]
+    # Lo común se toma del primero; de los otros dos, solo lo suyo.
+    variant = np.array([p['variant'] for p in parts])
+    fine = np.array([p['fine'] for p in parts])
+    keep = [np.ones(len(b['who']), bool) if v == 0 else variant[b['who']] == v for v, b in enumerate(lit)]
+    cat = lambda k: np.concatenate([b[k][m] for b, m in zip(lit, keep)])
+    tris, base = [], 0
+    for b, m in zip(lit, keep):
+        at = np.cumsum(m) - 1 + base
+        tris.append(at[b['tris'][m[b['tris'][:, 0]]]])
+        base += int(m.sum())
+    tris = np.concatenate(tris)
+    pos, nor, uv, col, occ, mov, kind, best, load, who = (cat(k) for k in ('pos', 'nor', 'uv', 'col', 'occ', 'mov', 'kind', 'best', 'load', 'who'))
     lo, hi = pos.min(0), pos.max(0)
     rgb = np.sqrt(np.clip(col, 0, 1)) * 255  # se eleva al cuadrado en el juego: más detalle en lo oscuro
-    rows = np.concatenate([((pos - lo) / (hi - lo) * 65535).round(), (nor * 60).round() * 2, (uv * 65535).round(), rgb.round(), (255 * (0.22 + 0.78 * np.clip(occ, 0, 1)))[:, None].round(), (mov * 255).round(), kind[:, None] * 50, best, load], 1).astype(np.int32)
+    rows = np.concatenate([((pos - lo) / (hi - lo) * 65535).round(), (nor * 60).round() * 2, (uv * 65535).round(), rgb.round(), (255 * np.sqrt(np.clip(occ, 0, 1)))[:, None].round(), (mov * 255).round(), kind[:, None] * 20, best, load], 1).astype(np.int32)
     uniq, idx = np.unique(rows, axis=0, return_inverse=True)
     idx = idx.ravel()
-    tris = np.array([t.loops[:] for t in me.loop_triangles])
+    owner = who[tris[:, 0]]
     tri = idx[tris]
-    tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+    good = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
+    tri, owner = tri[good], owner[good]
     assert len(uniq) < 65536, len(uniq)
+    # Capas: lo común, lo propio de cada habitáculo, y las piezas finas de ambos.
+    layer = (variant[owner] + 1) + 4 * fine[owner]
+    order = np.argsort(layer, kind='stable')
+    tri, layer = tri[order], layer[order]
+    layers = [[int(np.searchsorted(layer, k) * 3), int((layer == k).sum() * 3)] for k in range(8)]
     # Orden de uso, para que la caché de vértices trabaje.
-    order = np.full(len(uniq), -1)
     seq = tri.ravel()
     _, first = np.unique(seq, return_index=True)
     want = seq[np.sort(first)]
+    order = np.full(len(uniq), -1)
     order[want] = np.arange(len(want))
     uniq, tri = uniq[want], order[tri]
     blob = bytearray()
@@ -926,18 +1025,17 @@ def save(o, owner):
         'vertices': len(uniq), 'indices': int(tri.size), 'min': lo.round(4).tolist(), 'max': hi.round(4).tolist(),
         'pos': put(uniq[:, :3].astype('<u2')), 'normal': put(uniq[:, 3:6].astype('i1')), 'uv': put(uniq[:, 6:8].astype('<u2')),
         'color': put(uniq[:, 8:12].astype('u1')), 'mov': put(uniq[:, 12:16].astype('u1')), 'hueso': put(uniq[:, 16:20].astype('u1')), 'peso': put(uniq[:, 20:24].astype('u1')), 'tris': put(tri.astype('<u2')),
+        # Tramos del índice: común, moderno, de serie y clásico; y las cuatro mismas en sus piezas finas.
+        'capas': layers,
         'subida': {'cada': 1 / subida.FPS, 'huesos': len(BONES), 'fotogramas': FILM.shape[1], 'datos': put(FILM), 'bisagra': subida.HINGE.tolist(), 'abierta': subida.OPEN, 'momentos': subida.TIMES},
-        # Pantallas que el juego dibuja en directo: centro, inclinación, ancho y alto.
-        'pantallas': [[0.36, 0.957, 0.357, 0.25, 0.195, 0.095], [-0.3, 0.957, 0.354, 0.25, 0.13, 0.062]],
+        # Pantallas que el juego dibuja en directo: centro, inclinación, ancho y alto, y cuál es. Dos por habitáculo.
+        'pantallas': [SCREENS[i * 2:i * 2 + 2] for i in range(3)],
         'volante': {'centro': WHEEL.round(4).tolist(), 'eje': AXIS.round(4).tolist()},
         'cuellos': [NECK[k].round(4).tolist() for k in ('piloto', 'copiloto')],
     }
     (OUT / 'interior.bin').write_bytes(blob)
     (OUT / 'interior.json').write_text(json.dumps(meta, separators=(',', ':')))
-    big = sorted(((sum(len(f) - 2 for f in p['faces']), p['cell'], len(p['co'])) for p in parts), reverse=True)[:14]
-    print(big)
-    print('triángulos', len(tri), 'vértices', len(uniq), 'KB', len(blob) // 1024, (OUT / 'interior.webp').stat().st_size // 1024)
-
+    print('triángulos por capa', [n // 3 for _, n in layers], 'vértices', len(uniq), 'KB', len(blob) // 1024, (OUT / 'interior.webp').stat().st_size // 1024)
 
 
 def film(raw):
@@ -973,6 +1071,6 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 crew(raw)
 cabin()
 FILM = film(raw)
-save(*join())
+save()
 if '--ver' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index('--ver') + 1])

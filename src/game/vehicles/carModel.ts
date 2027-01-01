@@ -9,6 +9,7 @@ import { BODIES } from './body/models';
 import { cutDoor } from './body/door';
 import { Sheet, type Lamp } from './body/sheet';
 import { paintBody, type BodyDef, type Look } from './body/types';
+import { cabinLight, cabinOf, cabinTrim, lining, type CabinKind } from './cabin';
 import { loadCrew, type Crew } from './interior';
 import { WHEEL_RADIUS } from './vehicleSim';
 import { createWheels } from './wheel';
@@ -101,46 +102,16 @@ const DIRT = `
 const IS_GLASS = `
   bool isGlass(vec4 s){ return s.g < 0.12 && abs(s.b - 0.65) < 0.1 && s.r > 0.9; }`;
 
-/** Lo que se ve por los cristales: tripulación y baquets modelados en Blender, y la jaula, a medida de cada techo. */
-function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T, ready: (c: Crew) => void) {
+/** Lo que se ve por los cristales y desde dentro: tripulación, salpicadero, jaula y remates, a medida de cada techo. */
+function furnish(shell: THREE.Group, def: BodyDef, l: Loft, look: CarLook, kind: CabinKind, gone: () => boolean, track: <T extends { dispose(): void }>(x: T) => T, ready: (c: Crew) => void) {
   const header = def.screen[1];
-  const z0 = header - 0.62; // arco principal, tras los asientos
-  const top = (z: number) => new THREE.Vector3(l.rail(z) - 0.075, l.railY(z) - 0.075, z);
-  const sill = (z: number) => new THREE.Vector3(l.skin(z, l.belt(z)) - 0.12, l.belt(z) - 0.02, z);
-  const cage: THREE.BufferGeometry[] = [];
-  const tube = (...points: THREE.Vector3[]) => cage.push(track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.12), (points.length - 1) * 5, 0.021, 7)));
-  const flip = (v: THREE.Vector3) => new THREE.Vector3(-v.x, v.y, v.z);
-  const low = new THREE.Vector3(sill(z0).x, 0.3, z0);
-  tube(low, sill(z0), top(z0), flip(top(z0)), flip(sill(z0)), flip(low));
-  tube(low, flip(top(z0)));
-  tube(flip(low), top(z0));
-  const back = new THREE.Vector3(0.45, l.belt(def.back[0]) - 0.22, def.back[0] + 0.25);
-  for (const side of [(v: THREE.Vector3) => v, flip]) {
-    // Montante del parabrisas, larguero del techo y apoyo trasero.
-    tube(side(sill(def.screen[0] - 0.22)), side(top(header - 0.02)), side(top(z0)));
-    tube(side(top(z0)), side(back));
-    tube(side(sill(def.screen[0] - 0.22)), side(low));
-  }
-  // Barra de la puerta de quien conduce: se aparta mientras sube.
-  cage[5].userData.bar = true;
-  tube(top(header - 0.02), flip(top(header - 0.02)));
-  const steel = track(new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.45, metalness: 0.1 }));
-  for (const g of cage) {
-    const bar = new THREE.Mesh(g, steel);
-    if (g.userData.bar) bar.name = 'barra';
-    shell.add(bar);
-  }
-  // Mamparo entre el salpicadero y el vano motor.
-  const wall = l.top(def.screen[0]) - 0.03;
-  const bulkhead = new THREE.Mesh(track(new THREE.BoxGeometry(l.half(def.screen[0]) * 1.86, wall - 0.25, 0.02).translate(0, (wall + 0.25) / 2, def.screen[0] - 0.03)), track(new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.95 })));
-  shell.add(bulkhead);
-
-  loadCrew(look, gone).then((c) => {
+  const light = cabinLight(def, l, shell);
+  cabinTrim(shell, def, l, look, kind, light, track);
+  loadCrew(look, kind, light, gone).then((c) => {
     if (!c) return;
     track(c);
     // El modelo es para un techo a 1,43 m y 0,60 m de media anchura.
-    c.mesh.scale.set(l.rail(header - 0.3) / 0.6, (l.top(header - 0.35) - 0.02) / 1.41, 1);
-    c.mesh.position.z = header - 0.2;
+    c.fit(l.rail(header - 0.3) / 0.6, (l.top(header - 0.35) - 0.02) / 1.41, header - 0.2);
     shell.add(c.mesh);
     ready(c);
   }, () => undefined);
@@ -224,11 +195,12 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
       shader.uniforms.brakeOn = brake;
       Object.assign(shader.uniforms, grime);
       shader.uniforms.shadeMap = shade;
+      shader.uniforms.inner = { value: lining(cabinOf(spec.body), look) };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float scar; varying float vScar; varying vec3 vPlace;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScar = scar; vPlace = position;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform sampler2D shadeMap; varying float vScar; varying vec3 vPlace;${IS_GLASS}${DIRT}
+        .replace('#include <common>', `#include <common>\nuniform float brakeOn; uniform vec3 inner; uniform sampler2D shadeMap; varying float vScar; varying vec3 vPlace;${IS_GLASS}${DIRT}
           float grain(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <map_fragment>', `if (isGlass(texture2D(roughnessMap, vRoughnessMapUv))) discard;
           #include <map_fragment>
@@ -242,8 +214,8 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - bare * 0.35), vec3(0.2, 0.2, 0.21), scratch * step(0.001, bare));
           float mud = grime(vPlace);
           diffuseColor.rgb = mix(diffuseColor.rgb, dirtColor * (0.75 + 0.5 * cloud(vPlace * 31.0)), mud);
-          // Por dentro, la chapa va pintada de gris oscuro.
-          if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.022);`)
+          // Por dentro, la chapa lleva el color del habitáculo.
+          if (!gl_FrontFacing) diffuseColor.rgb = inner * (0.45 + 0.35 * smoothstep(0.3, 1.0, vPlace.y));`)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
           material.clearcoat *= 1.0 - min(1.0, mud * 1.6);
           material.roughness = mix(material.roughness, 0.95, min(1.0, mud * 1.4));`)
@@ -258,7 +230,6 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   const dark = std('#101214', { roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
   const carbon = std('#17191c', { roughness: 0.36, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.15, side: THREE.DoubleSide });
   const accent = std(look.accent, { roughness: 0.32, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.06, side: THREE.DoubleSide });
-  const steel = std('#a9afb5', { roughness: 0.25, metalness: 0.95 });
 
   const { shape } = def;
   const wb = shape.wheelbase / 2;
@@ -267,7 +238,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     const panes = new THREE.Mesh(skin.geometry, glass);
     panes.renderOrder = 2;
     shell.add(panes);
-    if (!mate) furnish(shell, def, l, look, () => disposed, track, (c) => { crew = c; });
+    if (!mate) furnish(shell, def, l, look, cabinOf(spec.body), () => disposed, track, (c) => { crew = c; });
   }
   if (lamps.length) {
     const yellow = look.extras?.includes('faros');
@@ -382,13 +353,20 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   }
 
   // Retrovisores.
+  const silver = std('#d5dde2', { roughness: 0.03, metalness: 1 });
   const [mz, my] = def.mirror;
   for (const side of [1, -1]) {
     const x = side * (l.skin(mz, l.belt(mz)) + 0.115);
-    const pod = add(new THREE.CapsuleGeometry(0.058, 0.085, 6, 14).rotateZ(Math.PI / 2).scale(1, 0.95, 0.72), accent, x, my + 0.015, mz);
-    pod.rotation.y = side * 0.12;
-    const mark = shell.children.length - 1;
-    add(new THREE.CircleGeometry(0.05, 18).scale(1.65, 0.95, 1).rotateY(Math.PI), steel, x, my + 0.015, mz - 0.042);
+    const cover = new THREE.CapsuleGeometry(0.058, 0.085, 6, 16).rotateZ(Math.PI / 2).scale(1, 0.95, 0.82);
+    // La carcasa se corta a plano por detrás, donde va el cristal.
+    const at = cover.getAttribute('position');
+    for (let i = 0; i < at.count; i++) at.setZ(i, Math.max(at.getZ(i), -0.03));
+    cover.computeVertexNormals();
+    const mark = shell.children.length;
+    add(cover, accent, x, my + 0.015, mz);
+    const oval = (k: number) => new THREE.ShapeGeometry(new THREE.Shape().absellipse(0, 0, 0.092 * k, 0.049 * k, 0, Math.PI * 2), 14).rotateY(Math.PI);
+    add(oval(1), dark, x, my + 0.015, mz - 0.0315);
+    add(oval(0.9), silver, x, my + 0.015, mz - 0.0335);
     add(box(0.12, 0.022, 0.05), carbon, x - side * 0.09, my - 0.035, mz + 0.005).rotation.z = side * 0.35;
     if (side > 0) for (const o of shell.children.slice(mark)) o.name = 'espejo';
   }
@@ -453,7 +431,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   // Ojos del piloto (el habitáculo se ajusta a cada techo), base del parabrisas, morro y aleta delantera izquierda.
   const roof = (l.top(header - 0.35) - 0.02) / 1.41;
   const mounts: Mounts = {
-    eye: new THREE.Vector3((0.36 * l.rail(header - 0.3)) / 0.6, 1.135 * roof, header - 0.2 - 0.16),
+    eye: new THREE.Vector3((0.36 * l.rail(header - 0.3)) / 0.6, 1.135 * roof, header - 0.2 - 0.25),
     hood: new THREE.Vector3(0, l.top(cowl + 0.1) + 0.2, cowl + 0.1),
     bumper: new THREE.Vector3(0, 0.55, l.z1 + 0.12),
     side: new THREE.Vector3(l.half(-wb + 0.5) + 0.5, 0.62, -wb + 0.55),

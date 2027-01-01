@@ -792,7 +792,7 @@ export class Game {
     );
     const inside = this.chase.inside && this.onBoard;
     this.car.crew?.hideDriver(inside);
-    if (inside) this.car.crew?.dash(v.gear, Math.abs(v.speed) * 3.6, v.rpm / this.carSpec.redline, Math.max(0, this.sim.session.s - this.data.track.startS));
+    if (inside) this.car.crew?.dash(v.gear, Math.abs(v.speed) * 3.6, Math.max(900, v.rpm * this.carSpec.redline), this.carSpec.redline, Math.max(0, this.sim.session.s - this.data.track.startS));
     this.chase.steer = c.steer;
     // Polvo que se pega: poco a poco por el asfalto, deprisa por la cuneta, y más con la carretera mojada.
     const dusty = v.wheels.filter((w) => w.contact && w.surface !== 'asfalto').length / 4;
@@ -846,6 +846,7 @@ export class Game {
       wear: this.sim.config.damage && !r ? { ...v.damage.wear } : null,
       message: this.message && this.message.until > now ? this.message.text : null,
       missed: s.missedFinish,
+      inside: this.chase.inside && this.onBoard,
     });
   }
 

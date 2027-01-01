@@ -211,7 +211,7 @@ Son iguales para todos y evitan frustración. No son trampa, pero `docs/ligas.md
 
 ![Cámaras y pantalla del móvil](docs/auditoria/03-camaras-y-movil.jpg)
 
-Las exteriores siguen bien al coche. En la interior, el velocímetro y la silueta de daños tapan parte del salpicadero. En la de capó, la franja inferior del coche ocupa demasiado y muestra reflejos extraños.
+Las exteriores siguen bien al coche. En la interior, el velocímetro y la silueta de daños tapaban parte del salpicadero (corregido después: desde dentro se reducen y suben a la esquina). En la de capó, la franja inferior del coche ocupa demasiado y muestra reflejos extraños.
 
 ---
 
@@ -537,7 +537,7 @@ Prioridad: 1 es lo primero. Dificultad: baja, media o alta.
 | Id | Descripción | Archivo | Causa | Consecuencia | Solución | Prioridad | Dificultad |
 |---|---|---|---|---|---|---|---|
 | E1 | Coches demasiado parecidos | `src/game/vehicles/body/` | Mismo sistema de formas | Menos reconocibles | Rehacer primero los 4 más usados | 3 | Alta |
-| E2 | Interior común y liso | `interior.ts` | Un solo habitáculo | Cámara interior pobre | Tres variantes: clásico, N y Rally2 | 4 | Alta |
+| E2 | Interior común y liso. **Hecho**: tres habitáculos (moderno, de serie y clásico) con luz por las ventanas; falta que los retrovisores reflejen la carretera | `interior.ts`, `cabin.ts` | Un solo habitáculo | Cámara interior pobre | Tres variantes: clásico, N y Rally2 | 4 | Alta |
 | E3 | Rocas blandas y repetidas | `src/game/world/cliffs.ts` | Pocas formas | Aspecto de plastilina | Más modelos con cortes de basalto | 3 | Media |
 | E4 | Guardarraíl quemado a contraluz | Material y resplandor | Reflejo sin límite | Distrae | Limitar el brillo | 2 | Baja |
 | E5 | Cámara de capó con franja oscura | `chaseCamera.ts` | Altura de la cámara | Pierde carretera | Subirla y adelantarla | 3 | Baja |

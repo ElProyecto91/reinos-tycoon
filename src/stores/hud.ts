@@ -32,6 +32,8 @@ export interface Hud {
   message: string | null;
   /** Ha pasado la meta por fuera del arco: hay que volver y cruzarlo. */
   missed: boolean;
+  /** Cámara interior: marcha y velocidad ya se leen en el salpicadero. */
+  inside: boolean;
   /** Estado del coche, o null si se corre sin daños. */
   wear: Wear | null;
   /** Por qué el coche no ha podido seguir. */
@@ -51,7 +53,7 @@ export interface Hud {
 
 export const initialHud: Hud = {
   phase: 'loading', countdown: 3, x: 0, z: 0, time: 0, penalty: 0, speed: 0, gear: 1, rpm: 0, boost: 0, splitMarks: [], progress: 0, remaining: 0,
-  notes: [], delta: null, rival: null, message: null, missed: false, boarding: false, replay: null, field: null, wear: null, retired: null, paused: false, contextLost: false, meter: null, result: null,
+  notes: [], delta: null, rival: null, message: null, missed: false, inside: false, boarding: false, replay: null, field: null, wear: null, retired: null, paused: false, contextLost: false, meter: null, result: null,
 };
 
 export const useHud = create<Hud>(() => initialHud);
