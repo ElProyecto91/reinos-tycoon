@@ -30,7 +30,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/*.png', 'icons/icon.svg'],
+      // Los iconos grandes los pide el sistema al instalar, con conexión: no hace falta guardarlos para jugar.
+      includeManifestIcons: false,
       manifest: {
         name: 'Rally Canarias',
         short_name: 'Rally Canarias',
@@ -43,9 +44,9 @@ export default defineConfig({
         background_color: '#0b0d10',
         theme_color: '#0b0d10',
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/logo-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/logo-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/logo-recortable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
@@ -53,7 +54,7 @@ export default defineConfig({
         importScripts: ['avisos-sw.js'],
         // El juego y un tramo se precachean; los demás se guardan al correrlos o al pedirlo.
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest,json,bin,jpg,webp,mp3,wasm}'],
-        globIgnores: ['avisos-sw.js', 'sonidos/nombres/**', 'sonidos/copiloto-en.*', '*/hd/**', 'taller/{nave.*,sala.webp,suelo.webp,utillaje.webp,entorno.webp}', 'sonidos/taller.*', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria.*|tenerife-lejos.*)'],
+        globIgnores: ['avisos-sw.js', 'icons/logo-{512,recortable-512,apple-180}.png', 'sonidos/nombres/**', 'sonidos/copiloto-en.*', '*/hd/**', 'taller/{nave.*,sala.webp,suelo.webp,utillaje.webp,entorno.webp}', 'sonidos/taller.*', `stages/!(${BUNDLED_STAGE}|islas)/**`, 'stages/islas/!(gran-canaria.*|tenerife-lejos.*)'],
         // La nave del taller (2 MB) solo la baja quien entra en una liga, que necesita conexión de todas formas.
         // ignoreVary: las texturas se piden con otra cabecera Origin que la descarga y no casarían.
         // Cada piloto solo descarga su nombre (y el copiloto inglés quien juega en inglés), y queda guardado para correr sin conexión.

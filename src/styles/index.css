@@ -77,7 +77,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .home-grid > header { grid-area: title; }
 .home-grid > nav { grid-area: menu; }
 .home-card { grid-area: card; justify-self: start; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
-.home-title { font-size: clamp(3.2rem, 15vw, 5rem); }
+.home-logo { width: clamp(8.5rem, 42vw, 12rem); height: auto; filter: drop-shadow(0 10px 22px rgb(0 0 0 / 0.55)); }
 .home-item { border-left: 3px solid rgb(255 255 255 / 0.18); background: linear-gradient(90deg, rgb(13 16 20 / 0.82), rgb(13 16 20 / 0.45)); transition: border-color 0.2s, background-color 0.2s, transform 0.2s; }
 .home-item:hover, .home-item:focus-visible { border-color: var(--color-rojo); background-color: rgb(255 59 31 / 0.22); transform: translateX(6px); }
 @media (orientation: landscape) {
@@ -86,9 +86,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .home-grid { grid-template: 'title .' auto 'menu card' 1fr / minmax(17rem, 25rem) 1fr; align-content: center; gap: 1rem 2rem; }
   .home-grid > nav { align-content: center; }
   .home-card { align-self: end; justify-self: end; }
-  .home-title { font-size: clamp(2.6rem, 6.4vw, 6rem); }
+  .home-logo { width: clamp(9rem, min(17vw, 30vh), 16rem); }
 }
 @media (orientation: landscape) and (max-height: 520px) {
+  .home-logo { width: min(8.5rem, 34vh); }
   .home-grid { gap: 0.5rem 1.5rem; padding-block: 0.6rem; }
   .home-grid > nav { grid-template-columns: 1fr 1fr; }
   .home-grid > nav > button { padding-block: 0.4rem; }

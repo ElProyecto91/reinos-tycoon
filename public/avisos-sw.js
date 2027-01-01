@@ -7,7 +7,7 @@ self.addEventListener('push', (event) => {
     const lang = await caches.match('idioma', { cacheName: 'idioma' }).then((r) => r?.text()).catch(() => null);
     const text = lang === 'en' ? { title: m.title, body: 'There is news in your league.', ...m.en } : m;
     await self.registration.showNotification(text.title || 'Rally Canarias', {
-      body: text.body || 'Hay novedades en tu liga.', tag: m.tag, icon: 'icons/icon-192.png', badge: 'icons/aviso.png', lang: lang === 'en' ? 'en' : 'es', data: { url: m.url || '#campeonatos' },
+      body: text.body || 'Hay novedades en tu liga.', tag: m.tag, icon: 'icons/logo-192.png', badge: 'icons/aviso.png', lang: lang === 'en' ? 'en' : 'es', data: { url: m.url || '#campeonatos' },
     });
   })());
 });

@@ -39,9 +39,7 @@ export default function Home() {
       <div className="safe pointer-events-none relative flex h-full flex-col overflow-y-auto">
         <div className="home-grid mx-auto w-full max-w-[1500px] flex-1 px-5 py-5 sm:px-10">
           <header className="slide-in">
-            <div className="race-label text-sm text-ambar">{tr`Islas Canarias · competición privada`}</div>
-            <h1 className="race-title home-title">{tr`Rally`}{' '}<span className="text-rojo">{tr`Canarias`}</span></h1>
-            <div className="grow-in mt-2 h-1.5 w-40 bg-rojo" />
+            <h1><img src={`${import.meta.env.BASE_URL}icons/logo.webp`} alt="Rally Canarias" width={720} height={720} className="home-logo" /></h1>
           </header>
           <nav className="stagger pointer-events-auto grid grid-cols-2 gap-2 landscape:grid-cols-1 landscape:gap-1.5" aria-label={tr`Menú principal`}>
             <button type="button" onClick={start} className="cut group col-span-full bg-rojo px-6 py-4 text-left transition duration-200 hover:brightness-110">

@@ -9,8 +9,7 @@ const TEXTS: Record<string, string> = {
   'Aún no ha pasado por el taller.': 'It has not been in the workshop yet.', '{0}, daño {1}': '{0}, {1} damage', 'Listo para correr': 'Ready to race',
   Prestaciones: 'Performance', 'Reparar {0}': 'Repair {0}', 'Mejoras montadas': 'Fitted upgrades', 'Ver en el garaje': 'See in the garage', 'Ninguna todavía: va de serie.': 'None yet: it is stock.',
   // Menús
-  'Islas Canarias · competición privada': 'Canary Islands · private competition',
-  Rally: 'Rally', Canarias: 'Canarias', 'Menú principal': 'Main menu', Correr: 'Race',
+  'Menú principal': 'Main menu', Correr: 'Race',
   'Trece rallies y 61 tramos en las siete islas': 'Thirteen rallies and 61 stages across the seven islands',
   Administración: 'Admin', 'Quién está jugando, pilotos y salas': 'Who is playing, drivers and rooms',
   '{0}, abrir garaje': '{0}, open garage', '★ Tu favorito': '★ Your favourite', 'Tu último coche': 'Your last car',

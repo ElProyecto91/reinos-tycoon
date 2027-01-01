@@ -1,6 +1,6 @@
 # Licencias de terceros
 
-Todo es gratuito. No hay modelos de coches ni logotipos descargados: carrocerías e iconos se generan por código en este repositorio.
+Todo es gratuito. No hay modelos de coches ni logotipos descargados: las carrocerías se generan por código en este repositorio. El logo lo aporta quien dirige el proyecto.
 
 ## Datos geográficos
 
@@ -9,6 +9,7 @@ Todo es gratuito. No hay modelos de coches ni logotipos descargados: carrocería
 | Overture Maps (carreteras y edificios) | `public/stages/*/tramo.json`, `src/data/stages/trazados.json` | ODbL 1.0. © OpenStreetMap contributors, Overture Maps Foundation. **Esos archivos son una base de datos derivada y se distribuyen también bajo ODbL.** |
 | Copernicus DEM GLO-30 | `relieve.bin`, `public/stages/islas/*.bin` | Uso libre con aviso: © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, proporcionado en el marco de COPERNICUS por la Unión Europea y la ESA; todos los derechos reservados |
 | Copernicus Sentinel-2 | `satelite.jpg`, `vegetacion.bin`, `public/stages/islas/*.jpg` | Uso libre con aviso: contiene datos Copernicus Sentinel modificados (2026) |
+| Natural Earth 1:10m, del paquete world-atlas 2.0.2 (ISC, © Michael Bostock) | `tools/logo/costa.json`, silueta de las islas del logo | Dominio público |
 
 ## Materiales, plantas y cielos
 
