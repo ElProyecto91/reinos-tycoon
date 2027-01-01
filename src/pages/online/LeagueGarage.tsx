@@ -8,7 +8,7 @@ import { fromPercent, PART_EFFECTS, PART_NAMES, PARTS, STAGE_NAMES, wearStage, t
 import { crewLook, useSettings } from '../../stores/settings';
 import * as api from '../../systems/online/league';
 import { CarStage } from './CarStage';
-import { day, Problem, Small, useAction } from './kit';
+import { day, Problem, Small, useAction, useLoad } from './kit';
 import { decimal, tr } from '../../i18n';
 
 export const EXTRAS: { id: string; name: string; cost: number; text: string }[] = [
@@ -16,6 +16,57 @@ export const EXTRAS: { id: string; name: string; cost: number; text: string }[] 
   { id: 'faros', name: 'Faros amarillos', cost: 75, text: 'Como en los rallies de antes.' },
   { id: 'dorsal', name: 'Dorsal dorado', cost: 100, text: 'La placa de las puertas, en oro.' },
 ];
+/** No se compran: se ganan completando jornadas. */
+export const EARNED: Record<string, { name: string; text: string }> = {
+  focos: { name: 'Parrilla de focos', text: 'Cuatro focos redondos sobre el morro.' },
+  pinzas: { name: 'Pinzas amarillas', text: 'Se ven entre los radios.' },
+  banderin: { name: 'Banderín canario', text: 'En la punta de la antena.' },
+  capo: { name: 'Capó antirreflejos', text: 'Negro mate, como en los años setenta.' },
+  parasol: { name: 'Parasol tricolor', text: 'Blanco, azul y amarillo en lo alto del parabrisas.' },
+};
+export const GOALS: Record<api.GoalId, { name: string; text: string }> = {
+  limpia: { name: 'Vuelta limpia', text: 'Una vuelta válida sin penalizaciones.' },
+  entero: { name: 'Coche entero', text: 'Que tu mejor vuelta no dañe ninguna pieza más de un 10 %.' },
+  progreso: { name: 'Más cerca', text: 'Queda más cerca del líder que en tu última jornada, o gana.' },
+};
+
+/** Lo que se gana solo por correr: los objetivos de hoy y la próxima pieza. Cuenta igual para el primero que para el último. */
+export function Progress({ state }: { state: api.LeagueState }) {
+  const { data } = useLoad(() => (state.joined ? api.leagueGoals(state.league.id) : Promise.resolve(null)), `${state.league.id}:${state.now}`);
+  const [kept, setKept] = useState<api.Goals | null>(null);
+  if (data && data !== kept) setKept(data);
+  const g = data ?? kept;
+  const next = g?.milestones.find((m) => !state.extras.includes(m.item));
+  const has = g?.milestones.filter((m) => state.extras.includes(m.item)) ?? [];
+  if (!g || (!g.goals.length && !next && !has.length)) return null;
+  return (
+    <Panel>
+      <div data-testid="objetivos">
+        {g.goals.length > 0 && (
+          <>
+            <h2 className="race-title mb-2 flex items-baseline justify-between text-2xl">{tr`Objetivos de hoy`}<span className="race-label text-sm text-ambar">{tr`+${state.league.config.goals ?? 0} cada uno`}</span></h2>
+            <ul className="mb-3">
+              {g.goals.map(({ id, done }) => (
+                <li key={id} className="flex items-center gap-3 border-b border-line py-2">
+                  <span aria-hidden className={`grid h-6 w-6 shrink-0 -skew-x-6 place-items-center ${done ? 'bg-emerald-400 text-black' : 'bg-white/10'}`}>{done ? '✓' : ''}</span>
+                  <span className="min-w-0 flex-1"><span className="race-label block">{tr(GOALS[id].name)}</span><span className="text-xs text-white/50">{tr(GOALS[id].text)}</span></span>
+                  {done && <span className="text-xs text-emerald-400">{id === 'limpia' ? tr`Conseguido` : tr`De momento, sí`}</span>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {next ? (
+          <>
+            <div className="race-label flex justify-between text-sm"><span>{tr`Próxima pieza: ${tr(EARNED[next.item]?.name ?? next.item)}`}</span><span className="tabnum text-white/60">{Math.min(g.full_days, next.at)}/{next.at}</span></div>
+            <div className="my-1.5 h-2.5 -skew-x-12 bg-white/10"><div className="h-full bg-ambar" style={{ width: `${Math.min(1, g.full_days / next.at) * 100}%` }} /></div>
+            <p className="text-xs text-white/50">{tr`Se gana con ${next.at} jornadas de tres vueltas válidas, quedes como quedes.`}</p>
+          </>
+        ) : <p className="text-sm text-white/60">{tr`Ya tienes todas las piezas que se ganan corriendo.`}</p>}
+      </div>
+    </Panel>
+  );
+}
 
 export const sum = (l: Levels) => Object.values(l).reduce((a, b) => a + b, 0);
 export const clock = (ms: number) => {
@@ -136,6 +187,9 @@ export function Garage({ state, carId, reload, locked }: { state: api.LeagueStat
           <h2 className="race-title mb-1 text-2xl">{tr`Estética`}</h2>
           <p className="mb-2 text-sm text-white/60">{tr`Se ve en todos tus coches y no cambia ningún tiempo. Color, llantas y decoración se eligen gratis en el garaje del menú.`}</p>
           <ul className="grid gap-2">
+            {state.extras.filter((id) => EARNED[id]).map((id) => (
+              <li key={id} className="flex items-center gap-3 border-b border-line pb-2"><span className="flex-1"><span className="race-label block">{tr(EARNED[id].name)}</span><span className="text-xs text-white/50">{tr(EARNED[id].text)}</span></span><span className="race-label text-sm text-ambar">{tr`Ganada`}</span></li>
+            ))}
             {EXTRAS.map((x) => (
               <li key={x.id} className="flex items-center gap-3 border-b border-line pb-2"><span className="flex-1"><span className="race-label block">{tr(x.name)}</span><span className="text-xs text-white/50">{tr(x.text)}</span></span>
                 {state.extras.includes(x.id) ? <span className="race-label text-sm text-emerald-400">{tr`Puesto`}</span> : <Small disabled={busy || state.credits < x.cost || state.league.status !== 'activa'} onClick={() => void run(async () => { await api.leagueExtra(state.league.id, x.id); reload(); })}>{tr`Comprar · ${x.cost}`}</Small>}</li>

@@ -228,7 +228,7 @@ export interface Wheels {
 }
 
 /** Cuatro ruedas completas. Cada grupo gira con la rueda; la pinza deshace el giro y se queda en su sitio. */
-export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: boolean, std: Std, track: <T extends { dispose(): void }>(x: T) => T): Wheels {
+export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: boolean, std: Std, track: <T extends { dispose(): void }>(x: T) => T, calipers = '#a3140f'): Wheels {
   const maps = ghost ? null : rubberMaps();
   const tyreGeo = track(new THREE.LatheGeometry(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 48).rotateZ(-Math.PI / 2));
   const rimGeo = track(rimGeometry(spokes));
@@ -241,7 +241,7 @@ export function createWheels(spokes: BodyDef['spokes'], colour: string, ghost: b
   const steel = std('#ffffff', { map: ghost ? null : brakeMap(), roughness: 0.34, metalness: 0.9 });
   const bolt = std('#b4bac0', { roughness: 0.25, metalness: 0.95 });
   const black = std('#131417', { roughness: 0.5, metalness: 0.3 });
-  const red = std('#a3140f', { roughness: 0.35, metalness: 0.2, clearcoat: 0.6 });
+  const red = std(calipers, { roughness: 0.35, metalness: 0.2, clearcoat: 0.6 });
   const face = HUB[spokes] + 0.014;
 
   const wheels: THREE.Group[] = [];

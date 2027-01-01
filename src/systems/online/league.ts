@@ -10,6 +10,8 @@ export type Severity = 'leve' | 'moderado' | 'importante' | 'grave' | 'critico';
 export interface LeagueConfig {
   prizes: number[]; bonus: number; points: number[]; repair: Record<Severity, number>; costs: number[];
   max_levels: number; start_levels: number; level_days: number; garage: number; damage: DamageLevel; retire: RetireRule; wet: number;
+  /** Solo en las ligas creadas desde que existen estas reglas. */
+  rest?: number; goals?: number; vote?: 'todos' | 'mayoria';
 }
 export interface League { id: string; group_id: string; name: string; status: 'activa' | 'finalizada' | 'cancelada'; starts_on: string; config: LeagueConfig }
 export interface LeagueDay {
@@ -23,7 +25,7 @@ export interface LeagueCar {
   minutes: Record<Part, number>;
 }
 export interface LeagueStanding { pos: number; user_id: string; name: string; active: boolean; points: number; wins: number; podiums: number; days: number; total_ms: number }
-export interface Movement { id: number; kind: 'puesto' | 'participacion' | 'mejora' | 'estetica'; amount: number; detail: { day?: number; pos?: number; tied?: number; car?: string; item?: string; level?: number; /** Ajuste por una corrección posterior. */ fix?: boolean }; created_at: string }
+export interface Movement { id: number; kind: 'puesto' | 'participacion' | 'mejora' | 'estetica' | 'objetivo'; amount: number; detail: { day?: number; pos?: number; tied?: number; car?: string; item?: string; level?: number; goal?: GoalId; /** Ajuste por una corrección posterior. */ fix?: boolean }; created_at: string }
 export interface LogEntry { id: number; car_id: string; kind: 'dano' | 'taller' | 'reparado' | 'mejora'; detail: { day?: number; wear?: Wear; parts?: Part[]; minutes?: number; item?: Upgrade; level?: number }; created_at: string }
 export interface LeagueState {
   now: string; league: League; admin: boolean; joined: boolean; credits: number; level_cap: number; extras: string[]; days: LeagueDay[];
@@ -68,6 +70,10 @@ export const setActive = (league: string, user: string, active: boolean) => rpc(
 export const leagueState = (league: string) => rpc<LeagueState>('league_state', { p_league: league });
 /** Tiempos en revisión que aún se pueden resolver. Con un servidor sin esta función, ninguno. */
 export const leaguePending = (league: string) => rpc<{ day_id: string; n: number; count: number }[]>('league_pending', { p_league: league }).catch(() => []);
+export type GoalId = 'limpia' | 'entero' | 'progreso';
+export interface Goals { goals: { id: GoalId; done: boolean }[]; full_days: number; milestones: { at: number; item: string }[] }
+/** Objetivos de hoy y piezas por ganar. Con un servidor sin esta función, nada. */
+export const leagueGoals = (league: string) => rpc<Goals>('league_goals', { p_league: league }).catch(() => null);
 export const leagueDay = (day: string) => rpc<DayResult>('league_day', { p_day: day });
 export interface DayReplay {
   day: { n: number; sprint_id: string; condition: Condition; hour: Hour; closed: boolean };

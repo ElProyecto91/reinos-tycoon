@@ -20,7 +20,7 @@ export function safeLook(look: unknown, carId: string): CarLook {
   };
 }
 const LIVERIES: CarLook['livery'][] = ['lisa', 'franjas', 'diagonal', 'bicolor', 'ajedrez', 'olas', 'volcan', 'calima', 'bandera', 'pintadera', 'rayo'];
-const EXTRAS = ['faros', 'dorsal', 'faldillas'];
+const EXTRAS = ['faros', 'dorsal', 'faldillas', 'focos', 'pinzas', 'banderin', 'capo', 'parasol'];
 
 /** Descarga el fantasma de otro piloto y lo deja listo para correr contra él, también sin conexión. */
 export async function challenge(attempt: string): Promise<RemoteGhost['stage_attempts']> {

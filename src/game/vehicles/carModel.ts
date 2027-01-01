@@ -317,6 +317,25 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
   if (look.extras?.includes('faldillas')) {
     for (const z of [wb, -wb]) for (const side of [1, -1]) add(box(0.25, 0.27, 0.012), accent, side * (l.half(z) - 0.13), 0.2, z - arch - 0.02).rotation.x = 0.12;
   }
+  // Parrilla de cuatro focos sobre el morro, atornillada a una barra.
+  if (look.extras?.includes('focos')) {
+    const z = l.z1 - 0.4;
+    const reach = Math.min(0.46, l.rail(z) - 0.14);
+    const y = l.top(z) + 0.1;
+    add(new THREE.CylinderGeometry(0.011, 0.011, reach * 2 + 0.06, 8).rotateZ(Math.PI / 2), carbon, 0, y - 0.045, z - 0.07);
+    const glassy = std('#aab3b9', { roughness: 0.12, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.02 });
+    const bulb = std('#fff6de', { roughness: 0.3, emissive: new THREE.Color('#fff0c8'), emissiveIntensity: 0.6 });
+    for (let i = 0; i < 4; i++) {
+      const x = reach * (1 - (2 * i) / 3);
+      const foot = l.top(z - 0.07) - 0.01;
+      add(box(0.018, y - 0.04 - foot, 0.026), carbon, x, (y - 0.04 + foot) / 2, z - 0.07);
+      const cup = new THREE.LatheGeometry([[0, -0.1], [0.04, -0.095], [0.07, -0.05], [0.078, 0], [0.078, 0.008], [0.068, 0.008], [0.066, 0]].map(([r, h]) => new THREE.Vector2(r, h)), 20).rotateX(Math.PI / 2);
+      add(cup, dark, x, y, z);
+      // Reflector hundido con la lámpara en el centro.
+      add(new THREE.LatheGeometry([[0.067, 0.004], [0.05, -0.022], [0.016, -0.036]].map(([r, h]) => new THREE.Vector2(r, h)), 20).rotateX(Math.PI / 2), glassy, x, y, z);
+      add(new THREE.SphereGeometry(0.021, 12, 8), bulb, x, y, z - 0.026);
+    }
+  }
   // Difusor.
   for (let i = -2; i <= 2; i++) add(box(0.014, 0.12, 0.24), carbon, i * 0.2, l.bottom(l.z0) - 0.03, l.z0 + 0.12);
 
@@ -373,6 +392,25 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     add(new THREE.PlaneGeometry(0.43, 0.06), dark, 0, l.top(z) + 0.042, z + 0.137).rotation.x = -0.2;
   }
   add(new THREE.CylinderGeometry(0.003, 0.006, 0.42, 5), dark, -0.28, l.top(-0.9) + 0.18, -0.95).rotation.x = -0.45;
+  if (look.extras?.includes('banderin')) {
+    // Banderín canario en la punta, ondeado por la marcha.
+    const flag = new THREE.PlaneGeometry(0.27, 0.15, 12, 1).translate(-0.135, 0, 0);
+    const at = flag.getAttribute('position');
+    const [white, blue, yellow] = ['#f4f4f0', '#0768a9', '#ffcc00'].map((c) => new THREE.Color(c));
+    for (let i = 0; i < at.count; i++) at.setZ(i, Math.sin(at.getX(i) * 26) * 0.02 * Math.min(1, -at.getX(i) * 9));
+    flag.computeVertexNormals();
+    const g = flag.toNonIndexed();
+    flag.dispose();
+    const px = g.getAttribute('position');
+    const cols = new Float32Array(px.count * 3);
+    for (let i = 0; i < px.count; i += 3) {
+      const mid = (px.getX(i) + px.getX(i + 1) + px.getX(i + 2)) / 3;
+      const c = mid > -0.09 ? white : mid > -0.18 ? blue : yellow;
+      for (let k = 0; k < 3; k++) c.toArray(cols, (i + k) * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    add(g, std('#ffffff', { vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), -0.28, l.top(-0.9) + 0.3, -1.045).rotation.y = -Math.PI / 2;
+  }
   for (const x of [0.32, -0.16]) {
     const z = cowl - 0.09;
     const slope = Math.atan2(l.top(z - 0.3) - l.top(z), 0.3);
@@ -424,7 +462,7 @@ export function createCarMesh(spec: CarSpec, look: CarLook, ghost = false, detai
     shell.remove(...parts);
   }
 
-  const { wheels, rubber, rim, steel } = createWheels(def.spokes, look.rims, ghost, std, track);
+  const { wheels, rubber, rim, steel } = createWheels(def.spokes, look.rims, ghost, std, track, look.extras?.includes('pinzas') ? '#f0b400' : undefined);
   group.add(...wheels);
   const wrecked: Wreckage | null = ghost ? null : wreckage(shell, wheels, edge, steel, spec.wheelbase, { crack, dead });
   const shade = ghost ? null : groundShadow(l, spec.wheelbase, [def.screen[0] - 2.3, def.screen[0] - 0.35], shell.position.z, wheels);

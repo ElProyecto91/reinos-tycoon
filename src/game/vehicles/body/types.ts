@@ -252,6 +252,8 @@ export function paintBody(def: BodyDef, pen: Pen, wheelY: number) {
     const z = cowl + 0.05 + ((nose - cowl - 0.05) * i) / 8;
     hood.push([z, l.rail(z) - 0.03]);
   }
+  // Antirreflejos: negro mate entre las juntas, para que el sol bajo no deslumbre.
+  if (look.extras?.includes('capo')) sh.fill('top', poly([...hood, ...hood.slice().reverse().map(([z, x]): Pt => [z, -x])]), { c: '#17181a', r: 0.82, m: 0 });
   for (const k of [1, -1]) {
     sh.stroke('top', line(hood.map(([z, x]): Pt => [z, x * k])), 0.007, SEAM);
     const pin = circle(nose - 0.16, k * (l.rail(nose - 0.16) - 0.16), 0.022);
@@ -279,6 +281,14 @@ export function paintBody(def: BodyDef, pen: Pen, wheelY: number) {
   // Parasol con el nombre de la prueba.
   const sun = header + (cowl - header) * 0.16;
   sh.fill('top', poly([[header - 0.01, -l.rail(header) + 0.05], [sun, -l.rail(sun) + 0.055], [sun, l.rail(sun) - 0.055], [header - 0.01, l.rail(header) - 0.05]]), { c: look.accent, r: 0.35, m: 0, h: 0.5 });
+  if (look.extras?.includes('parasol')) {
+    // Los tres colores de Canarias de lado a lado, con la franja blanca a la izquierda de quien conduce.
+    const [xa, xb] = [l.rail(header) - 0.05, l.rail(sun) - 0.055];
+    ['#ffffff', '#0768a9', '#ffcc00'].forEach((c, i) => {
+      const [u, v] = [1 - (2 * i) / 3, 1 - (2 * (i + 1)) / 3];
+      sh.fill('top', poly([[header - 0.01, xa * u], [sun, xb * u], [sun, xb * v], [header - 0.01, xa * v]]), { c, r: 0.35, m: 0, h: 0.5 });
+    });
+  }
   for (const w of def.windows(l)) {
     sh.sideLines(poly(w), 0.03, BLACK);
     sh.sides(poly(w), GLASS);

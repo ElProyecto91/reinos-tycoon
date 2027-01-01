@@ -41,7 +41,11 @@ export default function NewLeague() {
   const [retire, setRetire] = useState<RetireRule>('no');
   const [wet, setWet] = useState(25);
   const [cap, setCap] = useState(10);
-  const [prizes, setPrizes] = useState('500, 350, 250, 150, 100');
+  const [prizes, setPrizes] = useState('500, 350, 250, 150, 100, 95, 90, 85, 80, 75');
+  // Con esto, hasta quien queda último puede pagar su primera mejora al segundo día.
+  const [rest, setRest] = useState(75);
+  const [goals, setGoals] = useState(20);
+  const [vote, setVote] = useState<'todos' | 'mayoria'>('todos');
   const [bonus, setBonus] = useState(25);
   const [points, setPoints] = useState('25, 18, 15, 12, 10, 8, 6, 4, 2, 1');
   const [repair, setRepair] = useState(() => Object.fromEntries(REPAIRS.map(([k, , m]) => [k, m])) as Record<Severity, number>);
@@ -53,7 +57,7 @@ export default function NewLeague() {
     const lists = [numbers(prizes), numbers(points)];
     if (lists.some((l) => !l.length || l.length > 50 || l.some((v) => !Number.isInteger(v) || v < 0 || v > 100000))) return setProblem(tr`Premios y puntos deben ser números enteros separados por comas.`);
     setProblem('');
-    const rules = { garage, damage, retire: damage === 'no' ? 'no' as const : retire, wet, max_levels: cap, prizes: lists[0], bonus, points: lists[1], repair };
+    const rules = { garage, damage, retire: damage === 'no' ? 'no' as const : retire, wet, max_levels: cap, prizes: lists[0], bonus, points: lists[1], repair, rest, goals, vote };
     let id = '';
     void run(async () => {
       if (!inside) await enter(await signUp(pilot.trim()));
@@ -93,11 +97,16 @@ export default function NewLeague() {
               <p className="-mt-2 mb-3 text-xs text-white/50">{tr`Con dos o más, se puede correr con uno mientras el otro está en el taller. Hay ${CARS.length} coches.`}</p>
               <Choice label={tr`Daños`} value={damage} options={trOptions(DAMAGE_OPTIONS)} onChange={setDamage} />
               <Choice label={tr`Días de lluvia`} value={wet} options={[[0, tr`Ninguno`], [25, tr`Uno de cada cuatro`], [50, tr`La mitad`]]} onChange={setWet} />
+              <Choice label={tr`Adelantar la jornada`} value={vote} options={[['todos', tr`Si votan todos`], ['mayoria', tr`Por mayoría`]]} onChange={setVote} />
+              <p className="-mt-2 mb-3 text-xs text-white/50">{vote === 'todos' ? tr`Nadie se queda sin correr, pero una sola ausencia obliga a esperar a medianoche.` : tr`Basta más de la mitad, desde el mediodía de Madrid. Quien no haya corrido pierde ese día.`}</p>
               <Choice label={tr`Tope de mejoras por coche`} value={cap} options={[[0, tr`Sin mejoras`], [6, tr`6 niveles`], [10, tr`10 niveles`], [16, tr`16 niveles`]]} onChange={setCap} />
               <p className="-mt-2 text-xs text-white/50">{tr`Se abre poco a poco: dos niveles al empezar y uno más cada dos jornadas, igual para todos. Los tramos se sortean entre ${SPRINTS.length}, sin repetir.`}</p>
             </Panel>
             <Panel>
               <Field label={tr`Créditos por puesto`} required value={prizes} onChange={(e) => setPrizes(e.target.value)} hint={tr`Del primero en adelante, cada día. Si hay empate total se suman los premios de los puestos empatados y se reparten a partes iguales.`} />
+              <Field label={tr`Créditos del resto de puestos`} type="number" min={0} max={100000} required value={rest} onChange={(e) => setRest(Number(e.target.value))} hint={tr`Para quien se clasifica por detrás de la lista. Con 75 todo el mundo compra algo al segundo día.`} />
+              <Choice label={tr`Objetivos personales`} value={goals} options={[[0, tr`No`], [20, tr`20 créditos`], [40, tr`40 créditos`]]} onChange={setGoals} />
+              <p className="-mt-2 mb-3 text-xs text-white/50">{tr`Cada día: una vuelta limpia, el coche entero y acercarse al líder. Hasta tres premios que no dependen del puesto.`}</p>
               <Field label={tr`Créditos por completar los tres intentos`} type="number" min={0} max={100000} required value={bonus} onChange={(e) => setBonus(Number(e.target.value))} />
               <Field label={tr`Puntos por puesto`} required value={points} onChange={(e) => setPoints(e.target.value)} hint={tr`Para la clasificación general.`} />
               <fieldset className="grid grid-cols-2 gap-x-3">

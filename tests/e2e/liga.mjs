@@ -586,11 +586,26 @@ try {
     await reopen(a, league);
     await a.getByText(/Jornada 2 de 7/).waitFor();
     ok(true, 'unanimidad: se abre la jornada 2');
+    await a.getByTestId('objetivos').getByText('Más cerca', { exact: true }).waitFor();
+    await a.getByText('1/3', { exact: true }).waitFor();
+    await a.getByTestId('objetivos').screenshot({ path: `${out}liga-objetivos.png` });
+    ok(true, 'objetivos del día y avance hacia la próxima pieza a la vista');
+    db.sql(`update public.leagues set config = config || '{"vote":"mayoria"}'`);
+    await reopen(a, league);
+    await a.getByText(/Basta con el sí de más de la mitad/).waitFor();
+    await a.getByRole('heading', { name: /Adelantar/ }).getByText('0 de 2').waitFor();
+    db.sql(`update public.leagues set config = config || '{"vote":"todos"}'`);
+    await reopen(a, league);
+    ok(true, 'con mayoría, la votación explica la otra regla');
     const car = button(a, 'Toyoda Yariz R2 · taller');
     ok(await car.isDisabled(), 'el coche del taller no se puede elegir para correr');
 
     await tab(a, 'Premios');
-    await a.getByTestId('saldo').getByText('525').waitFor();
+    // 500 por ganar, 25 por las tres vueltas y 20 por cada objetivo personal conseguido.
+    const won = Number(db.as(1, `select (public.league_state((select id from public.leagues)) ->> 'credits')`));
+    ok([525, 545, 565].includes(won) && won - 525 === Number(db.sql(`select coalesce(sum(amount), 0) from public.league_credits c join public.profiles p on p.id = c.user_id where kind = 'objetivo' and c.user_id = (select created_by from public.leagues)`)), `premio, participación y objetivos suman ${won}`);
+    await a.getByTestId('saldo').getByText(String(won), { exact: true }).waitFor();
+    await a.getByText('Del 11.º en adelante').waitFor();
     await a.waitForTimeout(600);
     await a.screenshot({ path: `${out}liga-premios.png`, fullPage: true });
     await tab(a, 'Garaje');
@@ -600,9 +615,9 @@ try {
     await a.waitForTimeout(3500);
     await a.screenshot({ path: `${out}liga-garaje.png`, fullPage: true });
     await button(a, /Motor nivel 1 · 100/).click();
-    await a.getByText('425 créditos').waitFor();
+    await a.getByText(`${won - 100} créditos`).waitFor();
     await button(a, 'Comprar · 75').click();
-    await a.getByText('350 créditos').waitFor();
+    await a.getByText(`${won - 175} créditos`).waitFor();
     ok(true, 'premios repartidos, mejora y detalle estético comprados');
     for (const v of ['Delante', 'Detrás', 'Lateral', 'Interior']) {
       await button(a, v).click();

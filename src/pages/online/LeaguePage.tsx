@@ -21,7 +21,7 @@ import { formatDelta, formatTime } from '../../utils/math';
 import { Door } from './Access';
 import { Chat } from './Chat';
 import { day, Loading, Problem, ShareLink, Small, useAction, useLive, useLoad } from './kit';
-import { CarPicker, clock, EXTRAS, Garage, Workshop } from './LeagueGarage';
+import { CarPicker, clock, EXTRAS, Garage, GOALS, Progress, Workshop } from './LeagueGarage';
 import { JoinLeague } from './JoinLeague';
 import { sectors, Sectors } from './Sectors';
 import { StageShot } from './StageShot';
@@ -108,18 +108,22 @@ function Ranking({ rows, final, me }: { rows: api.DayRow[]; final: boolean; me: 
   );
 }
 
-function Vote({ state, today, reload }: { state: api.LeagueState; today: api.LeagueDay; reload: () => void }) {
+function Vote({ state, today, now, reload }: { state: api.LeagueState; today: api.LeagueDay; now: number; reload: () => void }) {
   const { userId } = useOnline();
   const { busy, error, run } = useAction();
   const players = state.today!.players;
   const mine = players.find((p) => p.user_id === userId);
   const pending = players.filter((p) => !p.done);
   const yes = players.filter((p) => p.vote).length;
+  const most = state.league.config.vote === 'mayoria';
+  const needed = most ? Math.floor(players.length / 2) + 1 : players.length;
+  const early = most && now < Date.parse(today.closes_at) - 12 * 3600_000;
+  const ready = most ? !!mine?.done : !pending.length;
   const send = (v: boolean) => void run(async () => { await api.leagueVote(today.id, v); reload(); });
   return (
     <Panel>
-      <h2 className="race-title mb-1 text-2xl">{tr`Adelantar la jornada`}{' '}<span className="text-white/40">{tr`${yes} de ${players.length}`}</span></h2>
-      <p className="mb-3 text-sm text-white/60">{pending.length ? tr`Se podrá votar cuando acaben todos. ${pending.length === 1 ? tr`Falta 1 piloto` : tr`Faltan ${pending.length} pilotos`}.` : tr`Hace falta el sí de todo el mundo. Con un solo no, o si falta un voto, se espera a medianoche.`}</p>
+      <h2 className="race-title mb-1 text-2xl">{tr`Adelantar la jornada`}{' '}<span className="text-white/40">{tr`${yes} de ${needed}`}</span></h2>
+      <p className="mb-3 text-sm text-white/60">{most ? tr`Basta con el sí de más de la mitad, desde el mediodía de Madrid y con nadie en el tramo. Quien no haya corrido pierde sus intentos de hoy.` : pending.length ? tr`Se podrá votar cuando acaben todos. ${pending.length === 1 ? tr`Falta 1 piloto` : tr`Faltan ${pending.length} pilotos`}.` : tr`Hace falta el sí de todo el mundo. Con un solo no, o si falta un voto, se espera a medianoche.`}</p>
       <ul className="mb-3 grid gap-1">
         {players.map((p) => (
           <li key={p.user_id} className="race-label flex items-center gap-2 text-sm">
@@ -130,7 +134,8 @@ function Vote({ state, today, reload }: { state: api.LeagueState; today: api.Lea
         ))}
       </ul>
       <Problem text={error} />
-      {mine && !pending.length && (
+      {most && early && yes >= needed && <p className="mb-3 text-sm text-ambar">{tr`Ya hay mayoría: se adelantará sola a mediodía.`}</p>}
+      {mine && ready && (
         <div className="flex gap-2" role="group" aria-label={tr`Tu voto`}>
           <Button className="!py-2" tone={mine.vote ? 'solid' : 'ghost'} aria-pressed={mine.vote === true} disabled={busy} onClick={() => send(true)}>{tr`Sí, siguiente`}</Button>
           <Button className="!py-2" tone={mine.vote === false ? 'solid' : 'ghost'} aria-pressed={mine.vote === false} disabled={busy} onClick={() => send(false)}>{tr`No, esperar`}</Button>
@@ -271,7 +276,8 @@ function Today({ state, today, now, reload, openWorkshop }: { state: api.LeagueS
           <Problem text={error} retry={again} />
           {!result && !error ? <Loading /> : <Ranking rows={result?.ranking ?? []} final={false} me={userId} />}
         </Panel>
-        {state.today && <Vote state={state} today={today} reload={reload} />}
+        <Progress state={state} />
+        {state.today && <Vote state={state} today={today} now={now} reload={reload} />}
         {state.joined && <Notices />}
         {state.admin && result && <Review list={result.attempts} reload={reload} />}
       </div>
@@ -336,6 +342,7 @@ function Prizes({ state }: { state: api.LeagueState }) {
     const { detail: d } = m;
     if (d.fix) return tr`Jornada ${d.day}: ajuste tras revisar un tiempo`;
     if (m.kind === 'puesto') return tr`Jornada ${d.day}: ${ordinal(d.pos!)} puesto${d.tied! > 1 ? tr` (empate entre ${d.tied})` : ''}`;
+    if (m.kind === 'objetivo') return tr`Jornada ${d.day}: ${tr(GOALS[d.goal!]?.name ?? '').toLowerCase()}`;
     if (m.kind === 'participacion') return tr`Jornada ${d.day}: tres intentos completados`;
     if (m.kind === 'mejora') return tr`${tr(getUpgrade(d.item as Upgrade).name)}, nivel ${d.level} · ${getCar(d.car!).name}`;
     return tr(EXTRAS.find((x) => x.id === d.item)?.name ?? '');
@@ -354,6 +361,8 @@ function Prizes({ state }: { state: api.LeagueState }) {
       <Panel>
         <h2 className="race-title mb-2 text-2xl">{tr`Premios de cada día`}</h2>
         <ol className="mb-3">{config.prizes.map((p, i) => <li key={i} className="flex items-baseline justify-between border-b border-line py-1.5"><span className={`race-title text-2xl ${i ? 'text-white/70' : 'text-ambar'}`}>{ordinal(i + 1)}</span><span className="race-title tabnum text-xl">{p}</span></li>)}</ol>
+        {!!config.rest && <p className="mb-2 flex items-baseline justify-between border-b border-line pb-1.5"><span className="race-label text-white/70">{tr`Del ${ordinal(config.prizes.length + 1)} en adelante`}</span><span className="race-title tabnum text-xl">{config.rest}</span></p>}
+        {!!config.goals && <p className="mb-2 text-sm text-white/65">{tr`${config.goals} más por cada objetivo personal: vuelta limpia, coche entero y quedar más cerca del líder que la última vez.`}</p>}
         <p className="text-sm text-white/65">{tr`${config.bonus > 0 && tr`${config.bonus} más por acabar los tres intentos. `}Los créditos solo sirven para mejoras y estética: reparar es gratis.`}</p>
       </Panel>
     </div>
@@ -395,7 +404,7 @@ function Calendar({ state, reload: refresh, start }: { state: api.LeagueState; r
             {RETIRE[c.retire] && <li>{tr`Abandono: ${tr(RETIRE_OPTIONS.find(([r]) => r === c.retire)![1]).toLowerCase()}. El intento se pierde. Si ese día no terminas ninguna vuelta válida, el coche se queda con los daños del último abandono. Con esos daños no toma la salida hasta repararse.`}</li>}
             <li>{tr`Taller: leve ${c.repair.leve} min, moderado ${c.repair.moderado}, importante ${c.repair.importante}, grave ${c.repair.grave} y crítico ${c.repair.critico}.`}</li>
             <li>{tr`Mejoras: ${c.start_levels} niveles por coche al empezar y uno más cada ${c.level_days} jornadas, hasta ${c.max_levels}.`}</li>
-            <li>{tr`Para adelantar jornada hace falta que todos acaben y voten que sí. La siguiente se abre antes, pero conserva su fecha de cierre.`}</li>
+            <li>{c.vote === 'mayoria' ? tr`Para adelantar jornada basta con el sí de más de la mitad, desde el mediodía de Madrid. Quien no haya corrido pierde sus intentos de ese día. La siguiente se abre antes, pero conserva su fecha de cierre.` : tr`Para adelantar jornada hace falta que todos acaben y voten que sí. La siguiente se abre antes, pero conserva su fecha de cierre.`}</li>
           </ul>
         </Panel>
       </div>

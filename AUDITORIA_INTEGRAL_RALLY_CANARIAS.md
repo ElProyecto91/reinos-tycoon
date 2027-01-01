@@ -661,6 +661,24 @@ Todo es visual: la física de los daños no cambia, ni los tiempos.
 
 Límites: la prueba en móvil se ha hecho en un navegador con pantalla y dedos de móvil simulados, no en un teléfono real. Las ruedas se sueltan solo en el lado de los mecánicos.
 
+### Estado de la fase 6
+
+Hecha y probada en local. Sin publicar y **sin aplicar a la base real**: necesita la migración `20261231001200_premios_para_todos`.
+
+| Punto | Qué había | Qué hay ahora | Comprobado |
+|---|---|---|---|
+| A5 · Premios | Cinco puestos con premio y 25 créditos para el resto | Diez puestos con premio y 75 créditos para todos los demás, más los 25 de las tres vueltas | Simulación de 20 pilotos en la base local: tras **un** día completo hasta el último tiene 100 créditos, lo que cuesta una mejora, y la compra el segundo día. Mediana: 140 |
+| A5 · Objetivos | No había | Tres al día que no dependen del puesto: vuelta limpia, coche entero y quedar más cerca del líder que la última vez. 20 créditos cada uno. Los decide el servidor | `80_premios.sql`; en 14 días, los 20 pilotos logran el de progreso alguna vez |
+| A5 · Estrenar | Tres detalles, todos de pago | Cinco piezas nuevas que se ganan con 3, 8, 13, 18 y 24 jornadas completas: parrilla de focos, pinzas amarillas, banderín canario, capó antirreflejos y parasol tricolor. También se consiguen fuera de las ligas con logros | En la simulación, una la primera semana y dos más la segunda |
+| M13 · Votación | Un ausente bloqueaba el adelanto | Al crear la liga se elige: unanimidad (como siempre) o mayoría | Base y navegador |
+
+Decisiones que conviene conocer:
+
+- **Mayoría tiene un precio:** quien no haya corrido pierde ese día. Por eso no se puede adelantar antes del mediodía de Madrid ni con alguien en el tramo, y la opción de serie sigue siendo la unanimidad.
+- **Las ligas ya creadas no cambian de reglas.** Las nuevas llevan los premios que se ven en la pantalla de creación, y se pueden editar antes de crear.
+- **Corregir un tiempo** de una jornada cerrada rehace también los objetivos de las siguientes.
+- **No resuelto:** los puntos de la general siguen siendo cero del 11.º en adelante; ahí solo desempatan victorias, jornadas corridas y suma de tiempos. Se puede alargar la lista al crear la liga.
+
 ---
 
 ## 18. Estimación de dificultad
