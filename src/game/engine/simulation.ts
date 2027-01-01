@@ -38,7 +38,7 @@ export type SimEvent =
  * Versión de la física. Una carrera solo se puede repetir con la misma con la que se corrió: súbela cuando cambie
  * algo que mueva un tiempo (coches, neumáticos, daños, recorridos o penalizaciones). `tests/rerun.test.ts` avisa.
  */
-export const PHYSICS = 2;
+export const PHYSICS = 3;
 
 /** Del borde de la calzada al centro del coche con las cuatro ruedas ya fuera (m). */
 const CUT = 0.8;

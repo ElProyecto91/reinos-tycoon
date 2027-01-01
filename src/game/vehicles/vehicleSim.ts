@@ -91,6 +91,13 @@ const TURN_BACK = [10, 7];
  * Es la parte del derrape que corrigen; con el volante en la mano manda quien conduce.
  */
 const CASTER = 0.9;
+/**
+ * Agarre lateral de más respecto al real. Con el de verdad una curva de 90° a 60 km/h son dos segundos y medio de volante
+ * a tope, y en una pantalla el coche parece que no gira. Solo de lado: aceleración y frenada no cambian.
+ */
+const CORNER = 1.4;
+/** Cuánto deja de bloquear el freno al girar el volante: una rueda bloqueada no dirige. */
+const EASE = 0.8;
 const SUBSTEPS = 6;
 /** Perfil del firme en [-1, 1]: ondas largas que mueven la carrocería y cortas que trabajan las ruedas. */
 const bumps = (x: number, z: number) => valueNoise(x / 7, z / 7, 3) * 0.7 + valueNoise(x / 1.9, z / 1.9, 11) * 0.3;
@@ -366,7 +373,7 @@ export class Vehicle {
     this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
     const road = this.env.props(this.wheels[0].surface);
     const { damage } = this;
-    const grip = road.mu * spec.grip * damage.grip(true) * G;
+    const grip = road.mu * CORNER * spec.grip * damage.grip(true) * G;
     this.steerLimit = Math.min(spec.steerMax, Math.atan((spec.wheelbase * grip) / Math.max(planar * planar, 1)) + road.peak * 1.2);
     // Contravolante asistido: en el derrape las ruedas buscan la dirección de la marcha.
     let counter = 0;
@@ -462,7 +469,8 @@ export class Vehicle {
     const inertia = eng.inertia / driven.length;
     const { assist } = this;
     // Con mejores frenos las ruedas bloquean menos aunque se pise a fondo.
-    const lockAt = 1.1 + (1 - assist) * 5 * (1 - (spec.tune?.bite ?? 0));
+    const ease = 1 - EASE * Math.abs(this.steer);
+    const lockAt = 0.5 + 0.6 * ease + (1 - assist) * 5 * (1 - (spec.tune?.bite ?? 0)) * ease;
     const W = this.wheels;
 
     // El giro de las ruedas es muy rígido: se integra en subpasos semiimplícitos.
@@ -495,7 +503,7 @@ export class Vehicle {
         const shape = rho < 1 ? Math.sin((rho * Math.PI) / 2) : 1 - (1 - p.sp.slide) * clamp((rho - 1) / 4, 0, 1);
         const gain = rho < 1e-4 ? Math.PI / 2 : shape / rho;
         const fx = p.muF * gain * sx;
-        const fy = -p.muF * gain * sy;
+        const fy = -p.muF * CORNER * gain * sy;
 
         let drive = isDriven ? share : 0;
         if (drive !== 0) {
@@ -578,7 +586,7 @@ export class Vehicle {
     if (grounded >= 3 && planar > 4 && this.speed > 0) {
       // Control de estabilidad suave: acerca la guiñada a la que pide el volante.
       const yaw = dot(av, up);
-      const muMax = this.env.props(this.wheels[0].surface).mu * spec.grip * G;
+      const muMax = this.env.props(this.wheels[0].surface).mu * CORNER * spec.grip * G;
       const want = clamp((-this.speed * Math.tan(steerAngle)) / spec.wheelbase, -muMax / planar, muMax / planar);
       const gain = handbrake ? 0 : 1.9 * this.assist;
       const err = want - yaw;

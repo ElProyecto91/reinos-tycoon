@@ -202,8 +202,24 @@ describe('sin ayudas', () => {
         }
         return angle * 57.3;
       };
-      expect(turn(true), id).toBeGreaterThan(20);
-      expect(turn(true), id).toBeGreaterThan(turn(false) * 1.3);
+      expect(turn(true), id).toBeGreaterThan(27);
+      // Pisando a fondo con un pedal también gira, aunque menos.
+      expect(turn(false), id).toBeGreaterThan(22);
+      expect(turn(true), id).toBeGreaterThan(turn(false));
+    }
+  });
+
+  it('una curva de 90 grados a 50 km/h sale en menos de dos segundos, con cualquier coche', () => {
+    for (const car of CARS) {
+      const { vehicle, run } = bench(undefined, car, 0);
+      while (vehicle.speed * 3.6 < 50) run({ throttle: 1 }, STEP);
+      let angle = 0;
+      let t = 0;
+      for (; angle < 90 && t < 5; t += STEP) {
+        run({ steer: 1, throttle: 0.2 }, STEP);
+        angle -= vehicle.body.angvel().y * STEP * 57.3;
+      }
+      expect(t, car.id).toBeLessThan(2);
     }
   });
 
