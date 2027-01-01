@@ -297,6 +297,7 @@ export class Game {
   playReplay() {
     const path = this.field?.get(this.followed)?.path ?? new ReplayPath((this.film ||= this.sim.recorder.encode()), this.data.track);
     if (path.frames.length < 2) return;
+    this.stage.furniture.reset();
     this.replay = { path, duration: this.field?.duration ?? path.duration, time: 0, speed: 1, playing: true, camera: 'tv', pace: 0 };
     this.arrival = null;
     this.message = null;
@@ -313,6 +314,7 @@ export class Game {
     if (patch.follow !== undefined) return this.follow(patch.follow);
     if (patch.time !== undefined) {
       this.effects.reset();
+      this.stage.furniture.reset();
       this.director.cut();
       this.chase.reset();
     } else if (patch.playing && r.time >= r.duration) r.time = 0;
@@ -338,6 +340,7 @@ export class Game {
     old.dispose();
     this.audio.car = this.carSpec;
     this.effects.reset();
+    this.stage.furniture.reset();
     this.director.cut();
     this.chase.reset();
     this.last = performance.now();
@@ -511,6 +514,7 @@ export class Game {
     this.accumulator = 0;
     this.replayTime = 0;
     this.effects.reset();
+    this.stage.furniture.reset();
     this.grime = 0.04;
     if (this.dented) {
       // Chapa nueva: se descarta el coche abollado.
@@ -525,6 +529,19 @@ export class Game {
     this.paused = false;
     this.audio.resume();
     this.syncTransforms(true);
+  }
+
+  /** Lo que el coche tira a su paso: cae, suena y se nota en la mano, pero no lo frena. */
+  private knock(dt: number, pos: THREE.Vector3, quat: THREE.Quaternion, lv: { x: number; z: number }) {
+    if (!dt) return;
+    const { furniture } = this.stage;
+    const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
+    const loud = furniture.strike(pos.x, pos.y, pos.z, Math.atan2(nose.x, nose.z), lv.x, lv.z);
+    furniture.update(dt);
+    if (!loud) return;
+    this.audio.impact(loud * 0.3);
+    this.buzz(20 + 30 * loud);
+    this.chase.bump(0.12 * loud);
   }
 
   private say(text: string, seconds = 2.2) {
@@ -759,6 +776,7 @@ export class Game {
     const reach = this.governor.detail.reach;
     this.reach += Math.min(dt * 0.08, Math.max(-dt * 0.08, reach - this.reach));
     this.stage.update(this.chase.camera, this.clock, this.reach);
+    this.knock(frozen ? 0 : dt, pos, quat, lv);
     const air = [this.clock, this.chase.camera.position, this.onBoard ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3(), pos, new THREE.Vector3(0, -0.04, 1).applyQuaternion(quat)] as const;
     this.drone.update(frozen ? 0 : dt * (this.replay?.speed ?? 1), this.replay ? this.replay.path.distanceAt(this.replay.time) : this.sim.session.s, v.speed);
     this.rain?.update(...air);

@@ -5,7 +5,7 @@ import type { Condition } from '../physics/surfaces';
 import { fetchBuffer, stageUrl } from '../stages/files';
 import { SAMPLE_SPACING } from '../stages/track';
 import type { StageMeta } from '../stages/types';
-import { buildCliffs } from './cliffs';
+import { drawCliffs } from './cliffs';
 import { buildAds, loadSponsor } from './ads';
 import { buildCrowd, loadPeople, performers, type Cast } from './crowd';
 import { buildGround, buildRoad, groundMaterial } from './ground';
@@ -16,8 +16,10 @@ import type { Hour } from './hours';
 import { buildStructures } from './structures';
 import { windTime, type Plants } from './billboard';
 import { buildVegetation, native } from './vegetation';
+import { Furniture } from './furniture';
 import { buildFlora, type Flora } from '../stages/flora';
 import { Climate, islandLook, type IslandLook } from './island';
+import { insideCliff } from '../stages/rocks';
 import type { Prop } from '../stages/scenery';
 
 export interface StageAssets {
@@ -65,7 +67,7 @@ export interface Scenery {
 export function dressStage(data: StageData): Scenery {
   const { isla } = data.track.files.meta.fondo;
   const climate = new Climate(data.track);
-  const flora = buildFlora(data.track, data.terrain, data.houses, climate.humid);
+  const flora = buildFlora(data, climate.humid);
   const last = climate.humid.length - 1;
   const plants = [...native(data.props, isla, (s) => climate.humid[Math.min(last, Math.round(s / SAMPLE_SPACING))]), ...flora.plants];
   return { look: islandLook(isla), climate, flora, plants };
@@ -75,6 +77,8 @@ export interface StageScene {
   group: THREE.Group;
   backdrop: Backdrop;
   atmosphere: Atmosphere;
+  /** Señales y pancartas que se pueden derribar. */
+  furniture: Furniture;
   /** `reach`: fracción del alcance normal del decorado. */
   update(view: THREE.Camera, time: number, reach?: number): void;
   dispose(): void;
@@ -94,17 +98,18 @@ export function buildStageScene(data: StageData, scenery: Scenery, assets: Stage
   const tone = { map: assets.satellite, rect: new THREE.Vector4(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0) };
   const land = buildGround(data, ground, quality, keep);
   group.add(land.slabs);
+  const furniture = new Furniture(data.terrain);
   const sectors: Sector[] = [
     ...land.sectors,
     ...buildRoad(data, assets.lib, look, climate, quality, condition, keep),
-    ...[...buildStructures(data, assets.lib, look, flora, quality, atm.night, keep), ...buildAds(data.props, assets.sponsor, quality, keep), ...buildCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
+    ...[...buildStructures(data, assets.lib, look, flora, quality, atm.night, furniture, keep), ...buildAds(data.props, assets.sponsor, quality, furniture, keep), ...drawCliffs(data, assets.lib, tone, rock, quality, keep), ...buildVegetation(scenery.plants, assets.lib, assets.plants, tone, rock, quality, keep)].map((s) => ({ ...s, scenery: true })),
   ];
   for (const s of sectors) {
     group.add(s.near);
     if (s.far instanceof THREE.Object3D) group.add(s.far);
   }
   // Con los pies en el suelo que se dibuja, que en los taludes no coincide con el terreno exacto.
-  const audience = performers(data.props, assets.people.people.length).map((p) => ({ ...p, y: data.terrain.surface(p.x, p.z) - 0.02 }));
+  const audience = performers(data.props, assets.people.people.length).filter((p) => !insideCliff(data.cliffs, p.x, p.z)).map((p) => ({ ...p, y: data.terrain.surface(p.x, p.z) - 0.02 }));
   const crowd = keep(buildCrowd(audience, assets.people, quality));
   group.add(crowd.group);
   // Nada del mundo estático se mueve: se ahorra recalcular matrices en cada fotograma.
@@ -118,6 +123,7 @@ export function buildStageScene(data: StageData, scenery: Scenery, assets: Stage
     group,
     backdrop,
     atmosphere: atm,
+    furniture,
     update(view, time, reach = 1) {
       windTime.value = time;
       crowd.update(view, reach);

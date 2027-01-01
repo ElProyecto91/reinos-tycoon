@@ -5,10 +5,12 @@ import type { StageData } from '../engine/world';
 import type { Barrier, Prop } from '../stages/scenery';
 import { CORNERS, STOREY, type Volume } from '../stages/footing';
 import { archHalf } from '../stages/track';
+import type { Furniture } from './furniture';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import type { Library } from './materials';
 import { textBanner, texture } from './textures';
 import type { Flora } from '../stages/flora';
+import { PIT_ARC, PIT_WALL, pitHeight } from '../stages/stonework';
 import type { IslandLook } from './island';
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
@@ -218,22 +220,19 @@ function pitMeshes(pits: Prop[], { terrain }: StageData) {
       bed.idx.push(middle, rings[0][n], rings[0][k]);
       for (const i of [0, 1]) bed.idx.push(rings[i][k], rings[i][n], rings[i + 1][k], rings[i][n], rings[i + 1][n], rings[i + 1][k]);
     }
-    const profile: [number, number][] = [[1.55, 0], [1.6, 0.62], [1.92, 0.62], [2, -0.1]];
     let last: number[] = [];
-    for (let k = 0; k <= 9; k++) {
-      const a = -Math.PI / 4 + (k / 9 - 0.5) * 3.1;
+    PIT_ARC.forEach((a, k) => {
       let v = 0;
-      const row = profile.flatMap(([r, h], i) => {
-        if (i) v += Math.hypot(r - profile[i - 1][0], h - profile[i - 1][1]);
-        const low = k === 0 || k === 9 ? Math.min(h, 0.2) : h;
-        return [0, 1].map(() => vertex(wall, a, r * p.scale, low, (a * 1.75 + p.x) / 2.1, v / 2.1));
+      const row = PIT_WALL.flatMap(([r, h], i) => {
+        if (i) v += Math.hypot(r - PIT_WALL[i - 1][0], h - PIT_WALL[i - 1][1]);
+        return [0, 1].map(() => vertex(wall, a, r * p.scale, pitHeight(k, h), (a * 1.75 + p.x) / 2.1, v / 2.1));
       });
-      for (let i = 0; last.length && i + 1 < profile.length; i++) {
+      for (let i = 0; last.length && i + 1 < PIT_WALL.length; i++) {
         const [a0, b0, a1, b1] = [last[i * 2 + 1], last[i * 2 + 2], row[i * 2 + 1], row[i * 2 + 2]];
         wall.idx.push(a0, b0, a1, a1, b0, b1);
       }
       last = row;
-    }
+    });
   }
   const build = (m: typeof bed) => {
     const g = new THREE.BufferGeometry();
@@ -246,7 +245,7 @@ function pitMeshes(pits: Prop[], { terrain }: StageData) {
   return { bed: build(bed), walls: build(wall) };
 }
 
-export function buildStructures(data: StageData, lib: Library, look: IslandLook, flora: Flora, quality: Quality, night: boolean, keep: Keep): Sector[] {
+export function buildStructures(data: StageData, lib: Library, look: IslandLook, flora: Flora, quality: Quality, night: boolean, furniture: Furniture, keep: Keep): Sector[] {
   const { track, barriers, houses, props } = data;
   const sectors: Sector[] = [];
 
@@ -375,20 +374,23 @@ export function buildStructures(data: StageData, lib: Library, look: IslandLook,
   });
   const kmGeo = keep(mergeGeometries([box(0.36, 0.95, 0.16, 0.47, '#ece9df'), box(0.38, 0.26, 0.18, 0.9, '#c0170f')])!);
   const guideMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const furniture = props.filter((p) => p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito' || p.kind === 'baliza');
-  for (const items of bySector(furniture, 200).values()) {
+  const roadside = props.filter((p) => p.kind === 'chevron' || p.kind === 'poste' || p.kind === 'hito' || p.kind === 'baliza');
+  for (const items of bySector(roadside, 200).values()) {
     const group = new THREE.Group();
     const of = (kind: Prop['kind']) => items.filter((p) => p.kind === kind);
     const chevrons = of('chevron');
-    if (chevrons.length) group.add(instanced(chevrons, sign, signMat, { rot }), instanced(chevrons, signPost, dark, { rot }));
+    const put = (some: Prop[], geo: THREE.BufferGeometry, mat: THREE.Material) => {
+      if (!some.length) return;
+      const mesh = instanced(some, geo, mat, { rot });
+      furniture.add(some, mesh);
+      group.add(mesh);
+    };
+    put(chevrons, sign, signMat);
+    put(chevrons, signPost, dark);
     const poles = of('poste');
     if (poles.length) group.add(instanced(poles, poleGeo, wood, { rot, cast: quality.shadows }));
-    const marks = of('hito');
-    if (marks.length) group.add(instanced(marks, kmGeo, guideMat, { rot }));
-    guides.forEach((geo, n) => {
-      const side = items.filter((p) => p.kind === 'baliza' && p.variant === n);
-      if (side.length) group.add(instanced(side, geo, guideMat, { rot }));
-    });
+    put(of('hito'), kmGeo, guideMat);
+    guides.forEach((geo, n) => put(of('baliza').filter((p) => p.variant === n), geo, guideMat));
     sectors.push({ near: group, ...centre(items), reach: 0.7 });
   }
 

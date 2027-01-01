@@ -3,6 +3,7 @@ import { rng } from '../../utils/math';
 import type { Quality } from '../engine/quality';
 import type { Prop, PropKind } from '../stages/scenery';
 import { plantModel, type PlantModel, type PlantName, type Plants, type Tone } from './billboard';
+import { BOULDERS, propHeight } from '../stages/rocks';
 import { rockMaterial } from './cliffs';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import { rockGeometry, type Library } from './materials';
@@ -73,8 +74,8 @@ export function plantsIn(props: Prop[]): PlantName[] {
 export function buildVegetation(props: Prop[], lib: Library, photos: Plants, tone: Tone, rock: THREE.Color, quality: Quality, keep: Keep): Sector[] {
   const low = quality.name === 'bajo';
   const high = quality.name === 'alto';
-  // Peñascos escaneados, en dos niveles de detalle. En «bajo» solo dos clases: cada una es un dibujo más por zona.
-  const rocks = (low ? (['pena_a', 'pena_c'] as const) : (['pena_a', 'pena_b', 'pena_c', 'pena_d'] as const)).map((name) => ({
+  // Peñascos escaneados, en dos niveles de detalle. Siempre las cuatro clases: cada una choca con su forma.
+  const rocks = BOULDERS.map((name) => ({
     geometries: lib.rocks[name].map((r) => keep(rockGeometry(r))),
     material: keep(rockMaterial(lib.tex[name], low ? null : lib.tex[`${name}_n`], 0.115, tone, rock)),
   }));
@@ -91,9 +92,8 @@ export function buildVegetation(props: Prop[], lib: Library, photos: Plants, ton
     else groups.set(p.kind, [p]);
   }
 
-  const height = (p: Prop) => p.scale * (0.86 + (p.variant % 4) * 0.09);
   const opts = {
-    scale: (p: Prop): [number, number, number] => [p.scale, height(p), p.scale],
+    scale: (p: Prop): [number, number, number] => [p.scale, propHeight(p), p.scale],
     rot: (p: Prop): [number, number] => [p.rot, 0],
     tint: (p: Prop) => 0.82 + (p.variant % 4) * 0.09,
   };
@@ -126,7 +126,7 @@ export function buildVegetation(props: Prop[], lib: Library, photos: Plants, ton
           let m = models.get(key);
           if (!m) models.set(key, (m = plantModel(photos[name]!, def, tone, quality.antialias, keep)));
           const { fit } = m;
-          const mesh = instanced(subset, m.geometry, m.material, { ...opts, scale: (p) => [p.scale * fit, height(p) * fit, p.scale * fit], cast: quality.shadows && !def.low });
+          const mesh = instanced(subset, m.geometry, m.material, { ...opts, scale: (p) => [p.scale * fit, propHeight(p) * fit, p.scale * fit], cast: quality.shadows && !def.low });
           mesh.customDepthMaterial = m.shadow;
           near.add(mesh);
         });

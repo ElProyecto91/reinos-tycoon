@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Prop } from '../stages/scenery';
 import type { Quality } from '../engine/quality';
 import { windTime } from './billboard';
+import type { Furniture } from './furniture';
 import { bySector, centre, instanced, type Sector } from './instancing';
 import { texture } from './textures';
 
@@ -233,7 +234,7 @@ function panel(w: number, h: number, y: number, column: number, top: number, tal
 const brandPlane = (w: number, h: number, y: number, brand: number) => panel(w, h, y, brand % 2, Math.floor(brand / 2) * H, H);
 
 /** Pancartas junto al público, vallas de carretera y mástiles con la bandera. */
-export function buildAds(props: Prop[], sponsor: HTMLImageElement, quality: Quality, keep: <T extends { dispose(): void }>(x: T) => T): Sector[] {
+export function buildAds(props: Prop[], sponsor: HTMLImageElement, quality: Quality, furniture: Furniture, keep: <T extends { dispose(): void }>(x: T) => T): Sector[] {
   const list = props.filter((p) => p.kind === 'pancarta' || p.kind === 'valla' || p.kind === 'bandera');
   if (!list.length) return [];
   const sheet = keep(new THREE.MeshLambertMaterial({ map: keep(texture(brandSheet(sponsor))) }));
@@ -261,21 +262,28 @@ export function buildAds(props: Prop[], sponsor: HTMLImageElement, quality: Qual
   const out: Sector[] = [];
   for (const items of bySector(list, 200).values()) {
     const near = new THREE.Group();
-    const add = (some: Prop[], geo: THREE.BufferGeometry, mat: THREE.Material, cast = quality.shadows) => {
-      if (some.length) near.add(instanced(some, geo, mat, { rot, cast, receive: quality.shadows }));
+    const add = (some: Prop[], geo: THREE.BufferGeometry, mat: THREE.Material, cast = quality.shadows, owners = some) => {
+      if (!some.length) return;
+      const mesh = instanced(some, geo, mat, { rot, cast, receive: quality.shadows });
+      furniture.add(owners, mesh);
+      near.add(mesh);
     };
     // Los carteles del grupo van en una sola malla, sean de la marca que sean: un dibujo por delante y otro por detrás.
-    const faces = items.filter((p) => p.kind !== 'bandera').map((p) => face(p).clone().rotateY(p.rot).translate(p.x, p.y, p.z));
+    const signs = items.filter((p) => p.kind !== 'bandera');
+    const faces = signs.map((p) => face(p).clone().rotateY(p.rot).translate(p.x, p.y, p.z));
     if (faces.length) {
       const all = keep(mergeGeometries(faces)!);
       const front = new THREE.Mesh(all, sheet);
       front.castShadow = front.receiveShadow = quality.shadows;
       near.add(front, new THREE.Mesh(all, back));
+      // Delante y detrás comparten geometría: basta con mover una.
+      furniture.addMerged(signs, front, all.attributes.position.count / signs.length);
     }
     const shift = (some: Prop[], x: number) => some.map((p) => ({ ...p, x: p.x + Math.cos(p.rot) * x, z: p.z - Math.sin(p.rot) * x }));
     const lonas = items.filter((p) => p.kind === 'pancarta');
     const ours = lonas.filter((p) => turn.has(p));
-    add([...lonas.filter((p) => !turn.has(p)), ...shift(ours, 0.3), ...shift(ours, 3.7)], stake, steel, false);
+    const others = lonas.filter((p) => !turn.has(p));
+    add([...others, ...shift(ours, 0.3), ...shift(ours, 3.7)], stake, steel, false, [...others, ...ours, ...ours]);
     const vallas = items.filter((p) => p.kind === 'valla');
     for (const x of [-2.9, 2.9]) add(shift(vallas, x), legs, steel);
     const flags = items.filter((p) => p.kind === 'bandera');

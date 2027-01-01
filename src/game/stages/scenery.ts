@@ -6,7 +6,7 @@ import type { TrackSample } from './types';
 
 export type PropKind =
   | 'pino' | 'laurel' | 'brezo' | 'palmera' | 'cardon' | 'arbusto' | 'retama' | 'hierba' | 'roca' | 'persona' | 'chevron' | 'hito' | 'baliza' | 'poste' | 'pancarta' | 'valla' | 'bandera'
-  // Solo dibujo (flora.ts): no están en la física.
+  // Solo dibujo (flora.ts), salvo el drago: no están en la física.
   | 'arbol' | 'laurel_mata' | 'tabaiba' | 'tunera' | 'platanera' | 'drago' | 'aulaga' | 'tajinaste' | 'pitera' | 'piton' | 'helecho' | 'vid';
 
 export interface Prop {

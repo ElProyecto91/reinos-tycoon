@@ -6,7 +6,7 @@ import { dressStage } from '../src/game/world/stageScene';
 import { native } from '../src/game/world/vegetation';
 import { readStage } from './stage-files';
 
-/** Lo que tiene tronco o piedra y no choca: ningún coche debería poder atravesarlo desde la carretera. */
+/** Lo que tiene cuerpo queda apartado de la carretera; lo que más (muros y dragos), además choca. */
 const FAR = { drago: 10, platanera: 6, tunera: 2.6, pitera: 2.6, piton: 3.5 } as Record<string, number>;
 
 // Un tramo por isla y ambiente; TODOS=1 los recorre todos.
