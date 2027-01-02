@@ -151,7 +151,7 @@ En el proyecto actual las migraciones se aplicaron repartidas de otra forma, aun
 ## Lo que este juego no garantiza
 
 - **Geografía:** las carreteras, el relieve y las casas salen de datos abiertos reales, pero **no es una reproducción oficial**. Salidas y metas son aproximadas. En los tramos marcados `carretera` la vía está contrastada con los cortes de tráfico publicados; en los marcados `pueblos` se ha deducido de las localidades y la longitud anunciadas; Las Palmas (`libre`) es un trazado propio. Los dos de Lanzarote son más cortos que los oficiales. El ancho, los muros y los guardarraíles son verosímiles, no medidos.
-- **Calendario:** hay entre 2 y 10 tramos por rally, no todos. La Gomera, El Hierro y Fuerteventura no tienen prueba en el calendario de 2026 consultado.
+- **Calendario:** hay entre 3 y 10 tramos por rally, no todos. La Gomera, El Hierro y Fuerteventura no tienen prueba en el calendario de 2026 consultado.
 - **Antitrampas:** la simulación corre en el dispositivo del jugador. En las ligas, volver a correr cada vuelta con sus mandos delata los tiempos inventados y los coches retocados; no a un programa que conduzca solo.
 - **Rendimiento:** probado en Chromium de escritorio con emulación de móvil y gráficos por software. **No se ha medido en un teléfono real**, ni en Firefox ni en Edge.
 
