@@ -1,0 +1,1278 @@
+{
+ "personas": [
+  {
+   "id": "comisario",
+   "voz": "es_ES-sharvard-medium:0",
+   "altura": 235,
+   "garganta": 1.0,
+   "alarga": 1.25,
+   "ronca": 0.15,
+   "ritmo": 1.08,
+   "semilla": 1,
+   "frases": {
+    "pase": [
+     "¡Venga, venga, venga!",
+     "¡Por ahí, por ahí!"
+    ],
+    "derrape": [
+     "¡Despacio ahí!"
+    ],
+    "golpe": [
+     "¡Cuidado, cuidado!"
+    ],
+    "parado": [
+     "¡Arranca, arranca!"
+    ],
+    "salida": [
+     "¡Suerte, suerte!"
+    ],
+    "meta": [
+     "¡Llegó, llegó, llegó!"
+    ],
+    "llamada": [
+     "¡Vamos!",
+     "¡Venga!"
+    ]
+   }
+  },
+  {
+   "id": "ella_a",
+   "voz": "es_ES-sharvard-medium:1",
+   "altura": 390,
+   "garganta": 1.022,
+   "alarga": 1.35,
+   "ronca": 0.1,
+   "ritmo": 0.95,
+   "semilla": 2,
+   "frases": {
+    "pase": [
+     "¡Dale, dale, dale!",
+     "¡Agüita, qué rápido!",
+     "¡Vuela, que se enfría el puchero!",
+     "¡Con ganas, con ganas!"
+    ],
+    "derrape": [
+     "¡Ños, qué cruzada!"
+    ],
+    "golpe": [
+     "¡No pasa nada, sigue, sigue!"
+    ],
+    "parado": [
+     "¡Chacho, que es para hoy!"
+    ],
+    "salida": [
+     "¡Vamos, que empieza lo bueno!"
+    ],
+    "meta": [
+     "¡Bravo, bravo!"
+    ],
+    "llamada": [
+     "¡Dale!",
+     "¡Arriba!"
+    ]
+   }
+  },
+  {
+   "id": "el_a",
+   "voz": "es_MX-ald-medium",
+   "altura": 260,
+   "garganta": 1.015,
+   "alarga": 1.35,
+   "ronca": 0.1,
+   "ritmo": 1.0,
+   "semilla": 3,
+   "frases": {
+    "pase": [
+     "¡Chacho, chacho, chacho!",
+     "¡Métele, métele!",
+     "¡Ños, cómo va!",
+     "¡Échale gofio!"
+    ],
+    "derrape": [
+     "¡Agüita, cómo la cruza!"
+    ],
+    "golpe": [
+     "¡Fuerte golpe, mi madre!"
+    ],
+    "parado": [
+     "¡Échenle una mano!"
+    ],
+    "salida": [
+     "¡Con cabeza, que es largo!"
+    ],
+    "meta": [
+     "¡Fuerte carrera!"
+    ],
+    "llamada": [
+     "¡Ños!",
+     "¡Agüita!"
+    ]
+   }
+  },
+  {
+   "id": "ella_b",
+   "voz": "es_MX-claude-high",
+   "altura": 365,
+   "garganta": 0.985,
+   "alarga": 1.42,
+   "ronca": 0.1,
+   "ritmo": 1.08,
+   "semilla": 4,
+   "frases": {
+    "pase": [
+     "¡Arriba, arriba, arriba!",
+     "¡Fuerte pasada!",
+     "¡Ni el alisio corre tanto!",
+     "¡Eso, eso, eso!"
+    ],
+    "derrape": [
+     "¡Fuerte derrapada!"
+    ],
+    "golpe": [
+     "¡Agüita, qué totazo!"
+    ],
+    "parado": [
+     "¡Venga, que no se diga!"
+    ],
+    "salida": [
+     "¡A por el tramo!"
+    ],
+    "meta": [
+     "¡Eso es correr, chacho!"
+    ],
+    "llamada": [
+     "¡Venga!",
+     "¡Chacho!"
+    ]
+   }
+  },
+  {
+   "id": "el_b",
+   "voz": "es_ES-davefx-medium",
+   "altura": 275,
+   "garganta": 1.038,
+   "alarga": 1.42,
+   "ronca": 0.1,
+   "ritmo": 0.95,
+   "semilla": 5,
+   "frases": {
+    "pase": [
+     "¡A fondo, a fondo!",
+     "¡Fuerte máquina!",
+     "¡Dale caña, que hay papas con mojo!",
+     "¡Písale, písale!"
+    ],
+    "derrape": [
+     "¡Toma ya, de lado!"
+    ],
+    "golpe": [
+     "¡Cuidado, cuidado!"
+    ],
+    "parado": [
+     "¡Empujen, empujen!"
+    ],
+    "salida": [
+     "¡Suerte, suerte!"
+    ],
+    "meta": [
+     "¡Campeones, campeones!"
+    ],
+    "llamada": [
+     "¡Arriba!",
+     "¡Vamos!"
+    ]
+   }
+  },
+  {
+   "id": "peque",
+   "voz": "es_MX-claude-high",
+   "altura": 480,
+   "garganta": 1.15,
+   "alarga": 1.35,
+   "ronca": 0.05,
+   "ritmo": 1.0,
+   "semilla": 6,
+   "frases": {
+    "pase": [
+     "¡Más rápido, más rápido!",
+     "¡Hala, cómo corre!",
+     "¡Pita, pita!",
+     "¡Vamos, vamos!"
+    ],
+    "derrape": [
+     "¡Chacho, qué manos!"
+    ],
+    "golpe": [
+     "¡Chacho, la pared!"
+    ],
+    "parado": [
+     "¡Arranca, arranca!"
+    ],
+    "salida": [
+     "¡Vamos, que empieza lo bueno!"
+    ],
+    "meta": [
+     "¡Llegó, llegó, llegó!"
+    ],
+    "llamada": [
+     "¡Agüita!",
+     "¡Dale!"
+    ]
+   }
+  },
+  {
+   "id": "el_c",
+   "voz": "es_MX-ald-medium",
+   "altura": 215,
+   "garganta": 0.94,
+   "alarga": 1.31,
+   "ronca": 0.35,
+   "ritmo": 1.08,
+   "semilla": 7,
+   "frases": {
+    "pase": [
+     "¡Venga, chacho, venga!",
+     "¡Fuerte ruido más guapo!",
+     "¡Jala, jala, jala!",
+     "¡Que te coge la guagua!"
+    ],
+    "derrape": [
+     "¡Hala, de lado!"
+    ],
+    "golpe": [
+     "¡Ay, ay, ay!"
+    ],
+    "parado": [
+     "¡Chacho, que es para hoy!"
+    ],
+    "salida": [
+     "¡Con cabeza, que es largo!"
+    ],
+    "meta": [
+     "¡Bravo, bravo!"
+    ],
+    "llamada": [
+     "¡Chacho!",
+     "¡Ños!"
+    ]
+   }
+  },
+  {
+   "id": "ella_c",
+   "voz": "es_ES-sharvard-medium:1",
+   "altura": 335,
+   "garganta": 0.962,
+   "alarga": 1.31,
+   "ronca": 0.3,
+   "ritmo": 0.95,
+   "semilla": 8,
+   "frases": {
+    "pase": [
+     "¡Venga, que es tuyo, que es tuyo!",
+     "¡Ños, qué tute le va metiendo!",
+     "¡Agüita con el coche!",
+     "¡Dale ahí, dale!"
+    ],
+    "derrape": [
+     "¡De lado, de lado!"
+    ],
+    "golpe": [
+     "¡Ños, qué leñazo!"
+    ],
+    "parado": [
+     "¡Échenle una mano!"
+    ],
+    "salida": [
+     "¡A por el tramo!"
+    ],
+    "meta": [
+     "¡Fuerte carrera!"
+    ],
+    "llamada": [
+     "¡Vamos!",
+     "¡Venga!"
+    ]
+   }
+  },
+  {
+   "id": "el_d",
+   "voz": "es_ES-davefx-medium",
+   "altura": 240,
+   "garganta": 0.97,
+   "alarga": 1.35,
+   "ronca": 0.2,
+   "ritmo": 1.0,
+   "semilla": 9,
+   "frases": {
+    "pase": [
+     "¡Písale, que es cuesta abajo!",
+     "¡Mira tú cómo suena eso!",
+     "¡Tira, tira, tira!",
+     "¡Agüita, chacho!"
+    ],
+    "derrape": [
+     "¡Ños, qué cruzada!"
+    ],
+    "golpe": [
+     "¡No pasa nada, sigue, sigue!"
+    ],
+    "parado": [
+     "¡Venga, que no se diga!"
+    ],
+    "salida": [
+     "¡Suerte, suerte!"
+    ],
+    "meta": [
+     "¡Eso es correr, chacho!"
+    ],
+    "llamada": [
+     "¡Dale!",
+     "¡Arriba!"
+    ]
+   }
+  },
+  {
+   "id": "ella_d",
+   "voz": "es_MX-claude-high",
+   "altura": 420,
+   "garganta": 1.052,
+   "alarga": 1.49,
+   "ronca": 0.05,
+   "ritmo": 1.08,
+   "semilla": 10,
+   "frases": {
+    "pase": [
+     "¡Vamos, vamos, vamos!",
+     "¡Ay, mi madre, cómo va!",
+     "¡Qué guapo, qué guapo!",
+     "¡Dale candela!"
+    ],
+    "derrape": [
+     "¡Agüita, cómo la cruza!"
+    ],
+    "golpe": [
+     "¡Fuerte golpe, mi madre!"
+    ],
+    "parado": [
+     "¡Empujen, empujen!"
+    ],
+    "salida": [
+     "¡Vamos, que empieza lo bueno!"
+    ],
+    "meta": [
+     "¡Campeones, campeones!"
+    ],
+    "llamada": [
+     "¡Ños!",
+     "¡Agüita!"
+    ]
+   }
+  },
+  {
+   "id": "el_e",
+   "voz": "es_ES-sharvard-medium:0",
+   "altura": 200,
+   "garganta": 0.925,
+   "alarga": 1.25,
+   "ronca": 0.45,
+   "ritmo": 0.95,
+   "semilla": 11,
+   "frases": {
+    "pase": [
+     "¡Con ese no puede ni el Teide!",
+     "¡Aprieta, que ya queda poco!",
+     "¡Ños, fuerte cacharro!",
+     "¡Venga, a por ellos!"
+    ],
+    "derrape": [
+     "¡Fuerte derrapada!"
+    ],
+    "golpe": [
+     "¡Agüita, qué totazo!"
+    ],
+    "parado": [
+     "¡Arranca, arranca!"
+    ],
+    "salida": [
+     "¡Con cabeza, que es largo!"
+    ],
+    "meta": [
+     "¡Llegó, llegó, llegó!"
+    ],
+    "llamada": [
+     "¡Venga!",
+     "¡Chacho!"
+    ]
+   }
+  },
+  {
+   "id": "ella_e",
+   "voz": "es_ES-sharvard-medium:1",
+   "altura": 355,
+   "garganta": 1.06,
+   "alarga": 1.25,
+   "ronca": 0.15,
+   "ritmo": 1.0,
+   "semilla": 12,
+   "frases": {
+    "pase": [
+     "¡Corre, que se acaban los churros!",
+     "¡Eso es, eso es!",
+     "¡Fuerte manera de correr!",
+     "¡Dale gas!"
+    ],
+    "derrape": [
+     "¡Toma ya, de lado!"
+    ],
+    "golpe": [
+     "¡Cuidado, cuidado!"
+    ],
+    "parado": [
+     "¡Chacho, que es para hoy!"
+    ],
+    "salida": [
+     "¡A por el tramo!"
+    ],
+    "meta": [
+     "¡Bravo, bravo!"
+    ],
+    "llamada": [
+     "¡Arriba!",
+     "¡Vamos!"
+    ]
+   }
+  },
+  {
+   "id": "el_f",
+   "voz": "es_MX-ald-medium",
+   "altura": 295,
+   "garganta": 1.068,
+   "alarga": 1.49,
+   "ronca": 0.1,
+   "ritmo": 1.08,
+   "semilla": 13,
+   "frases": {
+    "pase": [
+     "¡Chacho, qué pepino!",
+     "¡Arráncale las pegatinas!",
+     "¡Métele quinta!",
+     "¡Ños, ños, ños!"
+    ],
+    "derrape": [
+     "¡Chacho, qué manos!"
+    ],
+    "golpe": [
+     "¡Chacho, la pared!"
+    ],
+    "parado": [
+     "¡Échenle una mano!"
+    ],
+    "salida": [
+     "¡Suerte, suerte!"
+    ],
+    "meta": [
+     "¡Fuerte carrera!"
+    ],
+    "llamada": [
+     "¡Agüita!",
+     "¡Dale!"
+    ]
+   }
+  },
+  {
+   "id": "el_g",
+   "voz": "es_ES-davefx-medium",
+   "altura": 210,
+   "garganta": 0.925,
+   "alarga": 1.28,
+   "ronca": 0.4,
+   "ritmo": 0.95,
+   "semilla": 14,
+   "frases": {
+    "pase": [
+     "¡Venga, que te espera un cortado!",
+     "¡A tope, a tope!",
+     "¡Fuerte viaje lleva!",
+     "¡Dale, que esto es Canarias!"
+    ],
+    "derrape": [
+     "¡Hala, de lado!"
+    ],
+    "golpe": [
+     "¡Ay, ay, ay!"
+    ],
+    "parado": [
+     "¡Venga, que no se diga!"
+    ],
+    "salida": [
+     "¡Vamos, que empieza lo bueno!"
+    ],
+    "meta": [
+     "¡Eso es correr, chacho!"
+    ],
+    "llamada": [
+     "¡Chacho!",
+     "¡Ños!"
+    ]
+   }
+  },
+  {
+   "id": "foto",
+   "voz": "es_ES-carlfm-medium",
+   "altura": 262,
+   "garganta": 1.01,
+   "alarga": 1.25,
+   "ronca": 0.1,
+   "ritmo": 0.95,
+   "semilla": 15,
+   "frases": {
+    "pase": [
+     "¡Esta es la foto, esta es!",
+     "¡Por aquí, por aquí!"
+    ],
+    "derrape": [
+     "¡Qué fotón, de lado!"
+    ],
+    "golpe": [
+     "¡Ay, que se me va!"
+    ],
+    "parado": [
+     "¡Venga, que pierdo la luz!"
+    ],
+    "salida": [
+     "¡Una sonrisa, campeón!"
+    ],
+    "meta": [
+     "¡Esa va para la portada!"
+    ],
+    "llamada": [
+     "¡Mira aquí!",
+     "¡Venga!"
+    ]
+   }
+  },
+  {
+   "id": "prensa",
+   "voz": "es_MX-claude-high",
+   "altura": 338,
+   "garganta": 1.03,
+   "alarga": 1.2,
+   "ronca": 0.1,
+   "ritmo": 1.0,
+   "semilla": 16,
+   "frases": {
+    "pase": [
+     "¡Atención, que viene, que viene!",
+     "¡Miren qué paso por curva!"
+    ],
+    "derrape": [
+     "¡Lo cruza entero, señores!"
+    ],
+    "golpe": [
+     "¡Se ha tocado, se ha tocado!"
+    ],
+    "parado": [
+     "¡Se ha quedado parado!"
+    ],
+    "salida": [
+     "¡Estamos en directo, arranca el tramo!"
+    ],
+    "meta": [
+     "¡Tenemos tiempo en meta!"
+    ],
+    "llamada": [
+     "¡Ahí está!",
+     "¡Unas palabras!"
+    ]
+   }
+  },
+  {
+   "id": "jefe",
+   "voz": "es_ES-carlfm-medium",
+   "altura": 228,
+   "garganta": 0.955,
+   "alarga": 1.25,
+   "ronca": 0.2,
+   "ritmo": 0.95,
+   "semilla": 17,
+   "frases": {
+    "pase": [
+     "¡Ese es nuestro coche, vamos!",
+     "¡Bien ahí, mantén el ritmo!",
+     "¡Limpio, limpio, sin errores!"
+    ],
+    "derrape": [
+     "¡Más fino, más fino!"
+    ],
+    "golpe": [
+     "¡Cuidado con el coche, chacho!"
+    ],
+    "parado": [
+     "¡Arráncalo, arráncalo ya!"
+    ],
+    "salida": [
+     "¡Calma y a fondo!"
+    ],
+    "meta": [
+     "¡Trabajo hecho, equipo!"
+    ],
+    "llamada": [
+     "¡Vamos, equipo!",
+     "¡Aprieta!"
+    ]
+   }
+  },
+  {
+   "id": "jefa",
+   "voz": "es_ES-sharvard-medium:1",
+   "altura": 312,
+   "garganta": 0.985,
+   "alarga": 1.25,
+   "ronca": 0.22,
+   "ritmo": 1.0,
+   "semilla": 18,
+   "frases": {
+    "pase": [
+     "¡Vas en tiempo, sigue así!",
+     "¡Eso es, buen ritmo!",
+     "¡Aprieta ahora, ahora!"
+    ],
+    "derrape": [
+     "¡No la cruces tanto!"
+    ],
+    "golpe": [
+     "¡Ay, la dirección, la dirección!"
+    ],
+    "parado": [
+     "¡Motor, motor, arranca!"
+    ],
+    "salida": [
+     "¡Concentración y a por ellos!"
+    ],
+    "meta": [
+     "¡Tiempazo, tiempazo!"
+    ],
+    "llamada": [
+     "¡A fondo!",
+     "¡Tú puedes!"
+    ]
+   }
+  },
+  {
+   "id": "ella_f",
+   "voz": "es_MX-claude-high",
+   "altura": 402,
+   "garganta": 0.95,
+   "alarga": 1.3,
+   "ronca": 0.1,
+   "ritmo": 1.05,
+   "semilla": 19,
+   "frases": {
+    "pase": [
+     "¡Mira, mira, mira!",
+     "¡Qué bonito va, por Dios!",
+     "¡Dale, mi niño, dale!",
+     "¡Me puso los pelos de punta!"
+    ],
+    "derrape": [
+     "¡Ay, que se va, que se va!"
+    ],
+    "golpe": [
+     "¡Ay, qué susto, chacho!"
+    ],
+    "parado": [
+     "¡Ay, pobre, ayúdenlo!"
+    ],
+    "salida": [
+     "¡Mucha suerte, mi niño!"
+    ],
+    "meta": [
+     "¡Qué alegría, qué alegría!"
+    ],
+    "llamada": [
+     "¡Mi niño!",
+     "¡Hala!"
+    ]
+   }
+  },
+  {
+   "id": "el_h",
+   "voz": "es_ES-carlfm-medium",
+   "altura": 196,
+   "garganta": 0.92,
+   "alarga": 1.31,
+   "ronca": 0.35,
+   "ritmo": 1.05,
+   "semilla": 20,
+   "frases": {
+    "pase": [
+     "¡En mis tiempos no corrían así!",
+     "¡Fuerte zapato lleva!",
+     "¡Dale, dale, sin miedo!",
+     "¡Así se hace, caballero!"
+    ],
+    "derrape": [
+     "¡Como los de antes, de lado!"
+    ],
+    "golpe": [
+     "¡Eso tiene arreglo, sigue!"
+    ],
+    "parado": [
+     "¡Levántale el capó!"
+    ],
+    "salida": [
+     "¡Con calma, que hay carretera!"
+    ],
+    "meta": [
+     "¡Señor pilotaje, señor!"
+    ],
+    "llamada": [
+     "¡Buena!",
+     "¡Así, así!"
+    ]
+   }
+  },
+  {
+   "id": "nina",
+   "voz": "es_ES-sharvard-medium:1",
+   "altura": 508,
+   "garganta": 1.17,
+   "alarga": 1.35,
+   "ronca": 0.05,
+   "ritmo": 1.0,
+   "semilla": 21,
+   "frases": {
+    "pase": [
+     "¡Yo quiero uno, yo quiero uno!",
+     "¡Qué guay, qué guay!",
+     "¡Ese es mi favorito!",
+     "¡Corre, corre, corre!"
+    ],
+    "derrape": [
+     "¡Mira, papá, de lado!"
+    ],
+    "golpe": [
+     "¡Hala, qué golpe!"
+    ],
+    "parado": [
+     "¡Se paró, se paró!"
+    ],
+    "salida": [
+     "¡Ya sale, ya sale!"
+    ],
+    "meta": [
+     "¡Ha ganado, ha ganado!"
+    ],
+    "llamada": [
+     "¡Hola, piloto!",
+     "¡Bien!"
+    ]
+   }
+  },
+  {
+   "id": "el_i",
+   "voz": "es_ES-carlfm-medium",
+   "altura": 296,
+   "garganta": 1.07,
+   "alarga": 1.42,
+   "ronca": 0.1,
+   "ritmo": 1.0,
+   "semilla": 22,
+   "frases": {
+    "pase": [
+     "¡Viene como un tiro!",
+     "¡Qué bestia, qué bestia!",
+     "¡No levantes, no levantes!",
+     "¡Vaya motor, chacho!"
+    ],
+    "derrape": [
+     "¡Qué manos tiene el pibe!"
+    ],
+    "golpe": [
+     "¡Ese dejó pintura, seguro!"
+    ],
+    "parado": [
+     "¡Dale al contacto, pibe!"
+    ],
+    "salida": [
+     "¡A comerse el tramo!"
+    ],
+    "meta": [
+     "¡Tiempazo, chacho, tiempazo!"
+    ],
+    "llamada": [
+     "¡Pibe!",
+     "¡Dale, dale!"
+    ]
+   }
+  },
+  {
+   "id": "ella_g",
+   "voz": "es_MX-claude-high",
+   "altura": 316,
+   "garganta": 0.94,
+   "alarga": 1.35,
+   "ronca": 0.3,
+   "ritmo": 1.0,
+   "semilla": 23,
+   "frases": {
+    "pase": [
+     "¡Con dos narices, dale!",
+     "¡Eso suena a gloria!",
+     "¡Corre, que llegas a la cena!",
+     "¡Ese va para el podio!"
+    ],
+    "derrape": [
+     "¡Se la jugó, se la jugó!"
+    ],
+    "golpe": [
+     "¡Le quitó el espejo, mi madre!"
+    ],
+    "parado": [
+     "¡Venga, arriba ese motor!"
+    ],
+    "salida": [
+     "¡Demuéstralo, demuéstralo!"
+    ],
+    "meta": [
+     "¡De aquí a la verbena!"
+    ],
+    "llamada": [
+     "¡Eso!",
+     "¡Máquina!"
+    ]
+   }
+  },
+  {
+   "id": "el_j",
+   "voz": "es_ES-sharvard-medium:0",
+   "altura": 268,
+   "garganta": 1.05,
+   "alarga": 1.42,
+   "ronca": 0.12,
+   "ritmo": 1.0,
+   "semilla": 24,
+   "frases": {
+    "pase": [
+     "¡Se oye desde La Graciosa!",
+     "¡Qué trazada, qué trazada!",
+     "¡Quémala, quémala!",
+     "¡Otra, otra, otra!"
+    ],
+    "derrape": [
+     "¡Mira cómo echa humo!"
+    ],
+    "golpe": [
+     "¡Ay, eso dolió!"
+    ],
+    "parado": [
+     "¡Que alguien le empuje!"
+    ],
+    "salida": [
+     "¡Dale fuego, dale!"
+    ],
+    "meta": [
+     "¡Locura, qué locura!"
+    ],
+    "llamada": [
+     "¡Grande!",
+     "¡Fiera!"
+    ]
+   }
+  },
+  {
+   "id": "comisaria",
+   "voz": "es_ES-sharvard-medium:1",
+   "altura": 374,
+   "garganta": 0.94,
+   "alarga": 1.2,
+   "ronca": 0.1,
+   "ritmo": 1.0,
+   "semilla": 25,
+   "frases": {
+    "pase": [
+     "¡Atrás todos, que viene!",
+     "¡Coche en tramo, atentos!"
+    ],
+    "derrape": [
+     "¡Detrás de la cinta, por favor!"
+    ],
+    "golpe": [
+     "¡Avisa, que hay golpe!"
+    ],
+    "parado": [
+     "¡Coche parado, avisa!"
+    ],
+    "salida": [
+     "¡Pista libre, adelante!"
+    ],
+    "meta": [
+     "¡Ya está en meta!"
+    ],
+    "llamada": [
+     "¡Atención!",
+     "¡Adelante!"
+    ]
+   }
+  },
+  {
+   "id": "sanitario",
+   "voz": "es_ES-davefx-medium",
+   "altura": 258,
+   "garganta": 1.005,
+   "alarga": 1.25,
+   "ronca": 0.1,
+   "ritmo": 1.0,
+   "semilla": 26,
+   "frases": {
+    "pase": [
+     "¡Entero, que llegues entero!",
+     "¡Vamos, que hoy no trabajo!"
+    ],
+    "derrape": [
+     "¡Tranquilo, tranquilo!"
+    ],
+    "golpe": [
+     "¡Estás bien, estás bien!"
+    ],
+    "parado": [
+     "¡Todo bien por ahí!"
+    ],
+    "salida": [
+     "¡Con cuidado y suerte!"
+    ],
+    "meta": [
+     "¡Sano y salvo, bravo!"
+    ],
+    "llamada": [
+     "¡Ánimo!",
+     "¡Cuidado!"
+    ]
+   }
+  }
+ ],
+ "nombres": [
+  "Piloto",
+  "Campeón",
+  "Jefe",
+  "Máquina",
+  "Compadre",
+  "Primo",
+  "Antonio",
+  "José",
+  "Manuel",
+  "Francisco",
+  "Juan",
+  "David",
+  "Javier",
+  "Daniel",
+  "Carlos",
+  "Jesús",
+  "Alejandro",
+  "Miguel",
+  "Rafael",
+  "Pedro",
+  "Pablo",
+  "Ángel",
+  "Sergio",
+  "Fernando",
+  "Jorge",
+  "Luis",
+  "Alberto",
+  "Álvaro",
+  "Adrián",
+  "Diego",
+  "Raúl",
+  "Iván",
+  "Rubén",
+  "Enrique",
+  "Óscar",
+  "Ramón",
+  "Vicente",
+  "Andrés",
+  "Joaquín",
+  "Santiago",
+  "Víctor",
+  "Eduardo",
+  "Mario",
+  "Roberto",
+  "Jaime",
+  "Marcos",
+  "Ignacio",
+  "Hugo",
+  "Alfonso",
+  "Jordi",
+  "Ricardo",
+  "Salvador",
+  "Guillermo",
+  "Gabriel",
+  "Emilio",
+  "Marc",
+  "Gonzalo",
+  "Julio",
+  "Julián",
+  "Tomás",
+  "Martín",
+  "Agustín",
+  "Nicolás",
+  "Samuel",
+  "Ismael",
+  "Cristian",
+  "Aitor",
+  "Héctor",
+  "Félix",
+  "Alex",
+  "Álex",
+  "Iker",
+  "Sebastián",
+  "Rodrigo",
+  "César",
+  "Mariano",
+  "Domingo",
+  "Felipe",
+  "Alfredo",
+  "Gregorio",
+  "Lorenzo",
+  "Esteban",
+  "Borja",
+  "Aarón",
+  "Joel",
+  "Eric",
+  "Leo",
+  "Lucas",
+  "Mateo",
+  "Bruno",
+  "Izan",
+  "Marco",
+  "Dario",
+  "Darío",
+  "Gustavo",
+  "Germán",
+  "Abel",
+  "Omar",
+  "Kevin",
+  "Jonathan",
+  "Jonay",
+  "Ayoze",
+  "Yeray",
+  "Airam",
+  "Aythami",
+  "Doramas",
+  "Acaymo",
+  "Nauzet",
+  "Tanausú",
+  "Bentor",
+  "Ancor",
+  "Beneharo",
+  "Rayco",
+  "Echedey",
+  "Zebenzuí",
+  "Gara",
+  "Guayarmina",
+  "Dácil",
+  "Yaiza",
+  "Nayra",
+  "Idaira",
+  "Yurena",
+  "Haridian",
+  "Naira",
+  "Ariadna",
+  "Cathaysa",
+  "Iballa",
+  "Arminda",
+  "Tenesoya",
+  "Dunia",
+  "Ruymán",
+  "Yoel",
+  "Eloy",
+  "Isaac",
+  "Moisés",
+  "Elías",
+  "Benito",
+  "Bernardo",
+  "Blas",
+  "Camilo",
+  "Claudio",
+  "Cristóbal",
+  "Damián",
+  "Eugenio",
+  "Fabián",
+  "Fermín",
+  "Fidel",
+  "Gerardo",
+  "Gerónimo",
+  "Gilberto",
+  "Hernán",
+  "Hilario",
+  "Isidro",
+  "Israel",
+  "Jacinto",
+  "Jacob",
+  "Jairo",
+  "Joan",
+  "Jonás",
+  "Josué",
+  "Kike",
+  "Leandro",
+  "Leonardo",
+  "Lolo",
+  "Maxi",
+  "Miki",
+  "Nando",
+  "Nacho",
+  "Nano",
+  "Néstor",
+  "Norberto",
+  "Octavio",
+  "Orlando",
+  "Pepe",
+  "Paco",
+  "Pancho",
+  "Chano",
+  "Chicho",
+  "Juanjo",
+  "Juanma",
+  "Josema",
+  "Juanra",
+  "Juancho",
+  "Suso",
+  "Sito",
+  "Tito",
+  "Toni",
+  "Tony",
+  "Toño",
+  "Quique",
+  "Rafa",
+  "Fran",
+  "Fede",
+  "Dani",
+  "Javi",
+  "Santi",
+  "Manu",
+  "Manolo",
+  "Migue",
+  "Nico",
+  "Edu",
+  "Lito",
+  "Berto",
+  "Beto",
+  "Chema",
+  "Chus",
+  "Cheo",
+  "Yoni",
+  "Yeyo",
+  "Richi",
+  "Ricky",
+  "Robe",
+  "Rober",
+  "Rubo",
+  "Sergi",
+  "Teo",
+  "Tino",
+  "Tomy",
+  "Vini",
+  "Willy",
+  "Xavi",
+  "Yago",
+  "Zeus",
+  "María",
+  "Carmen",
+  "Ana",
+  "Isabel",
+  "Laura",
+  "Cristina",
+  "Marta",
+  "Lucía",
+  "Elena",
+  "Pilar",
+  "Raquel",
+  "Sara",
+  "Paula",
+  "Patricia",
+  "Sandra",
+  "Beatriz",
+  "Rocío",
+  "Mónica",
+  "Alba",
+  "Julia",
+  "Andrea",
+  "Silvia",
+  "Irene",
+  "Nuria",
+  "Rosa",
+  "Alicia",
+  "Noelia",
+  "Eva",
+  "Lorena",
+  "Natalia",
+  "Verónica",
+  "Carla",
+  "Claudia",
+  "Sofía",
+  "Inés",
+  "Miriam",
+  "Ainhoa",
+  "Olga",
+  "Esther",
+  "Nerea",
+  "Vanesa",
+  "Lidia",
+  "Tamara",
+  "Yolanda",
+  "Susana",
+  "Carolina",
+  "Diana",
+  "Celia",
+  "Gloria",
+  "Victoria",
+  "Noemí",
+  "Aroa",
+  "Desirée",
+  "Davinia",
+  "Jessica",
+  "Jennifer",
+  "Estefanía",
+  "Candelaria",
+  "Goretti",
+  "Nieves",
+  "Pino",
+  "Fátima",
+  "Bea",
+  "Patri",
+  "Cris",
+  "Vero",
+  "Loli",
+  "Conchi",
+  "Mari",
+  "Maite",
+  "Lola",
+  "Triana",
+  "Valeria",
+  "Daniela",
+  "Martina",
+  "Emma",
+  "Noa",
+  "Vera",
+  "Carlota",
+  "Elsa",
+  "Juan Carlos",
+  "José Luis",
+  "José Antonio",
+  "Juan José",
+  "Miguel Ángel",
+  "Juan Antonio",
+  "Francisco Javier",
+  "José Manuel",
+  "Juan Manuel",
+  "José María",
+  "Luis Miguel",
+  "Juan Francisco",
+  "Pedro José",
+  "Carlos Alberto",
+  "Juan Luis",
+  "Ana María",
+  "María José",
+  "Ana Belén",
+  "María del Mar"
+ ]
+}

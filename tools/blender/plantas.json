@@ -1,0 +1,227 @@
+{
+ "laurel_b": {
+  "escaneo": "tree_small_02",
+  "objeto": "tree_small_02_LOD0",
+  "celda": [
+   512,
+   512
+  ],
+  "muestras": 32
+ },
+ "brezo_a": {
+  "escaneo": "searsia_burchellii",
+  "objeto": "medium_LOD0",
+  "celda": [
+   512,
+   384
+  ],
+  "muestras": 32
+ },
+ "brezo_b": {
+  "escaneo": "searsia_lucida",
+  "objeto": "_a_LOD0",
+  "celda": [
+   384,
+   448
+  ],
+  "muestras": 32
+ },
+ "retama_a": {
+  "escaneo": "wild_rooibos_bush",
+  "objeto": "wild_rooibos_bush_a",
+  "celda": [
+   384,
+   288
+  ]
+ },
+ "arbusto_a": {
+  "escaneo": "searsia_burchellii",
+  "objeto": "small_LOD0",
+  "celda": [
+   384,
+   384
+  ],
+  "muestras": 32
+ },
+ "arbusto_b": {
+  "escaneo": "searsia_lucida",
+  "objeto": "_c_LOD0",
+  "celda": [
+   384,
+   384
+  ],
+  "muestras": 32
+ },
+ "arbusto_c": {
+  "escaneo": "leipoldtia_schultzei",
+  "objeto": "Large_LOD0",
+  "celda": [
+   384,
+   192
+  ],
+  "muestras": 32
+ },
+ "arbusto_d": {
+  "escaneo": "othonna_cerarioides",
+  "objeto": "_b_LOD0",
+  "celda": [
+   384,
+   512
+  ],
+  "muestras": 32
+ },
+ "palmera": {
+  "escaneo": "palmera",
+  "celda": [
+   512,
+   768
+  ],
+  "muestras": 48
+ },
+ "cardon_a": {
+  "escaneo": "cardon",
+  "celda": [
+   448,
+   384
+  ],
+  "muestras": 48
+ },
+ "cardon_b": {
+  "escaneo": "cardon_b",
+  "celda": [
+   448,
+   384
+  ],
+  "muestras": 48
+ },
+ "hierba_a": {
+  "escaneo": "grass_medium_02",
+  "objeto": "_[bcde]",
+  "celda": [
+   384,
+   256
+  ],
+  "muestras": 48,
+  "picado": 0.22,
+  "matas": 30,
+  "radio": 0.42,
+  "semilla": 4
+ },
+ "hierba_b": {
+  "escaneo": "grass_medium_01",
+  "objeto": "1_(large|mid|tall)_[abc]_LOD0",
+  "celda": [
+   384,
+   256
+  ],
+  "muestras": 48,
+  "picado": 0.22,
+  "matas": 34,
+  "radio": 0.42,
+  "semilla": 9
+ },
+ "tabaiba": {
+  "escaneo": "tabaiba",
+  "celda": [
+   320,
+   256
+  ],
+  "muestras": 32
+ },
+ "tunera": {
+  "escaneo": "tunera",
+  "celda": [
+   384,
+   320
+  ],
+  "muestras": 32
+ },
+ "platanera": {
+  "escaneo": "platanera",
+  "celda": [
+   448,
+   448
+  ],
+  "muestras": 32
+ },
+ "drago": {
+  "escaneo": "drago",
+  "celda": [
+   448,
+   448
+  ],
+  "muestras": 32
+ },
+ "aulaga": {
+  "escaneo": "aulaga",
+  "celda": [
+   256,
+   192
+  ],
+  "muestras": 32
+ },
+ "tajinaste": {
+  "escaneo": "tajinaste",
+  "celda": [
+   192,
+   320
+  ],
+  "muestras": 32
+ },
+ "pitera": {
+  "escaneo": "pitera",
+  "celda": [
+   352,
+   160
+  ],
+  "muestras": 32
+ },
+ "pitera_flor": {
+  "escaneo": "pitera_flor",
+  "celda": [
+   256,
+   512
+  ],
+  "muestras": 32
+ },
+ "helecho": {
+  "escaneo": "helecho",
+  "celda": [
+   256,
+   192
+  ],
+  "muestras": 32
+ },
+ "laurel": {
+  "escaneo": "laurel",
+  "celda": [
+   512,
+   512
+  ],
+  "muestras": 20
+ },
+ "vid": {
+  "escaneo": "vid",
+  "celda": [
+   256,
+   160
+  ],
+  "muestras": 32
+ },
+ "pino": {
+  "escaneo": "pino",
+  "celda": [
+   384,
+   704
+  ],
+  "muestras": 20
+ },
+ "pino_alto": {
+  "escaneo": "pino_alto",
+  "celda": [
+   384,
+   768
+  ],
+  "muestras": 20
+ }
+}

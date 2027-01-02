@@ -1,0 +1,77 @@
+name: Comprobaciones
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:db
+
+  # El juego entero en un navegador, con PostgreSQL y PostgREST locales y las migraciones reales: no toca ningún servidor.
+  # Cada parte en su máquina: dos navegadores dibujando sin tarjeta gráfica se ahogan en una sola.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [movil, escritorio, ligas]
+    env:
+      ESPERA: 6
+      DIST: /tmp/liga
+      POSTGREST: /tmp/postgrest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: PostgREST
+        if: matrix.parte == 'ligas'
+        run: |
+          curl -sSfLo /tmp/p.tar.xz https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz
+          echo "9f71269e61ac3a940281e93ff415760f5957e430e475ba4c3889f3ede7d5527c  /tmp/p.tar.xz" | sha256sum -c
+          tar -xJf /tmp/p.tar.xz -C /tmp
+      - name: Compilación del juego
+        if: matrix.parte != 'ligas'
+        run: npx vite build
+      - name: Compilación para las ligas
+        if: matrix.parte == 'ligas'
+        run: |
+          VITE_TEST_DRIVER=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_KEY=local npx vite build --outDir "$DIST" --emptyOutDir
+      - name: Juego
+        if: matrix.parte != 'ligas'
+        run: |
+          PARTE=${{ matrix.parte }} npm run e2e
+          if [ "${{ matrix.parte }}" = escritorio ]; then PARTE=mandos npm run e2e; fi
+      - name: Ligas
+        if: matrix.parte == 'ligas'
+        run: for p in enlace gestion revision carrera; do PARTE=$p node tests/e2e/liga.mjs; done
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-${{ matrix.parte }}
+          path: screenshots/tmp
+          retention-days: 5
