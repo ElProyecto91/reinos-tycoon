@@ -6,7 +6,7 @@ Ya había salas privadas, campeonatos por tramos con intentos, daños de cuatro 
 
 | Fase | Qué | Dónde |
 | --- | --- | --- |
-| 1 | Tramos de 730 a 1.320 m recortados de los existentes; el piloto automático tarda de 49 a 51 s | `scripts/sprints.mjs`, `src/game/stages/cut.ts` |
+| 1 | Tramos de 720 a 1.400 m recortados de los existentes; el piloto automático tarda de 49 a 52 s | `scripts/sprints.mjs`, `src/game/stages/cut.ts` |
 | 2 | Diez piezas con daño y ocho mejoras que cambian la física | `src/game/vehicles/damage.ts`, `src/data/cars/upgrades.ts` |
 | 3 | Esquema, permisos y funciones | `supabase/migrations/202612310002*` a `…0004*` |
 | 4 | Panel, garaje 3D, taller, premios, calendario y votación | `src/pages/online/League*.tsx` |
